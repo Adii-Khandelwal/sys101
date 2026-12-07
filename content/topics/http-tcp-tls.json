@@ -31,7 +31,7 @@
       }
     ]
   },
-  "thirtySeconds": "Before a page loads, the browser opens a TCP connection, sets up TLS, and then sends the HTTP request. Each step costs a round trip. Distance limits round trips, so the fix is fewer of them. Keep connections open, resume sessions, or use QUIC. Zero round trip early data can be replayed, so use it only for safe requests. Cloudflare's 2017 post says a visitor 250 ms away waits about 1000 ms before a site starts to load.",
+  "thirtySeconds": "Before a page loads, the browser opens a TCP connection, sets up TLS, and then sends the HTTP request. Each step costs a round trip. Distance limits round trips, so the fix is fewer of them. Keep connections open, resume sessions, or use QUIC. An attacker can replay zero round trip early data, so use it only for safe requests. Cloudflare's 2017 post says a visitor 250 ms away waits about 1000 ms before a site starts to load.",
   "pullQuote": {
     "text": "Although web applications should be replay resilient, that’s not always the reality.",
     "postId": "cloudflare-0rtt-2017"
@@ -46,7 +46,7 @@
       "published": "2017-08-21",
       "ageNote": "This is a research paper, not a company blog post. It is the 2017 SIGCOMM paper. It is here for the fundamentals: why TCP is hard to change, and what a combined handshake and independent streams give. The figures are Google measurements from 2017. Later versions of QUIC and HTTP/3 differ in detail. Treat the figures as one early, large data point, not as numbers for today.",
       "digest": {
-        "problem": "Web traffic ran on HTTP over TLS over TCP. Each layer added its own setup trips. One lost packet stopped every request on a TCP connection. TCP was hard to change, because firewalls and address translators read its headers and sometimes rewrite them. Google wanted to improve the transport itself. It could not wait for operating systems and network devices to change.",
+        "problem": "Web traffic ran on HTTP over TLS over TCP. Each layer added its own setup trips. One lost packet stopped every request on a TCP connection. TCP was hard to change, because firewalls and address translators read its headers and sometimes rewrite them. Google wanted to improve the transport itself. It had no time to wait for operating systems and network devices to change.",
         "constraints": "The new protocol had to cross middleboxes that block anything unknown, so it used UDP. Teams had to deploy it with app and server updates, not kernel updates, so it ran in user space. It also had to be safe on a live service with billions of requests a day. The team measured real users, not lab tests.",
         "walkthrough": [
           {
@@ -107,11 +107,11 @@
         ],
         "tradeoffs": {
           "chosen": "A new encrypted transport on UDP in user space, with a merged handshake and independent streams. Google rolled it out in stages.",
-          "rejected": "Waiting for changes to TCP and to the network devices around it. The paper says even simple TCP changes take upwards of a decade to reach wide use.",
+          "rejected": "A wait for changes to TCP and to the network devices around it. The paper says even simple TCP changes take upwards of a decade to reach wide use.",
           "why": "Fewer round trips and no blocking across requests gave large gains. This justified a new protocol. User space let Google deploy and change it fast. The price was CPU. QUIC stays more expensive than TLS over TCP."
         },
         "failures": "The team wrote the first implementation for fast feature work and easy debugging, not for CPU efficiency. It used about 3.5 times the CPU of TLS over TCP. The team also built forward error correction into QUIC. They removed it in early 2016, because its benefit was small and it added code complexity. The paper also lists performance limits, for example the cost of user-space scheduling at the lowest latencies.",
-        "takeaways": "In connection setup, cut round trips, not bandwidth. A protocol that cannot change in the field stops improving. Roll out in stages against live metrics to learn what a change really does. A faster protocol can still cost more CPU, so plan for that.",
+        "takeaways": "In connection setup, cut round trips, not bandwidth. A protocol that cannot change in the field cannot improve. Roll out in stages against live metrics to learn what a change does. A faster protocol can still cost more CPU, so plan for that.",
         "chart": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-htt-gq-chart-t\" class=\"dg\"><title id=\"dg-htt-gq-chart-t\">Average cut in Google Search latency with QUIC: 8.0% on desktop and 3.6% on mobile.</title><text x=\"14\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Search latency, desktop</text><rect x=\"200\" y=\"14\" width=\"128.9\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"334.9\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">8.0%</text><text x=\"14\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Search latency, mobile</text><rect x=\"200\" y=\"42\" width=\"58.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"264.0\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">3.6%</text><text x=\"14\" y=\"88\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Average cut in Google Search latency, desktop and mobile, in percent.</text></svg>"
       }
     },
@@ -122,14 +122,14 @@
       "company": "Meta",
       "verifiedOn": "2026-10-16",
       "published": "2020-10-21",
-      "ageNote": "From 2020. It describes the QUIC rollout at Facebook as of then. The IETF was still finishing QUIC and HTTP/3, and the post expected the final document in 2021. Take from it the rollout method and the lessons about apps tuned to TCP. The percentages are Meta results from 2020. Nobody has checked them against a newer source.",
+      "ageNote": "From 2020. It describes the QUIC rollout at Facebook as of then. QUIC and HTTP/3 were not final at that time, and the post expected the final document in 2021. Take from it the rollout method and the lessons about apps tuned to TCP. The percentages are Meta results from 2020. Nobody checked them against a newer source.",
       "digest": {
-        "problem": "The Facebook apps talked to the servers over TCP and HTTP/2. On these, a lost packet blocks every stream on a connection, and the protocol is hard to upgrade. Meta wanted the gains of QUIC and HTTP/3 for people on slow or lossy networks. It had to roll them out to billions of users without breaking the apps.",
-        "constraints": "Meta wrote its own QUIC implementation, mvfst, to move fast. It had to fit the zero-downtime release guarantees of its load balancer. Meta built the first version for developer speed, so its CPU efficiency was unproven. Nobody knew how well its main congestion control, BBR, would handle large transfers such as video.",
+        "problem": "The Facebook apps talked to the servers over TCP and HTTP/2. On these, a lost packet blocks every stream on a connection, and the protocol is hard to upgrade. Meta wanted the gains of QUIC and HTTP/3 for people on slow or lossy networks. It had to roll them out to billions of users so that the apps kept working.",
+        "constraints": "Meta wrote its own QUIC implementation, mvfst, to move fast. It had to fit the zero-downtime release guarantees of its load balancer. Meta built the first version for developer speed, so its CPU efficiency was unproven. Nobody knew how well its main congestion control, BBR, handled large transfers such as video.",
         "walkthrough": [
           {
             "step": "Prove it on internal traffic",
-            "explanation": "QUIC went first onto a large share of internal traffic, including proxied public traffic. This showed bugs. It made the load balancer QUIC-aware before any user depended on it."
+            "explanation": "QUIC went first onto a large share of internal traffic, with proxied public traffic among it. This showed bugs. It made the load balancer QUIC-aware before any user depended on it."
           },
           {
             "step": "Start with dynamic requests",
@@ -183,7 +183,7 @@
           "chosen": "Build mvfst in house and roll QUIC out in stages. Dynamic requests went first. Static content went next, when CPU use and congestion control were ready. Then everything followed.",
           "why": "A staged rollout showed the team that app heuristics tuned to TCP misbehaved under QUIC. This happened before the largest traffic arrived. The team waited with static content until the CPU and congestion-control work was done. This kept the cost low."
         },
-        "failures": "Meta enabled QUIC for dynamic requests only. Error rates rose for static content that still used TCP. The team traced this to a loading heuristic that had arbitrary thresholds. Under QUIC, the app also overestimated bandwidth. It played video at a quality that the network could not hold, and this caused stalls. A flow-control limit for HTTP/2 over TCP performed badly until the team tuned it again.",
+        "failures": "Meta enabled QUIC for dynamic requests only. Error rates rose for static content that still used TCP. The team traced this to a loading heuristic that had arbitrary thresholds. Under QUIC, the app also overestimated bandwidth. It played video at a quality above what the network supported, and this caused stalls. A flow-control limit for HTTP/2 over TCP performed badly until the team tuned it again.",
         "takeaways": "A transport change reaches into app logic that the team wrote for the behaviour of the old transport. Measure the whole experience, not only the protocol. Stage a rollout from cheap, small requests to heavy ones. Measure CPU and congestion control before the heavy traffic arrives."
       }
     },
@@ -194,14 +194,14 @@
       "company": "Cloudflare",
       "verifiedOn": "2026-10-16",
       "published": "2017-03-15",
-      "ageNote": "From 2017. It describes the TLS 1.3 0-RTT feature of Cloudflare as of then, when only a few browser builds supported it. The post has an update that says the feature is no longer enabled by default. Take it for the round-trip arithmetic and the replay trade-off. Do not take it as the way Cloudflare runs 0-RTT today.",
+      "ageNote": "From 2017. It describes the TLS 1.3 0-RTT feature of Cloudflare as of then, when only a few browser builds supported it. The post has an update that says Cloudflare no longer enables the feature by default. Take it for the round-trip arithmetic and the replay trade-off. Do not take it as the way Cloudflare runs 0-RTT today.",
       "digest": {
         "problem": "A secure connection needs several round trips before the first request can go out. A round trip depends on distance, so a visitor far from a server can wait a full second before the page starts. TLS 1.3 removes one trip for new connections. It gives no gain for connections that resume an earlier session.",
-        "constraints": "Round-trip latency cannot go below the speed of light, and mobile and satellite links add more. With 0-RTT, a returning client sends its first request with its opening message. An attacker can capture that data and replay it. A replayed request must not do harm, such as a repeated payment.",
+        "constraints": "Round-trip latency cannot go below the speed of light, and mobile and satellite links add more. With 0-RTT, a repeat client sends its first request with its opening message. An attacker can capture that data and replay it. A replayed request must not do harm, such as a repeated payment.",
         "walkthrough": [
           {
             "step": "Count the trips",
-            "explanation": "A first HTTPS visit needs a DNS lookup, then one round trip for TCP, two for TLS 1.2 and one for the HTTP request. If the client resumes a TLS 1.2 session, TLS needs only one."
+            "explanation": "A first HTTPS visit needs a DNS lookup. Then it needs one round trip for TCP, two for TLS 1.2 and one for the HTTP request. If the client resumes a TLS 1.2 session, TLS needs only one."
           },
           {
             "step": "Cut with TLS 1.3",
@@ -209,7 +209,7 @@
           },
           {
             "step": "Send data with the hello",
-            "explanation": "With 0-RTT, a returning client sends its first request inside its first message. This removes the last setup round trip for resumed connections."
+            "explanation": "With 0-RTT, a repeat client sends its first request inside its first message. This removes the last setup round trip for resumed connections."
           },
           {
             "step": "Face the replay risk",
@@ -245,10 +245,10 @@
         ],
         "tradeoffs": {
           "chosen": "Offer 0-RTT, but answer only GET requests with no query string. Limit their size and replay window. Flag them to the origin.",
-          "rejected": "Answer every kind of request over 0-RTT. This would expose requests that change state to replay.",
+          "rejected": "Answer every kind of request over 0-RTT. This exposes requests that change state to replay.",
           "why": "The post says applications must already survive replays, because browsers resend requests after network glitches. Not all applications do. A strict rule keeps the speed gain for common page loads. It leaves the risky cases on the safer path."
         },
-        "failures": "The post notes that the replay protection of 0-RTT depends on applications that follow HTTP semantics. It admits that some do not. An update in the post says the feature is no longer enabled by default. So Cloudflare later reversed the original default.",
+        "failures": "The post notes that the replay protection of 0-RTT depends on applications that follow HTTP semantics. It admits that some do not. An update in the post says Cloudflare no longer enables the feature by default. So Cloudflare later reversed the original default.",
         "takeaways": "Latency is mostly round trips, so cut trips, not milliseconds. Each speedup that sends data earlier weakens a guarantee. Decide which requests can safely use it. Write endpoints so that a repeated request does no harm.",
         "chart": "<svg viewBox=\"0 0 560 95\" role=\"img\" aria-labelledby=\"dg-htt-c0-chart-t\" class=\"dg\"><title id=\"dg-htt-c0-chart-t\">Share of connections: about 60% are first visits or return visits after a long gap, about 40% resume a recent session.</title><text x=\"14\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">First or long-gap visit</text><rect x=\"200\" y=\"14\" width=\"270.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"476.0\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">about 60%</text><text x=\"14\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Resumes recent session</text><rect x=\"200\" y=\"42\" width=\"180.0\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"386.0\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">about 40%</text><text x=\"14\" y=\"84\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Share of connections, in percent, by kind of visit.</text></svg>"
       }
@@ -314,12 +314,12 @@
           },
           {
             "value": "over 113,000",
-            "meaning": "Zones that had activated HTTP/3 at that time"
+            "meaning": "Zones with HTTP/3 active at that time"
           }
         ],
         "tradeoffs": {
           "chosen": "Offer HTTP/3 next to HTTP/2 and keep tuning it, here with a move to CUBIC. Measure both against real pages.",
-          "why": "The gains were clearest on small pages, where connection setup dominates. They disappeared where bulk transfer and congestion control dominate. When a server offers both protocols, a browser can use the one that works while the standard settles."
+          "why": "The gains stood out most on small pages, where connection setup dominates. They disappeared where bulk transfer and congestion control dominate. When a server offers both protocols, a browser can use the one that works while the standard settles."
         },
         "failures": "In the real page test, HTTP/3 was a few percent slower than HTTP/2. Cloudflare suspected that BBR v1 on HTTP/2 and CUBIC on HTTP/3 caused the difference, not the protocols. It planned to run the same algorithm on both. So the result does not show which protocol is better in general.",
         "takeaways": "The best case of a protocol is not the typical case. Test with real pages of several sizes. Compare like with like. Congestion control and implementation choices can matter more than the protocol.",
@@ -337,7 +337,7 @@
         "cdns"
       ],
       "digest": {
-        "problem": "Between a CDN and the origin of a customer, each cache miss needs a connection. A new connection costs a TCP handshake and a TLS handshake before the first byte. The NGINX-based proxy of Cloudflare kept a separate pool of open origin connections for each worker process. A request could reuse only a connection that its own worker owned. More workers scattered connections across more pools, and the reuse ratio fell.",
+        "problem": "Between a CDN and the origin of a customer, each cache miss needs a connection. A new connection costs a TCP handshake and a TLS handshake before the first byte. The NGINX-based proxy of Cloudflare kept a separate pool of open origin connections for each worker process. A request reused only a connection that its own worker owned. More workers scattered connections across more pools, and the reuse ratio fell.",
         "constraints": "The proxy handles millions of requests per second. It must forward unusual HTTP from across the internet. In NGINX, one worker handles each request, so the load across CPU cores was uneven. The post calls poor connection reuse the most critical problem of the old design.",
         "walkthrough": [
           {
@@ -458,10 +458,10 @@
   ],
   "mistakes": [
     "A new connection for every request, or idle connections that close too soon. Each new connection pays a TCP handshake and a TLS handshake. Reuse connections with keep-alive and shared pools.",
-    "Treating 0-RTT as free. An attacker can replay early data, so use it only for requests that are safe to repeat. Make sure that a repeated GET cannot change state.",
+    "The error is to treat 0-RTT as free. An attacker can replay early data, so use it only for requests that are safe to repeat. Make sure that a repeated GET cannot change state.",
     "The assumption that HTTP/3 is always faster. It helps most where setup and packet loss dominate. On large transfers, congestion control (the rules that decide how fast a sender can send) can matter more. Measure with real pages. Also check app logic that depends on the timing of the old transport, because it can misbehave after a switch."
   ],
-  "comparison": "All five sources show how to use fewer round trips before the first useful byte. They work at different layers. The 0-RTT post of Cloudflare and the paper of Google both remove setup trips. A returning client sends data with its first message. The Pingora post of Cloudflare gets the same saving between a proxy and an origin. It keeps connections open and easy to find.\n\nThe sources differ in where the cost lands. 0-RTT trades some security for speed, because an attacker can replay early data. So Cloudflare limited it to safe GET requests. QUIC trades CPU. Google measured about 3.5 times the server CPU of TLS over TCP at first, and about 2 times after tuning. Meta spent one stage of its rollout on CPU and congestion control before it moved video.\n\nThe evidence differs in how large the gain is. Google and Meta saw wins on real traffic, such as 8.0 percent lower Search latency on desktop and 20 percent fewer video stalls. The 2020 test that Cloudflare ran found HTTP/3 ahead on small pages and a few percent behind on larger pages. Each side used different congestion control. This shows why you must compare like with like.",
+  "comparison": "All five sources show how to use fewer round trips before the first useful byte. They work at different layers. The 0-RTT post of Cloudflare and the paper of Google both remove setup trips. A repeat client sends data with its first message. The Pingora post of Cloudflare gets the same saving between a proxy and an origin. It keeps connections open and easy to find.\n\nThe sources differ in where the cost lands. 0-RTT trades some security for speed, because an attacker can replay early data. So Cloudflare limited it to safe GET requests. QUIC trades CPU. Google measured about 3.5 times the server CPU of TLS over TCP at first, and about 2 times after tuning. Meta spent one stage of its rollout on CPU and congestion control before it moved video.\n\nThe evidence differs in how large the gain is. Google and Meta saw wins on real traffic, such as 8.0 percent lower Search latency on desktop and 20 percent fewer video stalls. The 2020 test that Cloudflare ran found HTTP/3 ahead on small pages and a few percent behind on larger pages. Each side used different congestion control. This shows why you must compare like with like.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 390\" role=\"img\" aria-labelledby=\"dg-htt-cmp-t\" class=\"dg\"><title id=\"dg-htt-cmp-t\">Three lanes cutting round trips: Google QUIC merges handshakes at a CPU cost, Cloudflare 0-RTT sends early data at a replay risk, Pingora reuses origin connections.</title><defs><marker id=\"dg-htt-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GOOGLE: a new transport on UDP</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Merge the crypto</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and transport</text><text x=\"92\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">handshakes</text><path d=\"M170,67 L202,67\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cost: server CPU</text><text x=\"280\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">3.5x, then 2x</text><path d=\"M358,67 L390,67\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Search latency</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">8.0% lower,</text><text x=\"468\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">desktop</text><path d=\"M14,116 L546,116\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLOUDFLARE 0-RTT: resumed connections</text><rect x=\"14\" y=\"156\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Returning client</text><text x=\"92\" y=\"193.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sends data in its</text><text x=\"92\" y=\"209.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">first message</text><path d=\"M170,189 L202,189\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"202\" y=\"156\" width=\"156\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"185.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cost: early data</text><text x=\"280\" y=\"201.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">can be replayed</text><path d=\"M358,189 L390,189\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"390\" y=\"156\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"468\" y=\"185.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">So only GET with</text><text x=\"468\" y=\"201.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no query string</text><path d=\"M14,238 L546,238\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"264\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLOUDFLARE Pingora: proxy to origin</text><rect x=\"14\" y=\"278\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"92\" y=\"307.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keep origin</text><text x=\"92\" y=\"323.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">connections open</text><path d=\"M170,311 L202,311\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"202\" y=\"278\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"307.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">All threads share</text><text x=\"280\" y=\"323.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one pool</text><path d=\"M358,311 L390,311\" class=\"dg-line\" marker-end=\"url(#dg-htt-cmp-a)\"/><rect x=\"390\" y=\"278\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"468\" y=\"299.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Reuse 87.1% to</text><text x=\"468\" y=\"315.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">99.92%, one</text><text x=\"468\" y=\"331.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">customer</text><text x=\"280\" y=\"376\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Same goal, fewer round trips, at three layers</text>",
   "lesson": {
     "why": {
@@ -471,7 +471,7 @@
     },
     "mentalModel": {
       "outcome": "After this you can say what each layer does and why a lost packet hurts differently on TCP and QUIC.",
-      "body": "Think of a phone call. TCP is the dial and the reliable line. It delivers bytes in order. If a byte is lost, TCP holds everything behind it until the sender resends the missing byte. TLS is the secret code that two people agree on. It also checks that the other person is who they say they are. HTTP is the conversation, with questions and answers.\n\nHTTP/1.1 sends one request at a time on a connection, so browsers open several connections. HTTP/2 sends many requests at once as streams on one TCP connection. The streams share one ordered byte stream, so one lost packet stops all of them. HTTP/3 runs on QUIC. QUIC sits on UDP (a simpler transport that does not guarantee delivery or order). It merges the transport handshake and the encryption handshake, and it keeps streams independent. A loss delays only its own stream.",
+      "body": "Think of a phone call. TCP is the dial and the reliable line. It delivers bytes in order. If a byte does not arrive, TCP holds everything behind it until the sender resends the missing byte.\n\nTLS is the secret code that two people agree on. It also checks that the other person is who they say they are. HTTP is the conversation, with questions and answers.\n\nHTTP/1.1 sends one request at a time on a connection, so browsers open several connections. HTTP/2 sends many requests at once as streams on one TCP connection. The streams share one ordered byte stream, so one lost packet stops all of them.\n\nHTTP/3 runs on QUIC. QUIC sits on UDP (a simpler transport that does not guarantee delivery or order). It merges the transport handshake and the encryption handshake, and it keeps streams independent. A loss delays only its own stream.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-hpt-model-t\" class=\"dg\"><title id=\"dg-hpt-model-t\">Two ways to carry a web request: HTTP/1.1 and HTTP/2 sit on TLS on TCP on IP, with TCP and TLS set up in separate steps; HTTP/3 sits on QUIC, which carries TLS 1.3 inside it, on UDP on IP.</title><defs><marker id=\"dg-hpt-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"135\" y=\"26\" class=\"dg-note\" text-anchor=\"middle\">HTTP/1.1 and HTTP/2</text><text x=\"425\" y=\"26\" class=\"dg-note\" text-anchor=\"middle\">HTTP/3</text><rect x=\"40\" y=\"44\" width=\"190\" height=\"40\" class=\"dg-box\"/><text x=\"135.0\" y=\"69.0\" class=\"dg-label\" text-anchor=\"middle\">HTTP</text><rect x=\"40\" y=\"94\" width=\"190\" height=\"40\" class=\"dg-box\"/><text x=\"135.0\" y=\"119.0\" class=\"dg-label\" text-anchor=\"middle\">TLS</text><rect x=\"40\" y=\"144\" width=\"190\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"135.0\" y=\"169.0\" class=\"dg-label\" text-anchor=\"middle\">TCP</text><rect x=\"40\" y=\"194\" width=\"190\" height=\"40\" class=\"dg-box\"/><text x=\"135.0\" y=\"219.0\" class=\"dg-label\" text-anchor=\"middle\">IP</text><rect x=\"330\" y=\"44\" width=\"190\" height=\"40\" class=\"dg-box\"/><text x=\"425.0\" y=\"69.0\" class=\"dg-label\" text-anchor=\"middle\">HTTP/3</text><rect x=\"330\" y=\"94\" width=\"190\" height=\"90\" class=\"dg-box dg-accent\"/><text x=\"425.0\" y=\"135.5\" class=\"dg-label\" text-anchor=\"middle\">QUIC</text><text x=\"425.0\" y=\"152.5\" class=\"dg-label\" text-anchor=\"middle\">TLS 1.3 inside</text><rect x=\"330\" y=\"194\" width=\"190\" height=\"40\" class=\"dg-box\"/><text x=\"425.0\" y=\"219.0\" class=\"dg-label\" text-anchor=\"middle\">UDP</text><text x=\"135\" y=\"258\" class=\"dg-note\" text-anchor=\"middle\">TCP first, then TLS: separate steps</text><text x=\"425\" y=\"258\" class=\"dg-note\" text-anchor=\"middle\">one combined handshake</text><text x=\"280\" y=\"288\" class=\"dg-note\" text-anchor=\"middle\">the cost is in round trips, not in bytes</text></svg>"
     },
     "howItWorks": {
@@ -495,11 +495,11 @@
         },
         {
           "step": "Reuse the connection",
-          "explanation": "With keep-alive, the next request skips the TCP and TLS steps. It also uses a connection that has already sped up. Proxies keep pools of open connections to the servers behind them, called origins."
+          "explanation": "With keep-alive, the next request skips the TCP and TLS steps. It also uses a connection that already ramped up its speed. Proxies keep pools of open connections to the servers behind them, called origins."
         },
         {
           "step": "Resume or send early",
-          "explanation": "A returning client can reuse secrets from an earlier visit to shorten TLS. With TLS 1.2, this brings the handshake to one round trip. With 0-RTT, it sends its first request with the opening message. This saves a trip, but a replay is possible."
+          "explanation": "A repeat client can reuse secrets from an earlier visit to shorten TLS. With TLS 1.2, this brings the handshake to one round trip. With 0-RTT, it sends its first request with the opening message. This saves a trip, but a replay is possible."
         },
         {
           "step": "Replace the transport",
@@ -510,7 +510,7 @@
       "stepper": {
         "frames": [
           {
-            "caption": "A new client wants to get a page over HTTPS from a server that it has not talked to before.",
+            "caption": "A new client wants to get a page over HTTPS from a server that is new to it.",
             "diagram": "<svg viewBox=\"0 0 560 400\" role=\"img\" aria-labelledby=\"dg-hpt-st1-t\" class=\"dg\"><title id=\"dg-hpt-st1-t\">Step 1 of 6: A new client wants to fetch a page over HTTPS from a server it has not talked to before.</title><defs><marker id=\"dg-hpt-st1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"60\" y=\"14\" width=\"140\" height=\"36\" class=\"dg-box\"/><text x=\"130.0\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"360\" y=\"14\" width=\"140\" height=\"36\" class=\"dg-box\"/><text x=\"430.0\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><path d=\"M130,50 L130,352\" class=\"dg-line dg-dashed\"/><path d=\"M430,50 L430,352\" class=\"dg-line dg-dashed\"/><text x=\"280\" y=\"384\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: nothing sent yet</text></svg>"
           },
           {
@@ -545,7 +545,7 @@
         },
         {
           "step": "First visit on TLS 1.2",
-          "explanation": "TCP needs one round trip, TLS needs two, and the request needs one. That makes four. The response starts about 1000 ms after the browser begins, not counting DNS."
+          "explanation": "TCP needs one round trip, TLS needs two, and the request needs one. That makes four. The response starts about 1000 ms after the browser begins, without DNS time."
         },
         {
           "step": "Same visit on TLS 1.3",
@@ -557,7 +557,7 @@
         },
         {
           "step": "Return after a while",
-          "explanation": "A returning visitor on TLS 1.3 still needs three round trips for a new connection. With 0-RTT, the request goes with the hello. The total falls to two, about 500 ms."
+          "explanation": "A repeat visitor on TLS 1.3 still needs three round trips for a new connection. With 0-RTT, the request goes with the hello. The total falls to two, about 500 ms."
         },
         {
           "step": "Check what is safe",
@@ -575,7 +575,7 @@
     "checkOutcome": "After this you can tell whether you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "A browser opens a new HTTPS connection over TLS 1.2 to a server 100 ms away. How long until it can send the HTTP request, not counting DNS?",
+        "question": "A browser opens a new HTTPS connection over TLS 1.2 to a server 100 ms away. How long until it can send the HTTP request, without DNS time?",
         "options": [
           "About 100 ms, because TCP and TLS set up together in a single round trip",
           "About 300 ms: one round trip for TCP and two for TLS 1.2",
@@ -646,12 +646,12 @@
         "question": "Why did one shared pool of origin connections for every thread cut handshakes at Cloudflare?",
         "options": [
           "It made each TCP and TLS handshake complete faster than before",
-          "Every request could reuse any open connection in the one pool",
-          "It stopped origins from ever closing idle connections",
+          "Every request can reuse any open connection in the one pool",
+          "It made origins keep idle connections forever",
           "It moved the TLS handshake onto the browser of the visitor"
         ],
         "correct": 1,
-        "why": "With a pool for each worker, a request could use only the connections of its own worker. One shared pool raised the reuse ratio from 87.1% to 99.92% for one customer.",
+        "why": "With a pool for each worker, a request used only the connections of its own worker. One shared pool raised the reuse ratio from 87.1% to 99.92% for one customer.",
         "wrong": [
           "The handshakes were not faster. There were far fewer of them.",
           "",
@@ -663,7 +663,7 @@
       {
         "question": "Meta enabled QUIC only for dynamic requests, yet error rates for static content over TCP rose. What was the cause?",
         "options": [
-          "App loading logic tuned for TCP asked for too much at once",
+          "App load logic tuned for TCP asked for too much at once",
           "QUIC packets took bandwidth from the TCP downloads on the same link",
           "The servers ran out of free ports for UDP"
         ],
@@ -672,7 +672,7 @@
         "wrong": [
           "",
           "The post traces the errors to app heuristics, not to shared bandwidth between the protocols.",
-          "The post names the loading heuristic of the app as the cause, not port exhaustion."
+          "The post names the load heuristic of the app as the cause, not port exhaustion."
         ],
         "teaches": "mistakes"
       },
@@ -682,7 +682,7 @@
           "HTTP/3 is always slower than HTTP/2 whenever the page is large",
           "0-RTT makes large transfers slower because the server must check early data before it sends",
           "Setup savings matter most on small transfers. Congestion control can decide larger ones",
-          "HTTP/3 suffers more from packet loss than HTTP/2 does, so large pages are hit hardest"
+          "HTTP/3 suffers more from packet loss than HTTP/2 does, so large pages suffer most"
         ],
         "correct": 2,
         "why": "On small pages, the saved round trips dominate. On larger pages, congestion control matters more. In that test it was CUBIC on HTTP/3 and BBR v1 on HTTP/2.",
@@ -690,7 +690,7 @@
           "One test with different congestion control shows no general rule about large pages.",
           "0-RTT affects only the start of a connection, not the transfer after it.",
           "",
-          "HTTP/3 should help with packet loss, because a lost packet stalls only one stream."
+          "HTTP/3 helps with packet loss, because a lost packet stalls only one stream."
         ],
         "teaches": "example"
       }
@@ -702,7 +702,7 @@
       {
         "level": "apply",
         "prompt": "A user is 120 ms from your server. How long does a first visit over TLS 1.2 take before the response starts? How long does the second request take over TLS 1.3 on a reused connection?",
-        "answer": "A first TLS 1.2 visit needs four round trips (TCP, two for TLS, the request). That is 480 ms, not counting DNS. On TLS 1.3 it is three round trips, 360 ms. A second request on the open connection needs one round trip, 120 ms.",
+        "answer": "A first TLS 1.2 visit needs four round trips (TCP, two for TLS, the request). That is 480 ms, without DNS time. On TLS 1.3 it is three round trips, 360 ms. A second request on the open connection needs one round trip, 120 ms.",
         "tradeoffs": "Open connections use memory and sockets on the server. An idle timeout is a choice between reuse and resource use.",
         "wrongAnswers": [
           "Count only one round trip, because TCP and TLS happen together.",
@@ -715,7 +715,7 @@
       {
         "level": "design",
         "prompt": "Design how an edge proxy holds connections to the origin servers of customers. Most requests must need no new handshake, even when you add worker threads.",
-        "answer": "Keep one pool of open origin connections that every thread shares. Do not keep a pool for each worker. A request can then use any idle connection. Set idle timeouts long enough for reuse. Key the pools by origin and protocol. Use work stealing, so one slow request does not hold up others. Track the reuse ratio and the new connections per second to see if the design works.",
+        "answer": "Keep one pool of open origin connections that every thread shares. Do not keep a pool for each worker. A request can then use any idle connection.\n\nSet idle timeouts long enough for reuse. Key the pools by origin and protocol. Use work stealing, so one slow request does not hold up others. Track the reuse ratio and the new connections per second to see if the design works.",
         "tradeoffs": "A shared pool needs careful locking. It holds connections open on the origin side, and this can reach connection limits there.",
         "wrongAnswers": [
           "Add more workers with their own pools to handle more traffic.",
@@ -727,11 +727,11 @@
       },
       {
         "level": "scale",
-        "prompt": "Your mobile API grows ten times. Many users are on slow, lossy networks. You want faster starts for returning users. Plan the transport changes and how to ship them safely.",
-        "answer": "Move to TLS 1.3 with session resumption. Then allow 0-RTT only for GET requests that change nothing. Have the proxy pass a unique marker to the origin, so the origin can spot repeats. Make endpoints that are not idempotent safe for replay anyway. Offer HTTP/3 next to HTTP/2 with a fallback. Plan more CPU for QUIC and tune congestion control. Roll out in stages from small requests to heavy ones. Watch tail latency and error rates. Before you turn it on, check app logic that depends on TCP behaviour.",
+        "prompt": "Your mobile API grows ten times. Many users are on slow, lossy networks. You want faster starts for repeat users. Plan the transport changes and how to ship them safely.",
+        "answer": "Move to TLS 1.3 with session resumption. Then allow 0-RTT only for GET requests that change nothing. Have the proxy pass a unique marker to the origin, so the origin can spot repeats. Make endpoints that are not idempotent safe for replay anyway. Offer HTTP/3 next to HTTP/2 with a fallback.\n\nPlan more CPU for QUIC and tune congestion control. Roll out in stages from small requests to heavy ones. Watch tail latency and error rates. Before you turn it on, check app logic that depends on TCP behaviour.",
         "tradeoffs": "You pay with more CPU for each connection, a replay risk to manage, and a larger test matrix. You get fewer round trips on the networks that suffer most.",
         "wrongAnswers": [
-          "Enable 0-RTT for every endpoint, including payments.",
+          "Enable 0-RTT for every endpoint, payments among them.",
           "Switch everyone to HTTP/3 at once with no fallback.",
           "Judge success only by median latency."
         ],
@@ -741,7 +741,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "A connection must end somewhere, and one server cannot answer all of them. Load balancing continues from here. A Layer 4 balancer forwards TCP or UDP connections without reading them. A Layer 7 balancer ends the connection, reads the HTTP request and chooses a backend for each request. You counted handshakes, reused connections and the place where TLS ends. These decide which of the two fits. Real-time Delivery builds on the connection side. It holds very many connections open with WebSockets and routes each message to the right connection."
+      "body": "A connection must end somewhere, and one server cannot answer all of them. Load balancing continues from here. A Layer 4 balancer forwards TCP or UDP connections and does not read them. A Layer 7 balancer ends the connection, reads the HTTP request and chooses a backend for each request.\n\nYou counted handshakes, reused connections and the place where TLS ends. These decide which of the two fits. Real-time Delivery builds on the connection side. It holds very many connections open with WebSockets and routes each message to the right connection."
     }
   }
 }

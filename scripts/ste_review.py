@@ -79,9 +79,13 @@ def baseline_text(path, ref):
         raw = subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=ROOT, stderr=subprocess.DEVNULL)
     except subprocess.CalledProcessError:
         return None
-    tmp = os.path.join(os.environ.get("TMPDIR", "/tmp"), "ste_base.json")
-    open(tmp, "wb").write(raw)
-    return extract(tmp)
+    import tempfile  # a unique file: several reviews can run at once
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
+        f.write(raw)
+    try:
+        return extract(f.name)
+    finally:
+        os.unlink(f.name)
 
 def terms_of(path):
     d = json.load(open(os.path.join(ROOT, path)))

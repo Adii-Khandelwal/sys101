@@ -40,8 +40,8 @@
       "verifiedOn": "2026-10-13",
       "published": "2022-06-08",
       "digest": {
-        "problem": "A cache stays correct only if every change in the database reaches it as an invalidation. Races can break this. In the example from Meta, a cache fill reads a value and then the value changes. The invalidation for the new value arrives first. The delayed fill then writes the old value back. The cache stays wrong until something else evicts the entry. Such races are rare, but the harm can be real. Meta describes an older case, when TAO was less consistent. Messages from two people to the same user went to different regions.",
-        "constraints": "The TAO cache of Meta handles more than a quadrillion queries a day, so even rare races add up. If Meta logged every cache change, a read-heavy cache workload would become a write-heavy workload for the logging system. A direct check of the database is expensive and can overload it. Any measurement had to give no false alarms and had to be precise enough to count past ten nines.",
+        "problem": "A cache stays correct only if every change in the database reaches it as an invalidation. Races can break this. In the example from Meta, a cache fill reads a value and then the value changes. The invalidation for the new value arrives first. The delayed fill then writes the old value back. The cache stays wrong until something else evicts the entry.\n\nSuch races are rare, but the harm can be real. Meta describes an older case, when TAO was less consistent. Messages from two people to the same user went to different regions.",
+        "constraints": "The TAO cache of Meta handles more than a quadrillion queries a day, so even rare races add up. A log of every cache change turns a read-heavy cache workload into a write-heavy workload for the logging system. A direct check of the database is expensive and can overload it. Any measurement had to give no false alarms and had to be precise enough to count past ten nines.",
         "walkthrough": [
           {
             "step": "Listen like a cache",
@@ -52,12 +52,12 @@
             "explanation": "After an invalidation, Polaris asks every cache replica for the key. It flags each replica that still returns an older version."
           },
           {
-            "step": "Wait before judging",
+            "step": "Wait before a verdict",
             "explanation": "Polaris puts a flagged sample back in the queue and checks it again. If the sample is still wrong at a timescale boundary, Polaris reports it for that timescale. The post gives one, five and 10 minutes as examples. This way Polaris does not count normal lag."
           },
           {
             "step": "Limit database checks",
-            "explanation": "Meta delays and limits the checks that skip the cache and read the database. A query flag shows if a replica has processed the invalidation yet."
+            "explanation": "Meta delays and limits the checks that skip the cache and read the database. A query flag shows if a replica processed the invalidation yet."
           },
           {
             "step": "Report in nines",
@@ -110,9 +110,9 @@
         "tradeoffs": {
           "chosen": "Measure only the inconsistencies that a client can observe. Use sampled checks after invalidations, retries over several timescales, and tracing in the race window only.",
           "rejected": "Log every cache state change, and check the database immediately for every suspicious sample.",
-          "why": "If Meta logged every change, it would turn a read-heavy cache into a write-heavy load on the logging system. A database check for every suspicious sample needs much compute and puts the database at risk. The cost of the wait is that Polaris reports real problems at a timescale boundary and not at once. The post says the wait helps to keep the metric free of false alarms."
+          "why": "A log of every change turns a read-heavy cache into a write-heavy load on the logging system. A database check for every suspicious sample needs much compute and puts the database at risk. The cost of the wait is that Polaris reports real problems at a timescale boundary and not at once. The post says the wait helps to keep the metric free of false alarms."
         },
-        "failures": "Polaris found a real bug. A rare transaction updated metadata and version together. A fill added old metadata. The next invalidation hit a transient error. The drop-cache call of the error handler removed only entries with a lower version. The stale entry had the current version, so it stayed. Tracing showed the whole sequence, and engineers found the cause in less than 30 minutes. The authors list promotions, shard moves, failure recoveries, network partitions and hardware failures as events that can start bugs that lead to inconsistency.",
+        "failures": "Polaris found a real bug. A rare transaction updated metadata and version together. A fill added old metadata. The next invalidation hit a transient error. The drop-cache call of the error handler removed only entries with a lower version. The stale entry had the current version, so it stayed.\n\nTracing showed the whole sequence, and engineers found the cause in less than 30 minutes. The authors list promotions, shard moves, failure recoveries, network partitions and hardware failures as events that can start bugs that lead to inconsistency.",
         "takeaways": "Measure what a client can observe, and keep the metric free of false alarms so that people trust it. Expect some lag, and retry before you run expensive checks. Polaris found a rare bug in an error-handling path. To run a consistent cache in production is a different problem from the design of one.",
         "figure": {
           "id": "fill-race",
@@ -132,8 +132,8 @@
       "verifiedOn": "2026-10-13",
       "published": "2024-02-15",
       "digest": {
-        "problem": "Docstore is the distributed database of Uber, built on MySQL. It stores tens of petabytes and serves tens of millions of requests per second. One service needed much more read throughput than Docstore could give at a low cost. Teams that cached on their own each ran a separate Redis cluster and wrote their own invalidation. After a regional failover, such a team had two options. It could run its own cache replication to stay warm, or it could accept slow reads while the cache of the new region filled.",
-        "constraints": "Docstore has a stateless query engine and a stateful storage engine. Each data partition has a leader and two followers. Raft keeps them in sync. The system replicates every write to a second active region. The post says that scaling costs rise 6x across those nodes and both regions. Docstore promises strong consistency, and a cache can weaken it. Some writes are conditional updates. The database learns which rows change only when it runs the filter, so the query engine cannot know what to invalidate.",
+        "problem": "Docstore is the distributed database of Uber, built on MySQL. It stores tens of petabytes and serves tens of millions of requests per second. One service needed much more read throughput than Docstore gave at a low cost. Teams that cached on their own each ran a separate Redis cluster and wrote their own invalidation. After a regional failover, such a team had two options. It can run its own cache replication to stay warm, or it can accept slow reads while the cache of the new region fills.",
+        "constraints": "Docstore has a stateless query engine and a stateful storage engine. Each data partition has a leader and two followers. Raft keeps them in sync. The system replicates every write to a second active region. The post says that scaling costs rise 6x across those nodes and both regions.\n\nDocstore promises strong consistency, and a cache can weaken it. Some writes are conditional updates. The database learns which rows change only when it runs the filter, so the query engine cannot know what to invalidate.",
         "walkthrough": [
           {
             "step": "Cache inside the database",
@@ -149,7 +149,7 @@
           },
           {
             "step": "Invalidate from the log",
-            "explanation": "Flux is the change data capture service of Docstore. It follows the binary log of MySQL. A new consumer invalidates or updates the affected rows in Redis. This covers conditional updates, and uncommitted transactions cannot pollute the cache. The post says that the cache became consistent within seconds of a database change, and not within minutes."
+            "explanation": "Flux is the service of Docstore that captures changes in the data. It follows the binary log of MySQL. A new consumer invalidates or updates the affected rows in Redis. This covers conditional updates, and uncommitted transactions cannot pollute the cache. The post says that the cache became consistent within seconds of a database change, and not within minutes."
           },
           {
             "step": "Let older writes lose",
@@ -157,7 +157,7 @@
           },
           {
             "step": "Invalidate on request",
-            "explanation": "After a simple write, a caller can invalidate the rows itself. This way a service reads back what it just wrote."
+            "explanation": "After a simple write, a caller can invalidate the rows itself. This way a service reads back what it wrote."
           },
           {
             "step": "Measure consistency",
@@ -165,7 +165,7 @@
           },
           {
             "step": "Keep the other region warm",
-            "explanation": "Docstore copies only cache keys to the other region. That region fills its own cache from its own database, so a failover does not land on a cold cache."
+            "explanation": "Docstore copies only cache keys to the other region. That region fills its own cache from its own database, so a failover does not meet a cold cache."
           },
           {
             "step": "Contain failures",
@@ -214,9 +214,9 @@
         "tradeoffs": {
           "chosen": "One cache in the query layer of the database. Reads fill it, and the binary log invalidates it. Row versions protect it. Flows that need strong consistency do not use it.",
           "rejected": "Separate Redis caches for each team, a shorter expiry time, and invalidation in the write path. Also a copy of cached values between regions with Redis replication, and sharding of Redis in the same way as the database.",
-          "why": "A shorter expiry would cut the hit rate and would not much improve consistency. Invalidation in the write path cannot see which rows a conditional update touches. A copy of values between regions would add a second replication system that can disagree with the database. A copy of keys lets each region fill from its own data. The cost is eventual consistency for cached reads, so caching is opt-in."
+          "why": "A shorter expiry cuts the hit rate and does not much improve consistency. Invalidation in the write path cannot see which rows a conditional update touches. A copy of values between regions adds a second replication system that can disagree with the database. A copy of keys lets each region fill from its own data. The cost is eventual consistency for cached reads, so caching is opt-in."
         },
-        "failures": "The first invalidation design had a flaw. The read path and the log consumer both write to Redis, so a slow fill could overwrite a newer row. A comparison of the MySQL timestamp on each row fixed this. The log alone also did not let a service read its own write, so Uber added an explicit invalidation call. Fixed timeouts were too short, which wasted work, or too long, which hurt tail latency. This led to adaptive timeouts.",
+        "failures": "The first invalidation design had a flaw. The read path and the log consumer both write to Redis, so a slow fill can overwrite a newer row. A comparison of the MySQL timestamp on each row fixed this. The log alone also did not let a service read its own write, so Uber added an explicit invalidation call. Fixed timeouts were too short, which wasted work, or too long, which hurt tail latency. This led to adaptive timeouts.",
         "takeaways": "When the cache is inside the database, teams share one cache and one invalidation path. They do not build their own. The change log of the database gave Uber faster invalidation than expiry alone, and it kept uncommitted data out of the cache. A cache needs explicit ways to keep stale data out and a way to measure how often it fails. After that, relatively cheap hosts can serve a read-heavy workload.",
         "chart": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-ca-ud-chart-t\" class=\"dg\"><title id=\"dg-ca-ud-chart-t\">CPU cores needed for one use case: about 60,000 without caching against 3,000 Redis cores with it.</title><text x=\"14\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Without caching</text><rect x=\"190\" y=\"12\" width=\"300\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"498\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">60,000</text><text x=\"14\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">With Redis cache</text><rect x=\"190\" y=\"42\" width=\"15\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"213\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">3,000</text><text x=\"14\" y=\"98\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CPU cores for the use case with over 6 million requests per second</text></svg>"
       }
@@ -259,16 +259,16 @@
     }
   ],
   "mistakes": [
-    "Do not assume that a fill and an invalidation reach the cache in the order they were sent. A delayed fill can land after the invalidation for a newer value and write the old value back.",
-    "Keeping the version only inside the cache entry. If the cache evicts the newer entry, its version goes with it. The cache can then not tell which value wins.",
-    "Treating a stale entry as harmless because it will expire. Without a TTL, a missed invalidation can leave the entry wrong for a long time. With a long TTL, the entry stays wrong until the TTL ends."
+    "Do not assume that a fill and an invalidation reach the cache in the order the system sent them. A delayed fill can land after the invalidation for a newer value and write the old value back.",
+    "Keep the version only inside the cache entry. If the cache evicts the newer entry, its version goes with it. The cache can then not tell which value wins.",
+    "Treat a stale entry as harmless because it will expire. Without a TTL, a missed invalidation can leave the entry wrong for a long time. With a long TTL, the entry stays wrong until the TTL ends."
   ],
   "comparison": "Both companies keep a cache in front of a database and need invalidations to keep it correct. They put their effort in different places.\n\nThe TAO cache of Meta already handled over a quadrillion queries a day. The hard problem was to find the rare races that left it wrong. Meta built Polaris to measure only the inconsistencies that a client can see.\n\nUber added a cache to Docstore from scratch. It fixed the race between reads and invalidations in the design, with row timestamps. It made caching opt-in for flows that cannot accept stale data. It built a compare mode that reports its own consistency.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 278\" role=\"img\" aria-labelledby=\"dg-ca-cmp-t\" class=\"dg\"><title id=\"dg-ca-cmp-t\">Meta and Uber both keep a cache correct with invalidations but spent their effort in different places.</title><defs><marker id=\"dg-ca-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">META: TAO</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER: Docstore</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cache already at over a</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">quadrillion queries a day</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Adding a cache to Docstore</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">from scratch</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-ca-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-ca-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"137.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Finds the rare races that</text><text x=\"140\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">leave the cache wrong</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Fixes the read versus</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">invalidation race in the design</text><text x=\"420\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with row timestamps</text><path d=\"M140,174 L140,198\" class=\"dg-line\" marker-end=\"url(#dg-ca-cmp-a)\"/><path d=\"M420,174 L420,198\" class=\"dg-line\" marker-end=\"url(#dg-ca-cmp-a)\"/><rect x=\"14\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"140\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Polaris measures only the</text><text x=\"140\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">inconsistencies a client</text><text x=\"140\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">could see</text><rect x=\"294\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"420\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Caching is opt-in; compare mode</text><text x=\"420\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reports its own consistency</text><path d=\"M280,34 L280,264\" class=\"dg-line dg-dashed\"/></svg>",
   "lesson": {
     "why": {
       "outcome": "After this you can explain what a cache gives you and what it costs.",
-      "body": "With load balancing, requests spread across many servers. Those servers still read from shared databases. In read-heavy systems, the servers read the same data again and again. If every read goes to the database, you pay for much database capacity.\n\nA cache keeps a copy of hot data in memory, close to the servers, so most reads skip the slow path. The cost is that there are now two copies. Every write must also reach the cache. Until it does, readers can see an old value.",
+      "body": "With load balancing, requests spread across many servers. Those servers still read from shared databases. In read-heavy systems, the servers read the same data again and again. If every read goes to the database, the database needs much capacity.\n\nA cache keeps a copy of hot data in memory, close to the servers, so most reads skip the slow path. The cost is that there are now two copies. Every write must also reach the cache. Until it does, readers can see an old value.",
       "diagram": "<svg viewBox=\"0 0 560 225\" role=\"img\" aria-labelledby=\"dg-cache-why-t\" class=\"dg\"><title id=\"dg-cache-why-t\">Without a cache every read goes to the database; with a cache most reads skip the slow path, but a write has to reach the cache too or readers see an old value.</title><defs><marker id=\"dg-cache-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"22\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">without a cache</text><rect x=\"12\" y=\"30\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"67\" y=\"54.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Servers</text><path d=\"M122,50 L330,50\" class=\"dg-line\" marker-end=\"url(#dg-cache-why-a)\"/><text x=\"226\" y=\"41\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">every read</text><rect x=\"330\" y=\"30\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"390\" y=\"54.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><text x=\"12\" y=\"122\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">with a cache</text><rect x=\"12\" y=\"130\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"67\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Servers</text><path d=\"M122,150 L200,150\" class=\"dg-line\" marker-end=\"url(#dg-cache-why-a)\"/><rect x=\"200\" y=\"130\" width=\"110\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"255\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cache</text><path d=\"M310,150 L400,150\" class=\"dg-line\" marker-end=\"url(#dg-cache-why-a)\"/><text x=\"355\" y=\"141\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">misses only</text><rect x=\"400\" y=\"130\" width=\"148\" height=\"40\" class=\"dg-box\"/><text x=\"474\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><text x=\"280\" y=\"198\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">most reads skip the slow path</text><text x=\"280\" y=\"216\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a write has to reach the cache too, or readers see an old value</text></svg>"
     },
     "mentalModel": {
@@ -351,7 +351,7 @@
         },
         {
           "step": "Catch it",
-          "explanation": "Polaris at Meta receives the same invalidations and asks every replica for the key. It checks flagged samples again before it reports them. The post gives one, five and 10 minutes as example timescales. This way Polaris does not count normal lag, when replicas are briefly behind a write. By one measure, TAO went from six to ten nines of writes that are consistent within five minutes. Polaris measured this."
+          "explanation": "Polaris at Meta receives the same invalidations and asks every replica for the key. It checks flagged samples again before it reports them. The post gives one, five and 10 minutes as example timescales. This way Polaris does not count normal lag, when replicas are a little behind a write. By one measure, TAO went from six to ten nines of writes that are consistent within five minutes. Polaris measured this."
         },
         {
           "step": "Prevent it",
@@ -372,7 +372,7 @@
         "options": [
           "The deletion of every entry from the cache, so all the next reads must start again",
           "A copy of the whole database onto disk as a backup that the cache can restore from",
-          "The write of a value into the cache after a miss has read it from the database"
+          "The write of a value into the cache after a miss read it from the database"
         ],
         "correct": 2,
         "why": "On a miss, the server reads the source of truth and stores the result for the next reader.",
@@ -497,7 +497,7 @@
       {
         "level": "scale",
         "prompt": "Traffic grows ten times, and you add a second region that must take over during a failover. What do you plan for?",
-        "answer": "Keep the cache of the other region warm. Copy keys, not values, and let that region fill from its own database. Shard the cache (split it across machines) in a different way from the database, so one cache failure does not hit one database shard. Use a circuit breaker (a switch that stops calls to a part that keeps failing) to skip cache nodes with errors. Use adaptive timeouts, so slow cache calls fall back to the database.",
+        "answer": "Keep the cache of the other region warm. Copy keys, not values, and let that region fill from its own database. Shard the cache (split it across machines) in a different way from the database, so one cache failure does not hit one database shard. Use a circuit breaker (a switch that stops calls to a part with repeated errors) to skip cache nodes with errors. Use adaptive timeouts, so slow cache calls fall back to the database.",
         "tradeoffs": "Warm-up costs extra reads in the second region, but only on cache misses. The protection adds more parts to run.",
         "wrongAnswers": [
           "Fail over to a cold cache.",

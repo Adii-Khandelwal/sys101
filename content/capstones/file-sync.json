@@ -17,7 +17,7 @@
     },
     {
       "slug": "replication",
-      "role": "Covers asynchronous replication between two regions, and what is lost if a region fails before a write is copied."
+      "role": "Covers asynchronous replication between two regions, and which writes a region loses if it fails before it copies them."
     },
     {
       "slug": "object-storage",
@@ -25,7 +25,7 @@
     }
   ],
   "brief": {
-    "text": "A file sync service keeps a folder on each device of a user the same as a copy on the servers. Devices go offline for long periods and return with edits that conflict. File contents move as blocks. The facts about each file (name, parent folder, version) live in a metadata store. Design the engine on the device, the block path and the metadata store. This page does not cover sharing permissions, search or previews. All three sources are Dropbox posts, so each design is the answer of one company. It is not a comparison between companies.",
+    "text": "A file sync service keeps a folder on each device of a user the same as a copy on the servers. Devices go offline for long periods and return with edits that conflict. File contents move as blocks. The facts about each file (name, parent folder, version) live in a metadata store. Design the engine on the device, the block path and the metadata store. This page does not cover the permissions of shared folders, search or previews.\n\nAll three sources are Dropbox posts, so each design is the answer of one company. It is not a comparison between companies.",
     "requirements": [
       {
         "label": "1. Scale of the service",
@@ -58,7 +58,7 @@
         "sourceId": "panda"
       },
       {
-        "label": "7. Growth without doubling",
+        "label": "7. Growth with no doubling of capacity",
         "value": "Add storage in small steps tied to growth, and rebalance data if some shards grow faster than others",
         "sourceId": "panda"
       }
@@ -67,7 +67,7 @@
   "decisions": [
     {
       "id": "rewrite",
-      "question": "Your sync engine has years of production use, but its data model assumes a world without sharing. A file has no identifier that survives a move. You already tried to refactor it and to tune the hotspots. What do you do now?",
+      "question": "Your sync engine has years of production use, but its data model assumes a world where users share no files. A file has no identifier that survives a move. You already tried to refactor it and to tune the hotspots. What do you do now?",
       "options": [
         {
           "label": "Improve it in small steps: more telemetry, cleaner code, faster hotspots",
@@ -75,7 +75,7 @@
         },
         {
           "label": "Rewrite it from scratch around a strict data model, with tests built in",
-          "why": "This is slow and costly. The new data model fixes what small steps could not, and strict rules make the system easy to check."
+          "why": "This is slow and costly. The new data model fixes what small steps cannot fix, and strict rules make the system easy to check."
         },
         {
           "label": "Add a server job that finds and repairs inconsistent files",
@@ -85,7 +85,7 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "Dropbox",
-        "text": "Dropbox spent about four years to rebuild the desktop sync engine as Nucleus. The post of March 2020 says it shipped to all users. The post also says that a rewrite would be a terrible idea in many environments. Dropbox used a checklist first. Small fixes had run out. The old data model had no stable file identifier and few consistency guarantees. The system was hard to test. The checklist also asked about earlier refactoring and hotspot work, about knowledge of the old system, about the hours of the engineers, and about slower feature work.",
+        "text": "Dropbox spent about four years to rebuild the desktop sync engine as Nucleus. The post of March 2020 says it shipped to all users. The post also says that a rewrite is a terrible idea in many environments.\n\nDropbox used a checklist first. Small fixes ran out. The old data model had no stable file identifier and few consistency guarantees. The system was hard to test. The checklist also asked about earlier refactoring and hotspot work and about knowledge of the old system. It asked about the hours of the engineers and about slower feature work.",
         "sourceId": "nucleus"
       }
     },
@@ -103,13 +103,13 @@
         },
         {
           "label": "Let each device decide what happened and copy the folders when views differ",
-          "why": "Nothing is lost. Users get copies that they did not make."
+          "why": "The system loses nothing. Users get copies that they did not make."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Dropbox",
-        "text": "Nucleus uses a new protocol with strong consistency. Before the client considers a change, the server and the client must hold the same view of the remote filesystem. Shared folders and files have globally unique ids. Clients never see them duplicated or missing for a moment. A move is atomic for a subtree of any size. Dropbox treats each difference between the view of the client and the view of the server as a bug. Two users can each move a folder into the folder of the other while offline. The old engine duplicated the folders. Nucleus keeps the original folders, and the final order depends on whose upload arrives first.",
+        "text": "Nucleus uses a new protocol with strong consistency. Before the client considers a change, the server and the client must hold the same view of the remote filesystem. Shared folders and files have globally unique ids. Clients never see them duplicated or missing for a moment. A move is atomic for a subtree of any size.\n\nDropbox treats each difference between the view of the client and the view of the server as a bug. Two users can each move a folder into the folder of the other while offline. The old engine duplicated the folders. Nucleus keeps the original folders, and the final order depends on whose upload arrives first.",
         "sourceId": "nucleus"
       }
     },
@@ -133,7 +133,7 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "Dropbox",
-        "text": "Nucleus runs almost all code on one control thread. Rust futures schedule many actions on that thread. Network IO goes to an event loop, hashing goes to a thread pool, and filesystem IO goes to a dedicated thread. If the inputs and the schedule do not change, the control thread is fully deterministic. Tests use a seed to generate random filesystem states and schedules. Dropbox replays each failure from its seed and runs millions of scenarios each day. The post says the old engine held very coarse locks for long periods, which gave up the benefit of parallelism.",
+        "text": "Nucleus runs almost all code on one control thread. Rust futures schedule many actions on that thread. Network IO goes to an event loop, hashing goes to a thread pool, and filesystem IO goes to a dedicated thread. If the inputs and the schedule do not change, the control thread is fully deterministic.\n\nTests use a seed to generate random filesystem states and schedules. Dropbox replays each failure from its seed and runs millions of scenarios each day. The post says the old engine held very coarse locks for long periods, which gave up the benefit of parallelism.",
         "sourceId": "nucleus"
       }
     },
@@ -147,7 +147,7 @@
         },
         {
           "label": "Skip compression to keep it simple and send every block raw",
-          "why": "This is safe. Every user pays for more bandwidth and slower uploads."
+          "why": "This is safe. Every user uses more bandwidth and gets slower uploads."
         },
         {
           "label": "Send the hash of the uncompressed block and decompress the result to check it",
@@ -167,21 +167,21 @@
       "options": [
         {
           "label": "Keep the storage setting, because a smaller block saves more bandwidth and storage",
-          "why": "This gives the best ratio. The compressor becomes the bottleneck and a fast link stays partly idle."
+          "why": "This gives the best ratio. The compressor sets the top speed and a fast link stays partly idle."
         },
         {
           "label": "Lower the quality level, accept slightly larger blocks and put upload time first",
-          "why": "Total savings fall a little. The link is fuller on fast connections."
+          "why": "Total savings fall a little. Fast connections use more of the link."
         },
         {
           "label": "Compress only on slow links and send raw bytes on fast links",
-          "why": "This removes the bottleneck. It also loses savings that a faster setting keeps."
+          "why": "This removes the limit on speed. It also loses savings that a faster setting keeps."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Dropbox",
-        "text": "The first setting was the one for durable long-term storage (quality 5, window size 4 MiB). After benchmarks, Dropbox chose a lower quality level. Compressed data became slightly larger. The average saving in upload bandwidth fell from about 33% to about 30%. The peak speed of large-file uploads rose from about 35 Mbps to about 50 Mbps. The post says the team did not see this bottleneck at the start. It also says the change put the user first.",
+        "text": "The first setting was the one for durable long-term storage (quality 5, window size 4 MiB). After benchmarks, Dropbox chose a lower quality level. Compressed data became slightly larger.\n\nThe average saving in upload bandwidth fell from about 33% to about 30%. The peak speed of large-file uploads rose from about 35 Mbps to about 50 Mbps. The post says the team did not see this speed limit at the start. It also says the change put the user first.",
         "sourceId": "broccoli"
       }
     },
@@ -191,7 +191,7 @@
       "options": [
         {
           "label": "Build a transactional key-value layer between the app and MySQL, with movable ranges",
-          "why": "This is costly to build. It gives gradual capacity growth, rebalancing and transactions that do not depend on the storage engine."
+          "why": "This is costly to build. It gives gradual capacity growth, a rebalance of load and transactions that do not depend on the storage engine."
         },
         {
           "label": "Move to FoundationDB, Vitess or CockroachDB, which already scale and support transactions",
@@ -199,19 +199,19 @@
         },
         {
           "label": "Keep a split of every machine in two as the data grows",
-          "why": "There is no new system. You pay for twice the fleet each time, and you cannot split the one large shard."
+          "why": "There is no new system. You buy twice the fleet each time, and you cannot split the one large shard."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Dropbox",
-        "text": "Dropbox built Panda, an ordered key-value store between Edgestore and sharded MySQL. The team first tested three open source systems and rejected each one. FoundationDB is tuned for up to 500 storage processes, but each cluster of Dropbox has more than 10,000 cores. It also has a central timestamp oracle. Vitess has no production-ready ACID transactions across shards. CockroachDB did not fit two regions 80 ms apart. Its default range of 64 MB over 2 PB makes more than 30 million ranges, and about 60 GB of memory to track them.",
+        "text": "Dropbox built Panda, an ordered key-value store between Edgestore and sharded MySQL. The team first tested three open source systems and rejected each one. FoundationDB targets up to 500 storage processes, but each cluster of Dropbox has more than 10,000 cores. It also has a central timestamp oracle.\n\nVitess has no production-ready ACID transactions across shards. CockroachDB did not fit two regions 80 ms apart. Its default range of 64 MB over 2 PB makes more than 30 million ranges, and about 60 GB of memory to track them.",
         "sourceId": "panda"
       }
     },
     {
       "id": "mvcc",
-      "question": "Reads are more than 95% of the metadata load, and most reads must see the latest writes. How do you give transactions without making readers wait for writers?",
+      "question": "Reads are more than 95% of the metadata load, and most reads must see the latest writes. How do you give transactions so that readers do not wait for writers?",
       "options": [
         {
           "label": "Take read locks so that each transaction sees stable data until it ends",
@@ -229,7 +229,7 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "Dropbox",
-        "text": "Panda uses MVCC over the storage engine, and two-phase commit with hybrid-logical clocks. Reads are over 95% of the load, so non-blocking reads help Panda scale. Followers and the leader can serve snapshot reads at an older timestamp. The post names two costs. The first is write amplification: each operation, including a delete, becomes a row insert. The second is garbage collection. Old versions can turn hot keys into dense ranges that scans must churn through. Dropbox met this problem and fixed it with a queue of keys and timestamps that it vacuums in strict order.",
+        "text": "Panda uses MVCC over the storage engine, and two-phase commit with hybrid-logical clocks. Reads are over 95% of the load, so non-blocking reads help Panda scale. Followers and the leader can serve snapshot reads at an older timestamp.\n\nThe post names two costs. The first is write amplification: each operation becomes a row insert, even a delete. The second is garbage collection. Old versions can turn hot keys into dense ranges that scans must churn through. Dropbox met this problem and fixed it with a queue of keys and timestamps that it vacuums in strict order.",
         "sourceId": "panda"
       }
     }
@@ -376,7 +376,7 @@
         "label": "Registry and keeper (control plane)",
         "topic": "sharding",
         "company": "Dropbox",
-        "tradeoff": "From the Panda post. The registry is the source of truth for which ranges sit on which node. It makes sure that data is never lost during a range transfer. The keeper runs the maintenance tasks. Ranges are about 100 GB. Transfers of hundreds of gigabytes needed only seconds of unavailability.",
+        "tradeoff": "From the Panda post. The registry is the source of truth for which ranges sit on which node. It makes sure that a range transfer never loses data. The keeper runs the maintenance tasks. Ranges are about 100 GB. Transfers of hundreds of gigabytes needed only seconds of unavailability.",
         "to": [
           "storage"
         ]
@@ -396,7 +396,7 @@
         "label": "MySQL semi-sync replication across two regions",
         "topic": "replication",
         "company": "Dropbox",
-        "tradeoff": "From the Panda post. The regions are about 80 ms apart. Reads and writes take single digit milliseconds. If a region fails abruptly, the writes that did not replicate are lost. A quorum model avoids this loss but adds 80 ms to every write.",
+        "tradeoff": "From the Panda post. The regions are about 80 ms apart. Reads and writes take single digit milliseconds. If a region fails abruptly, it loses the writes that did not replicate. A quorum model avoids this loss but adds 80 ms to every write.",
         "to": []
       }
     ],
@@ -437,7 +437,7 @@
       },
       {
         "id": "region-loss",
-        "label": "A whole region is lost, and the writes that did not replicate are lost with it",
+        "label": "A whole region disappears and takes the writes that did not replicate with it",
         "effects": [
           {
             "nodeId": "mysql",
@@ -447,12 +447,12 @@
       }
     ]
   },
-  "compare": "These are three posts from one company. This page shows how one team solved three linked problems. It does not show how companies differ. Check the dates: the rewrite post is from March 2020, Broccoli is from August 2020 and Panda is from November 2022. Each post describes Dropbox at that time. No post says that the designs are the same today. The posts do not say how the sync protocol reaches Panda, so the diagram does not draw that link.\n\nAll three posts make the same move. They put the strict rules in the model and relax the parts that can accept it. The rewrite fixed the identifiers and made moves atomic in the data model. Tests can then find each gap between the client and the server as a bug. Panda gives strongly consistent reads and ACID writes. It limits the API (no joins, no key locks, partial results allowed) so that the cost stays predictable. Broccoli puts durability first with the hash check. It then lowers the compression level where speed matters.\n\nEach post also names what it gave up. The rewrite slowed feature work and took about four years. Panda pays write amplification and garbage collection for reads without locks. It accepts that an abrupt region loss can lose writes that did not replicate. The lower quality level of Broccoli cut the average saving from about 33% to about 30%. It raised the peak speed of large-file uploads from about 35 Mbps to about 50 Mbps. The Panda post also names a late lesson. For its Change Data Capture API, it set stricter guarantees than users needed. The post says to start with the weaker guarantee.",
+  "compare": "These are three posts from one company, so this page shows how one team solved three linked problems, not how companies differ. Check the dates: the rewrite post is from March 2020, Broccoli is from August 2020 and Panda is from November 2022. Each post describes Dropbox at that time. No post says that the designs are the same today. The posts do not say how the sync protocol reaches Panda, so the diagram does not draw that link.\n\nAll three posts put the strict rules in the model and relax the parts that can accept it. The rewrite fixed the identifiers and made moves atomic in the data model. Tests can then find each gap between the client and the server as a bug. Panda gives strongly consistent reads and ACID writes. It limits the API (no joins, no key locks, partial results allowed) so that the cost stays predictable. Broccoli puts durability first with the hash check, then lowers the compression level where speed matters.\n\nEach post also names what it gave up: the rewrite slowed feature work and took about four years. Panda pays write amplification and garbage collection for reads without locks. It accepts that an abrupt region loss can lose writes that did not replicate. The lower quality level of Broccoli cut the average saving from about 33% to about 30%. It raised the peak speed of large-file uploads from about 35 Mbps to about 50 Mbps. The Panda post names a late lesson: its Change Data Capture API set stricter guarantees than users needed. The post says to start with the weaker guarantee.",
   "quiz": [
     {
       "question": "Why did the way the old engine stored a move make files disappear?",
       "options": [
-        "A move was a delete and an add, so the delete could pass without the add",
+        "A move was a delete and an add, so the delete was able to pass without the add",
         "A move stayed on the device and no server ever received it",
         "Each move copied the folder and removed the old copy at once"
       ],
@@ -486,7 +486,7 @@
       "options": [
         "A split stopped working when a MySQL server had more than one shard",
         "MySQL cannot store petabytes of data on SSDs at the speed that Dropbox needs",
-        "Each split doubles the fleet, and one huge shard cannot be split"
+        "Each split doubles the fleet, and you cannot split one huge shard"
       ],
       "correct": 2,
       "why": "The team wanted gradual growth, where 5% more data needs about 5% more hardware. It also wanted a way to rebalance uneven shards.",
@@ -501,7 +501,7 @@
       "question": "What does Dropbox lose in its two-region MySQL setup if a region fails abruptly?",
       "options": [
         "The writes that did not replicate to the other region",
-        "Each write of the last day, because the copy is made once a day",
+        "Each write of the last day, because a copy runs once a day",
         "Nothing, because each write waits for both regions to confirm it"
       ],
       "correct": 0,
@@ -533,7 +533,7 @@
       "question": "In the Broccoli upload results, why did a lower quality level help large files?",
       "options": [
         "Lower quality blocks pass the integrity check without decompression",
-        "Compression was the bottleneck on fast links, so the link was partly idle",
+        "Compression set the speed limit on fast links, so the link was partly idle",
         "Smaller blocks reached Magic Pocket in a format that it stores directly"
       ],
       "correct": 1,
@@ -541,7 +541,7 @@
       "wrong": [
         "The check still decompresses each block.",
         "",
-        "The change was about speed on the client. It was not about the stored format."
+        "The change concerned speed on the client. It was not about the stored format."
       ],
       "teaches": "object-storage"
     }

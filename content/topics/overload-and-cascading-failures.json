@@ -34,21 +34,21 @@
       }
     ]
   },
-  "thirtySeconds": "Overload becomes a cascading failure when the reactions of the system add more load than the first problem. Examples are retries and the replacement of instances that look unhealthy. When latency passes the client timeout, callers retry, and failed health checks remove machines, so the others carry more load. The overload can outlast its trigger, so I cap retries with budgets and backoff, reject early, and keep recovery tools off the failing path. In 2021, Slack tried to add 1,200 servers to its web tier. Its provisioning service hit two limits, open files and an AWS quota.",
+  "thirtySeconds": "Overload becomes a cascading failure when the reactions of the system add more load than the first problem. Examples are retries and the replacement of instances that look unhealthy. When latency passes the client timeout, callers retry, and failed health checks remove machines, so the others carry more load. The overload can outlast its trigger, so I cap retries with budgets and backoff, reject early, and keep recovery tools off a failed path. In 2021, Slack tried to add 1,200 servers to its web tier. Its provisioning service hit two limits, open files and an AWS quota.",
   "prerequisiteReasons": {
     "circuit-breakers": "This topic builds on circuit breakers and load shedding. These are the main defenses when a dependency fails or a server is past its limit.",
-    "rate-limiting": "Rate limiting caps what one client can send. This topic shows what happens when the total load is still over capacity and clients retry.",
+    "rate-limiting": "A rate limit caps what one client can send. This topic shows what happens when the total load is still over capacity and clients retry.",
     "load-balancing": "Load balancers decide where requests go and which instances are healthy. Their health checks and panic mode change how an overload spreads."
   },
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a system that is a little over capacity can fail much worse than the overload alone suggests.",
-      "body": "Circuit breakers stop calls to a failing dependency. Rate limiters cap one noisy client. Load balancers spread requests across machines. Each one helps in its own place. This topic is about what happens when the whole system goes past its limit anyway. It also shows how the reactions that should help can make it worse.\n\nThe key idea is goodput. Goodput is the number of requests that finish correctly and fast enough for the caller to use. Throughput counts everything sent. An overloaded server is slow. Replies arrive after the client gave up, and the server throws the work away. Clients retry, which adds load, which slows the server more.\n\nA failure can outlive its cause. A traffic peak or a network problem pushes the system over its limit. A feedback loop starts. The system stays down after the peak is gone. The posts below show this at Slack, at GitHub and in many public incident reports.",
+      "body": "Circuit breakers stop calls to a failing dependency. Rate limiters cap one noisy client. Load balancers spread requests across machines. Each one helps in its own place. This topic is about what happens when the whole system goes past its limit anyway. It also shows how the reactions that try to help can make it worse.\n\nGoodput matters most here. Goodput is the number of requests that finish correctly and fast enough for the caller to use. Throughput counts everything sent. An overloaded server is slow. Replies arrive after the client gave up, and the server throws the work away. Clients retry, which adds load, which slows the server more.\n\nA failure can outlive its cause. A traffic peak or a network problem pushes the system over its limit. A feedback loop starts. The system stays down after the peak is gone. The posts below show this at Slack, at GitHub and in many public incident reports.",
       "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-ov-why-t\" class=\"dg\"><title id=\"dg-ov-why-t\">The overload loop: a server over its limit slows down, replies arrive after the client has given up, clients retry, and the retries add load that slows the server more.</title><defs><marker id=\"dg-ov-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"20\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"112\" y=\"41.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server overloaded,</text><text x=\"112\" y=\"57.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">slows down</text><rect x=\"348\" y=\"20\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"448\" y=\"41.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replies arrive after</text><text x=\"448\" y=\"57.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the client gave up</text><rect x=\"348\" y=\"140\" width=\"200\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"448\" y=\"169.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients retry</text><rect x=\"12\" y=\"140\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"112\" y=\"169.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries add load</text><path d=\"M212,45 L348,45\" class=\"dg-line\" marker-end=\"url(#dg-ov-why-a)\"/><path d=\"M448,70 L448,140\" class=\"dg-line\" marker-end=\"url(#dg-ov-why-a)\"/><path d=\"M348,165 L212,165\" class=\"dg-line\" marker-end=\"url(#dg-ov-why-a)\"/><path d=\"M112,140 L112,70\" class=\"dg-line\" marker-end=\"url(#dg-ov-why-a)\"/><text x=\"280\" y=\"110\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The failure can outlive its cause.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can describe an overload as a trigger, an amplifier and a loop that sustains itself.",
-      "body": "Think of a shop with one till. Customers who wait too long walk out. The cashier already scanned their items, so that work has no use. Some of them come back and join the queue again. The queue grows, although fewer people get service. A second cashier does not help while the queue is full of people who will leave before they reach the front.\n\nThree parts describe most cases. A trigger pushes the system over its limit for a while. Examples are a traffic peak, a lost cache, a slow network or a bad deploy. An amplifier turns the overload into extra work. Examples are retries, health checks that remove healthy machines, and new instances that start cold. A sustaining effect is an amplifier that works as a loop. It continues after the trigger ends. Researchers call this state metastable. The system stays in the failed state with low goodput, and the loop holds it there.\n\nFor design, the trigger is seldom the first thing to fix. When the loop runs, you must cut the load to a level below what the system can finish, or add capacity, until the loop breaks.",
+      "body": "Think of a shop with one till. Customers who wait too long walk out. The cashier already scanned their items, so that work has no use. Some of them come back and join the queue again. The queue grows, although fewer people get service. A second cashier does not help while the queue is full of people who will leave before they reach the front.\n\nThree parts describe most cases. A trigger briefly pushes the system over its limit, as with a traffic peak, a lost cache, a slow network or a bad deploy. An amplifier turns the overload into extra work, such as retries, health checks that remove healthy machines, and new instances that start cold. A sustaining effect is an amplifier that works as a loop and continues after the trigger ends. Researchers call this state metastable. The system stays in the failed state with low goodput, and the loop holds it there.\n\nFor design, the trigger is seldom the first thing to fix. When the loop runs, you must cut the load to a level below what the system can finish, or add capacity, until the loop breaks.",
       "diagram": "<svg viewBox=\"0 0 560 240\" role=\"img\" aria-labelledby=\"dg-oc-model-t\" class=\"dg\"><title id=\"dg-oc-model-t\">A feedback loop: overload makes replies slower than client timeouts, late replies are wasted and clients retry, and retries and restarts add load that keeps the system overloaded.</title><defs><marker id=\"dg-oc-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"30\" y=\"30\" width=\"200\" height=\"52\" class=\"dg-box dg-accent\"/><text x=\"130.0\" y=\"52.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load passes capacity,</text><text x=\"130.0\" y=\"68.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">work queues up</text><rect x=\"330\" y=\"30\" width=\"200\" height=\"52\" class=\"dg-box\"/><text x=\"430.0\" y=\"52.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replies arrive later</text><text x=\"430.0\" y=\"68.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">than client timeouts</text><rect x=\"330\" y=\"130\" width=\"200\" height=\"52\" class=\"dg-box\"/><text x=\"430.0\" y=\"152.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Late replies are wasted,</text><text x=\"430.0\" y=\"168.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">clients retry</text><rect x=\"30\" y=\"130\" width=\"200\" height=\"52\" class=\"dg-box\"/><text x=\"130.0\" y=\"152.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries and restarts</text><text x=\"130.0\" y=\"168.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">add more load</text><path d=\"M230,56 L330,56\" class=\"dg-line\" marker-end=\"url(#dg-oc-model-a)\"/><path d=\"M430,82 L430,130\" class=\"dg-line\" marker-end=\"url(#dg-oc-model-a)\"/><path d=\"M330,156 L230,156\" class=\"dg-line\" marker-end=\"url(#dg-oc-model-a)\"/><path d=\"M130,130 L130,82\" class=\"dg-line\" marker-end=\"url(#dg-oc-model-a)\"/><text x=\"280\" y=\"214\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Ending the first trigger does not break the loop once it is running.</text></svg>"
     },
     "howItWorks": {
@@ -76,7 +76,7 @@
         },
         {
           "step": "Recovery needs less load or more capacity",
-          "explanation": "The first instinct is to fix the trigger. This often does not help enough. Reject or pause traffic until the load is below what the system can finish. Or cap the amplifier, for example with fewer retries. Or add capacity. Then bring the load back in stages."
+          "explanation": "The first instinct is to fix the trigger. This often does not help enough. Reject or pause traffic until the load is below what the system can finish. Or cap the amplifier, for example with fewer retries. Or add capacity. Then restore the load in stages."
         },
         {
           "step": "Design so the loop cannot start",
@@ -106,7 +106,7 @@
         },
         {
           "step": "The cache returns, the failure stays",
-          "explanation": "The cache is cold. The queue of the database is full of requests from callers that have left. Retries keep the queue full, so goodput stays near zero."
+          "explanation": "The cache is cold. The queue of the database is full of requests from callers that gave up. Retries keep the queue full, so goodput stays near zero."
         },
         {
           "step": "Break the loop",
@@ -200,7 +200,7 @@
         "why": "The tool that prepares new instances was under too much load. So the scale-up made many instances that did not serve.",
         "wrong": [
           "The size of the new servers was not the problem. The post does not say that it was.",
-          "The load balancers did not refuse new instances. The post reports no refusal. The instances were never fully provisioned.",
+          "The load balancers did not refuse new instances. The post reports no refusal. The provisioning of the instances never finished.",
           ""
         ],
         "teaches": "mistakes"
@@ -211,13 +211,13 @@
           "It spreads requests across all instances when many fail health checks",
           "It stops all traffic to the service until every health check passes again",
           "It sends all traffic to one standby site that waits for failures",
-          "It adds new instances to the pool until the failing health checks pass"
+          "It adds new instances to the pool until the health checks pass"
         ],
         "correct": 0,
         "why": "When most health checks fail because of a sick network, trust in the checks leaves almost no instances in rotation. So panic mode uses all of them.",
         "wrong": [
           "",
-          "Panic mode does not stop traffic. That would change a degraded service into an outage.",
+          "Panic mode does not stop traffic. That changes a degraded service into an outage.",
           "Panic mode does not send traffic to a standby site. It changes which instances get traffic.",
           "Panic mode does not add instances. The provisioning service does that, and it was the broken part."
         ],
@@ -236,7 +236,7 @@
         "wrongAnswers": [
           "Raise the retry count so that more requests succeed in the end.",
           "Retry faster so that the backend recovers sooner.",
-          "Add more retry layers so that each layer is simpler."
+          "Add more retry layers so that each layer has a simpler job."
         ],
         "teaches": "how",
         "diagram": "<svg viewBox=\"0 0 560 268\" role=\"img\" aria-labelledby=\"dg-ocf-ex0-t\" class=\"dg\"><title id=\"dg-ocf-ex0-t\">Two layers with 4 attempts each make 16 attempts at the backend; retry at one layer, with a budget and randomised backoff.</title><defs><marker id=\"dg-ocf-ex0-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"24\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">RETRIES AT EVERY LAYER</text><rect x=\"14\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Layer 1:</text><text x=\"86\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">4 attempts</text><rect x=\"208\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Layer 2:</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">4 attempts</text><rect x=\"402\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backend:</text><text x=\"474\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">16 attempts</text><text x=\"14\" y=\"140\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">THE FIX</text><rect x=\"14\" y=\"150\" width=\"144\" height=\"82\" class=\"dg-box\"/><text x=\"86\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retry at one</text><text x=\"86\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">layer only</text><rect x=\"208\" y=\"150\" width=\"144\" height=\"82\" class=\"dg-box\"/><text x=\"280\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Per-process</text><text x=\"280\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">retry budget</text><rect x=\"402\" y=\"150\" width=\"144\" height=\"82\" class=\"dg-box\"/><text x=\"474\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Randomised</text><text x=\"474\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">backoff; an</text><text x=\"474\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">overloaded status</text><text x=\"474\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">is not retried</text><path d=\"M158,59 L208,59\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex0-a)\"/><path d=\"M352,59 L402,59\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex0-a)\"/><path d=\"M158,191 L208,191\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex0-a)\"/><path d=\"M352,191 L402,191\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex0-a)\"/><text x=\"280\" y=\"256\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Fewer retries means some short blips reach users as errors</text></svg>"
@@ -244,7 +244,7 @@
       {
         "level": "design",
         "prompt": "A service went down at a traffic peak. One hour later, traffic is normal but the service still fails. The graphs show full queues and many retries. Give the first three actions, in order.",
-        "answer": "First, confirm the loop. Compare the retry rates and the queue depth with normal traffic. Second, cut the load to a level below what the service can finish. Reject or pause callers at the edge. GitHub blocked token requests from the retrying clients at the load balancers with a 403. Also lower the retry limits. Third, bring traffic back in stages, site by site or in percentages, while caches and connections warm up.",
+        "answer": "First, confirm the loop. Compare the retry rates and the queue depth with normal traffic.\n\nSecond, cut the load to a level below what the service can finish. Reject or pause callers at the edge. GitHub blocked token requests from the retrying clients at the load balancers with a 403. Also lower the retry limits. Third, bring traffic back in stages, site by site or in percentages, while caches and connections warm up.",
         "tradeoffs": "A cut in traffic causes visible errors for users. But a partial recovery that collapses again costs more. If you restart everything at once, or only add servers, a cold-cache loop can get worse.",
         "wrongAnswers": [
           "Wait, because the peak is over.",
@@ -257,12 +257,12 @@
       {
         "level": "scale",
         "prompt": "Your traffic jumps from its quietest time of the year to one of its biggest days, as at Slack after the holidays. A cloud provider manages parts of your stack. What do you do before that day?",
-        "answer": "Find every scaling limit that you do not control. Examples are network components that a cloud provider runs, quotas and instance limits. Ask for higher limits before the day. Load test the path that creates capacity, not only the path that serves users. Test at more than you expect to need. Keep monitoring off the shared path. Decide in advance which traffic to shed first.",
+        "answer": "Find every scaling limit that you do not control. Examples are network components that a cloud provider runs, quotas and instance limits.\n\nAsk for higher limits before the day. Load test the path that creates capacity, not only the path that serves users. Test at more than you expect to need. Keep monitoring off the shared path. Decide in advance which traffic to shed first.",
         "tradeoffs": "Early capacity and larger tests cost money all year for the benefit of one day. The alternative is automatic scaling. The gateways at Slack showed that it can be too slow for a jump this large.",
         "wrongAnswers": [
           "Trust the automatic scaling of the provider, because the provider runs it.",
           "Test only the path that serves users, because users see it.",
-          "Raise the autoscaling maximum and change nothing else."
+          "Raise the scaling maximum and change nothing else."
         ],
         "teaches": "why",
         "diagram": "<svg viewBox=\"0 0 560 246\" role=\"img\" aria-labelledby=\"dg-ocf-ex2-t\" class=\"dg\"><title id=\"dg-ocf-ex2-t\">Before the big day: raise limits you do not control, load test the capacity-creating path, keep monitoring off the shared path, decide what to shed.</title><defs><marker id=\"dg-ocf-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Find limits you</text><text x=\"86\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">do not control</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Ask for higher</text><text x=\"280\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limits early</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load test the</text><text x=\"474\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">path that creates</text><text x=\"474\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">capacity</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keep monitoring</text><text x=\"86\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">off the shared</text><text x=\"86\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">path</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Decide in advance</text><text x=\"280\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">what to shed first</text><rect x=\"402\" y=\"126\" width=\"144\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Autoscaling can</text><text x=\"474\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">be too slow</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex2-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-ocf-ex2-a)\"/><text x=\"280\" y=\"216\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Early capacity and larger tests cost money all year</text><text x=\"280\" y=\"234\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">for one day of benefit</text></svg>"
@@ -270,7 +270,7 @@
     ],
     "next": {
       "outcome": "After this you can pick a related topic to read next.",
-      "body": "Circuit Breakers and Rate Limiting are the defenses that this topic uses. Failover covers the move of traffic to another site or replica when a part fails. An overload can also spread to the site that receives the traffic. Idempotency and Retries shows how to make retried requests safe to repeat. Observability and SLOs shows how a system finds that it is failing. It covers objectives, error budgets, burn-rate alerts and sampled traces."
+      "body": "Circuit Breakers and Rate Limiting are the defenses that this topic uses. Failover covers the move of traffic to another site or replica when a part fails. An overload can also spread to the site that receives the traffic. Idempotency and Retries shows how to make retried requests safe to repeat. Observability and SLOs shows how a system finds out that it fails. It covers objectives, error budgets, burn-rate alerts and sampled traces."
     }
   },
   "posts": [
@@ -286,7 +286,7 @@
         "load-balancing"
       ],
       "digest": {
-        "problem": "January 4, 2021 was the first working day of the year. During the Americas morning, error rates at Slack rose. Then the dashboard and alerting service also went down. A partly broken cloud network made calls from the web tier to its backends slow. At the 7am PST mini-peak, the web tier saturated and Slack became unavailable. The mini-peak comes at the top of the hour, when reminders and automated messages arrive. Then the attempt to add capacity hit the limits of the tool that creates it.",
+        "problem": "January 4, 2021 was the first working day of the year. During the Americas morning, error rates at Slack rose and then the dashboard and alert service also went down. A partly broken cloud network made calls from the web tier to its backends slow. At the 7am PST mini-peak, the web tier saturated and Slack became unavailable. The mini-peak comes at the top of the hour, when reminders and automated messages arrive. Then the attempt to add capacity hit the limits of the tool that creates it.",
         "constraints": "The responders had to debug without their usual dashboards. They used internal consoles, command line tools, logs and direct queries to the metrics backends. The network was still unhealthy during the repair, so every call between systems was slower than normal. The yearly traffic of Slack is unusual. It is very quiet over the holidays. Then one of its biggest days comes when everyone returns and the client caches are cold.",
         "walkthrough": [
           {
@@ -299,7 +299,7 @@
           },
           {
             "step": "Automation reacts in two directions",
-            "explanation": "Automation marked as unhealthy the instances that could not reach their backends, and it replaced them. Separately, the autoscaler first scaled down, because waiting threads lowered CPU use. Then it scaled up sharply, because the use of worker threads rose. The scale-down also ended the SSH sessions of responders, so the team switched it off."
+            "explanation": "Automation marked as unhealthy the instances that failed to reach their backends, and it replaced them. Separately, the autoscaler first scaled down, because threads that wait lowered CPU use. Then it scaled up sharply, because the use of worker threads rose. The scale-down also ended the SSH sessions of responders, so the team switched it off."
           },
           {
             "step": "The scale-up fails",
@@ -307,7 +307,7 @@
           },
           {
             "step": "Broken instances use up the spare room",
-            "explanation": "The many unfinished instances reached the size limits of the autoscaling group. Slack set these limits as multiples of the normal peak need. Some responders cleared them while others looked for the network fault. The team could not re-create the dashboard service, because provision-service had too much load."
+            "explanation": "The many unfinished instances reached the size limits of the group that adds instances automatically. Slack set these limits as multiples of the normal peak need. Some responders cleared them while others looked for the network fault. The team was unable to re-create the dashboard service, because provision-service had too much load."
           },
           {
             "step": "Panic mode and recovery",
@@ -342,10 +342,10 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Run the dashboard and alerting service in the same VPC as its databases, so it does not depend on the Transit Gateways. Load test provision-service regularly. Review the health-check and autoscaling settings so they do not overload it again. Request an early capacity increase for the gateways at the end of the next holiday season.",
-          "why": "Monitoring must work when other things fail. The team had never tested the scale-up path at this size. AWS manages the gateways, and they should scale on their own. They did not scale fast enough for a jump from the quietest day to one of the busiest days of the year."
+          "chosen": "Run the dashboard and alert service in the same VPC as its databases, so it does not depend on the Transit Gateways. Load test provision-service regularly. Review the health-check and autoscaling settings so they do not overload it again. Request an early capacity increase for the gateways at the end of the next holiday season.",
+          "why": "Monitoring must work when other things fail. The team never tested the scale-up path at this size. AWS manages the gateways, and in principle they scale on their own. They did not scale fast enough for a jump from the quietest day to one of the busiest days of the year."
         },
-        "failures": "The trigger was a limit in a managed cloud network component, not a retry storm. The damage grew in the response. The scale-down interrupted debugging. The scale-up exhausted the provisioning service. Broken instances used up the group size limits. The monitoring service sat behind the same sick network that it should watch.",
+        "failures": "The trigger was a limit in a managed cloud network component, not a retry storm. The damage grew in the response. The scale-down interrupted debugging. The scale-up exhausted the provisioning service. Broken instances used up the group size limits. The monitoring service sat behind the same sick network that it watches.",
         "takeaways": "A recovery path is part of the system, and the same event can overload it. Test it at a larger scale than you expect to need. Do not put monitoring on the shared path that fails. Know what your load balancer does when most health checks fail."
       }
     },
@@ -360,7 +360,7 @@
         "idempotency-and-retries"
       ],
       "digest": {
-        "problem": "On August 17, 2026, GitHub had degraded service or no service for 7 hours and 47 minutes. A new traffic peak was too large for a critical component in its Central US data center. The capacity pressure spread. It caused authentication failures and disrupted github.com, Actions, APIs, pull requests, issues and Copilot. Most services came back first, but some Copilot services took longer.",
+        "problem": "On August 17, 2026, GitHub gave degraded service or no service for 7 hours and 47 minutes. A new traffic peak was too large for a critical component in its data center in Central US. The capacity pressure spread. It caused authentication failures and disrupted github.com, Actions, APIs, pull requests, issues and Copilot. Most services came back first, but some Copilot services took longer.",
         "constraints": "GitHub says that a code or configuration change caused neither this outage nor the outage on August 6. Both were capacity failures. GitHub did not scale critical components before demand reached them. Monthly commits grew from 1.4 billion to 2.9 billion since April. The request rates in this digest come from the incident thread of GitHub for the outage. The blog post links to it for the full root cause analysis.",
         "walkthrough": [
           {
@@ -377,15 +377,15 @@
           },
           {
             "step": "Clients keep the overload alive",
-            "explanation": "Errors in some Copilot services started a client-side retry loop. It raised traffic during recovery. GitHub had to stop this behavior before it could restore traffic safely. The thread says that Copilot Token Service traffic rose from a normal 7K to 9K requests per second to 70K to 100K. It says that a latent VS Code retry bug caused this."
+            "explanation": "Errors in some Copilot services started a client-side retry loop. It raised traffic during recovery. GitHub had to stop this behavior to restore traffic safely. The thread gives a normal rate of 7K to 9K requests per second for Copilot Token Service. During the loop it rose to 70K to 100K. The thread says that a latent bug in the retries of VS Code caused this."
           },
           {
             "step": "Mitigation",
-            "explanation": "The thread lists these actions. A code change reduced the gateway retries for a short time. The load balancers blocked token requests with a 403. Then the team ramped traffic back up site by site, so that callers could succeed."
+            "explanation": "The thread lists these actions. A code change reduced the gateway retries for a short time. The load balancers blocked token requests with a 403. Then the team ramped traffic back up site by site, so that callers succeed."
           },
           {
             "step": "Follow-up changes",
-            "explanation": "GitHub says that it will apply consistent retry limits, retry budgets and variable timeouts between services. It will also review lower-priority CPU and memory alerts for components that could fail in a sudden spike. Its larger plan adds capacity, speeds the move to Azure and removes shared dependencies between critical systems."
+            "explanation": "GitHub says that it will apply consistent retry limits, retry budgets and variable timeouts between services. It will also review lower-priority CPU and memory alerts for components that can fail in a sudden spike. Its larger plan adds capacity, speeds the move to Azure and removes shared dependencies between critical systems."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-oc-gh-t\" class=\"dg\"><title id=\"dg-oc-gh-t\">GitHub on August 17 2026: a traffic peak outgrew a component in Central US, load balancers saturated and authentication slowed, some traffic was rerouted to Northern Virginia, a latent VS Code client retry bug sent Copilot Token Service traffic to 70K to 100K requests per second, and recovery needed retries cut, token requests blocked with a 403 and traffic ramped back site by site.</title><defs><marker id=\"dg-oc-gh-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"24\" width=\"160\" height=\"60\" class=\"dg-box\"/><text x=\"94.0\" y=\"50.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Peak outgrows a</text><text x=\"94.0\" y=\"66.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Central US component</text><rect x=\"200\" y=\"24\" width=\"160\" height=\"60\" class=\"dg-box\"/><text x=\"280.0\" y=\"50.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load balancers</text><text x=\"280.0\" y=\"66.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">saturate, auth slows</text><rect x=\"386\" y=\"24\" width=\"160\" height=\"60\" class=\"dg-box\"/><text x=\"466.0\" y=\"50.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Some traffic is</text><text x=\"466.0\" y=\"66.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">rerouted to N. Virginia</text><rect x=\"386\" y=\"134\" width=\"160\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"466.0\" y=\"160.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">VS Code retry bug:</text><text x=\"466.0\" y=\"176.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">70K to 100K RPS</text><rect x=\"200\" y=\"134\" width=\"160\" height=\"60\" class=\"dg-box\"/><text x=\"280.0\" y=\"160.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cut retries, block</text><text x=\"280.0\" y=\"176.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">token calls with 403</text><rect x=\"14\" y=\"134\" width=\"160\" height=\"60\" class=\"dg-box\"/><text x=\"94.0\" y=\"160.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Ramp traffic back</text><text x=\"94.0\" y=\"176.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">site by site</text><path d=\"M174,54 L200,54\" class=\"dg-line\" marker-end=\"url(#dg-oc-gh-a)\"/><path d=\"M360,54 L386,54\" class=\"dg-line\" marker-end=\"url(#dg-oc-gh-a)\"/><path d=\"M466,84 L466,134\" class=\"dg-line\" marker-end=\"url(#dg-oc-gh-a)\"/><path d=\"M386,164 L360,164\" class=\"dg-line\" marker-end=\"url(#dg-oc-gh-a)\"/><path d=\"M200,164 L174,164\" class=\"dg-line\" marker-end=\"url(#dg-oc-gh-a)\"/><text x=\"280\" y=\"230\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The client retry bug lifted token traffic from a normal 7K to 9K RPS (GitHub incident thread).</text></svg>",
@@ -396,7 +396,7 @@
           },
           {
             "value": "70–100K RPS",
-            "meaning": "Copilot Token Service traffic during the retry loop, against a normal 7–9K RPS. This is from the incident thread of GitHub (community discussion 205164), not the blog post"
+            "meaning": "Traffic for Copilot Token Service during the retry loop, against a normal 7K to 9K RPS. This is from the incident thread of GitHub (community discussion 205164), not the blog post"
           },
           {
             "value": "approximately 20%",
@@ -411,7 +411,7 @@
           "chosen": "Consistent retry limits, retry budgets and variable timeouts across the calls between services. Also faster capacity growth and fewer shared dependencies between critical systems.",
           "why": "GitHub says that the failure came from capacity that it did not add in time. It also says that retries turned a recovery into a second overload. The blog post names no alternative that GitHub considered."
         },
-        "failures": "The first failure was a gap in scaling. But recovery stopped at the clients. A failed Copilot token call could produce many extra requests and enter a loop. So GitHub could not simply restore traffic. The thread also names scraping attacks on codeload endpoints as a complicating factor.",
+        "failures": "The first failure was a gap in scaling. But recovery stopped at the clients. A failed Copilot token call can produce many extra requests and enter a loop. So GitHub was unable to restore traffic in one step. The thread also names attacks that scrape codeload endpoints as a complicating factor.",
         "takeaways": "A few retries are fine. At scale, retries become load that blocks recovery. Set limits and budgets on them before an incident. Expect to restore traffic gradually, one site at a time, and not all at once."
       }
     },
@@ -441,7 +441,7 @@
           },
           {
             "step": "Sort triggers and amplifiers",
-            "explanation": "A trigger either adds load, such as a spike, or removes capacity, such as a lost rack or inefficient code. The amplification is either extra work, such as retries and queue growth, or lost capacity, such as garbage collection that takes CPU. At Twitter, queueing raised memory pressure and mark-and-sweep work. This slowed the jobs more."
+            "explanation": "A trigger either adds load, such as a spike, or removes capacity, such as a lost rack or inefficient code. The amplification is extra work, such as retries and queue growth. It can also mean lost capacity, such as garbage collection that takes CPU. At Twitter, long queues raised memory pressure and mark-and-sweep work. This slowed the jobs more."
           },
           {
             "step": "Find the common recovery",
@@ -468,7 +468,7 @@
           },
           {
             "value": "21.5 hours",
-            "meaning": "Duration of the Google Compute Engine incident dated 10/31/19 in Table 1. The trigger was a software bug and retries sustained it. The mitigation was load shedding, reboots and more capacity"
+            "meaning": "Duration of the incident of 10/31/19 at Google Compute Engine in Table 1. The trigger was a software bug and retries sustained it. The mitigation was load shedding, reboots and more capacity"
           },
           {
             "value": "more than 50%",
@@ -492,7 +492,7 @@
       }
     }
   ],
-  "comparison": "The GitHub account and the paper describe overload as a loop, not as a single break. Wasted or repeated work adds load, and that load causes more waste. The Slack account shows an amplifier in the recovery path. Its outage eased when the team fixed provision-service. In all three, something that should help made things worse. At Slack, it was the scale-up. At GitHub, it was the retrying clients. In the paper, it was the retry policies in more than half of the cases.\n\nThe amplifier sat in different places. At Slack, it was in the recovery path. The demand for servers overloaded the service that creates servers, over a network that was already unhealthy. At GitHub, it was in the callers. A failed token call produced more calls, so the team had to restore traffic in stages. The paper looks beyond single incidents. It sorts the triggers, load spikes or lost capacity, from the sustaining effects. The sustaining effects are retries, queue growth and garbage collection. Garbage collection is the pause when a program frees unused memory.\n\nThe evidence is of different kinds. Slack and GitHub give first-hand accounts of single incidents. The trigger at Slack was a limit in a cloud network component, so its lesson is about the recovery path. The request-rate figures of GitHub come from its incident thread, not the blog post. The paper uses public reports. It says where it had to use judgment because details were missing.",
+  "comparison": "The GitHub account and the paper describe overload as a loop, not as a single break. Wasted or repeated work adds load, and that load causes more waste. The Slack account shows an amplifier in the recovery path, and its outage eased when the team fixed provision-service. In all three, something that tries to help made things worse. At Slack it was the scale-up and at GitHub it was the retrying clients. In the paper it was the retry policies in more than half of the cases.\n\nAt Slack, the amplifier was in the recovery path. The demand for servers overloaded the service that creates servers, over a network that was already unhealthy. At GitHub, it was in the callers, where a failed token call produced more calls, so the team had to restore traffic in stages. The paper looks beyond single incidents. It sorts the triggers, load spikes or lost capacity, from the sustaining effects: retries, queue growth and garbage collection. Garbage collection is the pause when a program frees unused memory.\n\nThe evidence is of different kinds. Slack and GitHub give first-hand accounts of single incidents. The trigger at Slack was a limit in a cloud network component, so its lesson is about the recovery path. The request-rate figures of GitHub come from its incident thread, not the blog post. The paper uses public reports. It says where it had to use judgment because details were missing.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 342\" role=\"img\" aria-labelledby=\"dg-ocf-cmp-t\" class=\"dg\"><title id=\"dg-ocf-cmp-t\">Three lanes: at Slack the amplifier was the scale-up in the recovery path, at GitHub it was retrying clients, and the metastable failures paper sorts triggers from sustaining effects.</title><defs><marker id=\"dg-ocf-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SLACK: amplifier in the recovery path</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Network degrades,</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">web tier tips over</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Scale-up overloads</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">provision-service</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Broken instances use</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">up the headroom</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GITHUB: amplifier in the callers</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A failed token</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">call</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients retry and</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">keep the overload up</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Traffic restored</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in stages</text><path d=\"M14,206 L546,206\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"232\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">TWITTER, Metastable Failures in the Wild: the pattern</text><rect x=\"14\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Trigger: load spike</text><text x=\"92\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">or lost capacity</text><path d=\"M170,271 L202,271\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"202\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sustaining effect:</text><text x=\"280\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">retries, queues, GC</text><path d=\"M358,271 L390,271\" class=\"dg-line\" marker-end=\"url(#dg-ocf-cmp-a)\"/><rect x=\"390\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries sustained</text><text x=\"468\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">over half the cases</text><text x=\"280\" y=\"328\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Something built to help made things worse each time</text>",
   "glossary": [
     {
@@ -505,7 +505,7 @@
     },
     {
       "term": "Metastable failure",
-      "definition": "An overload that a feedback loop continues after the trigger that started it has ended."
+      "definition": "An overload that a feedback loop sustains after its trigger stops."
     },
     {
       "term": "Sustaining effect",
@@ -522,7 +522,7 @@
     }
   ],
   "mistakes": [
-    "Treating the trigger as the whole cause. A rollback of a change does not help once retries or a growing queue keep the system overloaded. A wait for the peak to end does not help either.",
+    "Do not treat the trigger as the whole cause. A rollback of a change does not help once retries or a growing queue keep the system overloaded. A wait for the peak to end does not help either.",
     "Retries without limits. Retries at several layers multiply. Retries without a random delay tend to arrive together. Set a budget and back off with jitter.",
     "Use of the failing path for recovery. The provisioning service of Slack used the same sick network. It hit its own limits when the team asked for 1,200 servers. Recovery tools need their own capacity and tests at a larger scale."
   ]

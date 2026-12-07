@@ -25,7 +25,7 @@
     }
   ],
   "brief": {
-    "text": "A payments company records every money movement as an entry that nobody changes afterwards. Other systems must find those entries by trip, by account, by time and by status. Design the ledger store and its indexes. Some lookups must see a write at once, because a missed card hold can lead to a duplicate charge. Other lookups can lag by seconds. The team must also move the store from one database to another with no gap in the record. This page covers storage, indexing and migration. It does not cover how a system authorises or settles a payment.",
+    "text": "A payments company records every money movement as an entry that nobody changes afterwards. Other systems must find those entries by trip, by account, by time and by status. Design the ledger store and its indexes. Some lookups must see a write at once, because a missed card hold can lead to a duplicate charge, and others can lag by seconds. The team must also move the store from one database to another with no gap in the record. This page covers storage, indexing and migration, and does not cover how a system authorises or settles a payment.",
     "requirements": [
       {
         "label": "1. Volume of money events",
@@ -115,7 +115,7 @@
     },
     {
       "id": "time-index",
-      "question": "Ledger times cluster around the current clock. If you partition the time index by time, every new write lands on one partition. What do you do on a database that throttles hot partitions?",
+      "question": "Ledger times cluster around the current clock. If you partition the time index by time, every new write goes to one partition. What do you do on a database that throttles hot partitions?",
       "options": [
         {
           "label": "Partition the time index by a finer unit of time, such as each second",
@@ -133,7 +133,7 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "Uber",
-        "text": "On DynamoDB, Uber used two tables. A write-optimised buffer index had M hash buckets. A read-optimised permanent table used a partition for each timestamp window, such as 10 minutes. Uber deletes the buffer tables after it offloads them. The post says the two tables brought state management. It also says that buffer tables that were not created in time caused write failures and availability issues in the past.",
+        "text": "On DynamoDB, Uber used two tables. A write-optimised buffer index had M hash buckets. A read-optimised permanent table used a partition for each timestamp window, such as 10 minutes. Uber deletes the buffer tables after it offloads them. The post says the two tables brought state management. It also says that buffer tables that did not exist in time caused write failures and availability issues in the past.",
         "sourceId": "indexes"
       }
     },
@@ -359,7 +359,7 @@
     "failures": [
       {
         "id": "intent-write-fails",
-        "label": "An index intent write fails",
+        "label": "A write of an index intent fails",
         "effects": [
           {
             "nodeId": "intent",
@@ -421,17 +421,17 @@
       }
     ]
   },
-  "compare": "The two posts cover two jobs on one system. The indexing post is about how to read a ledger. It uses a strict path for the few lookups where a stale answer can cost a customer money. It uses a relaxed path for the other lookups. Its time index fits what the database tolerates. The migration post is about how to move that ledger without the loss of a record. It uses shadow traffic for the present, an offline comparison for the past, and a backfill that the team can always stop.\n\nBoth posts use the same habit. They decide first how wrong a result may be, and they measure against that limit. The indexing post keeps the strict path for the use cases that demand it, and pays for it in latency and availability. The migration post set a target of at least 99.99% with an upper bound of 99.9999%. It explains the bound. At six nines, proof needs 100 million comparisons. At seven nines, the wait is about 12 days at 1,000 comparisons a second. The post also accepts that six nines could leave slightly more than 1 million corrupt records among the migrated records. It judged that the savings were worth this risk. You may disagree with that choice for your own system.\n\nCheck the dates. The posts are from April 2024 and describe the system of Uber at that time. The indexing post reports over 2 trillion indexes. The design had been in production for over 6 months, and the post estimates savings of over $6 million a year. These are figures from the company. This page does not claim that the design is the same now.",
+  "compare": "The two posts cover two jobs on one system. The indexing post is about how to read a ledger. It uses a strict path for the few lookups where a stale answer can cost money, and a relaxed path for the other lookups. Its time index fits what the database tolerates. The migration post is about how to move that ledger without the loss of a record. It uses shadow traffic for the present, an offline comparison for the past, and a backfill that the team can always stop.\n\nBoth posts decide first how wrong a result may be, and measure against that limit. The indexing post keeps the strict path for the use cases that demand it, and the cost is latency and availability. The migration post set a target of at least 99.99% with an upper bound of 99.9999%. At six nines, proof needs 100 million comparisons, and at seven nines, the wait is about 12 days at 1,000 comparisons a second. The post accepts that six nines can leave slightly more than 1 million corrupt records, and judges the savings worth this risk. You may disagree with that choice for your own system.\n\nCheck the dates. The posts are from April 2024 and describe the system of Uber at that time. The indexing post reports over 2 trillion indexes. The design was in production for over 6 months, and the post estimates savings of over $6 million a year. These are figures from the company. This page does not claim that the design is the same now.",
   "quiz": [
     {
       "question": "Why does a card hold need a strongly consistent index?",
       "options": [
         "Payment history pages must always load in under a second, so they use the strict path",
-        "A hold that a read cannot see yet could lead to a second charge",
+        "A hold that a read cannot see yet can lead to a second charge",
         "Strong indexes cost less to run than background indexes, so Uber uses them wherever it can"
       ],
       "correct": 1,
-      "why": "The post says that a duplicate charge could happen while the original hold remains, if the index for the hold is not strongly consistent.",
+      "why": "The post says that a duplicate charge can happen while the original hold remains, if the index for the hold is not strongly consistent.",
       "wrong": [
         "Payment history is the example that can lag a few seconds.",
         "",
@@ -450,7 +450,7 @@
       "why": "The read path settles leftover intents asynchronously, so read latency does not change.",
       "wrong": [
         "",
-        "Unused intents would pile up, so the read path clears them.",
+        "Unused intents pile up, so the read path clears them.",
         "The read path does the cleanup. The client does not."
       ],
       "teaches": "distributed-transactions"
@@ -460,7 +460,7 @@
       "options": [
         "No distributed database can use timestamps as a partition key",
         "One second of writes is already about 1,000 write units, the throttle point",
-        "Reads of the index would take longer than a second for each window"
+        "Reads of the index take longer than a second for each window"
       ],
       "correct": 1,
       "why": "Ledger times cluster near the wall clock, so each window sends all its writes to one partition. The post puts that load at the throttle point.",
@@ -492,7 +492,7 @@
       "options": [
         "A batch may stop halfway, and it must be safe to run again",
         "Idempotent batches run much faster than other batches",
-        "The target database refuses a record that it has seen once"
+        "The target database refuses a record that it saw once"
       ],
       "correct": 0,
       "why": "The post says the job can shut down in the middle of a batch, because of overload or an outage. A rerun must not corrupt the data.",
@@ -513,7 +513,7 @@
       "correct": 2,
       "why": "Live traffic mostly reads recent data. The post uses a full offline comparison to cover the cold data that nobody reads.",
       "wrong": [
-        "Shadow validation measures load and latency.",
+        "Validation on shadow traffic measures both load and latency.",
         "Shadow validation exercises that code with real requests.",
         ""
       ],

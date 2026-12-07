@@ -21,7 +21,7 @@
     },
     {
       "slug": "caching",
-      "role": "Describes an application-level cache at the edge. It answers client queries and protects the backend from reconnecting clients."
+      "role": "Describes an application-level cache at the edge. It answers client queries and protects the backend from clients that reconnect."
     },
     {
       "slug": "sharding",
@@ -29,7 +29,7 @@
     }
   ],
   "brief": {
-    "text": "A chat system keeps many phones and browsers connected at the same time. It delivers each message to every device in order. It must also handle devices that lose the network and come back. Design five parts: the connection layer, the store of recent messages, the push path to the device, the cache for big workspaces and the storage under all of them. This page does not cover media upload, search, group-call video or the design of typing and read receipts.\n\nThe sources come from five companies. They are from 2012 (WhatsApp), 2014 (Messenger, then part of Facebook), 2017 (Slack), 2018 (LinkedIn), 2020 (Slack), 2021 (WhatsApp) and 2024 (Discord). The Slack 2017 page shows an update date of June 2020. Each post describes its system as of that year. Nothing here says that an older design still holds.\n\nOnly the LinkedIn post gives figures for presence (who is online). The Slack 2017 post says only that presence updates moved to pub/sub and that clients then received about 5 times fewer presence events. No post gives figures for delivery acknowledgements or read receipts.",
+    "text": "A chat system keeps many phones and browsers connected at the same time. It delivers each message to every device in order. It must also handle devices that lose the network and come back.\n\nDesign five parts. They are the connection layer, the store of recent messages and the push path to the device. The last two are the cache for big workspaces and the storage under all of them. This page does not cover media upload, search, group-call video or the design of typing and read receipts.\n\nThe sources come from five companies. They are from 2012 (WhatsApp), 2014 (Messenger, then part of Facebook), 2017 (Slack), 2018 (LinkedIn), 2020 (Slack), 2021 (WhatsApp) and 2024 (Discord). The Slack 2017 page shows an update date of June 2020. Each post describes its system as of that year. Nothing here says that an older design still holds.\n\nOnly the LinkedIn post gives figures for presence (who is online). The Slack 2017 post says only that presence updates moved to pub/sub and that clients then received about 5 times fewer presence events. No post gives figures for delivery acknowledgements or read receipts.",
     "requirements": [
       {
         "label": "1. Fewer bytes and fewer failed sends",
@@ -109,7 +109,7 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "Meta",
-        "text": "Messenger moved to a push-based model with a snapshot and deltas (2014). The client gets an initial snapshot. This is typically the only HTTPS pull that it makes. Then the client subscribes to delta updates. The server pushes the deltas over MQTT, a low-power, low-bandwidth protocol, as messages arrive. The client applies each delta to its local copy, so it shows an up-to-date view without an HTTPS request. The post says the new sync protocol cut non-media data use by about 40%. It also says less network congestion led to roughly 20% fewer people who see errors when they send a message.",
+        "text": "Messenger moved to a push-based model with a snapshot and deltas (2014). The client gets an initial snapshot. This is usually the only HTTPS pull that it makes.\n\nThen the client subscribes to delta updates. The server pushes the deltas over MQTT, a low-power, low-bandwidth protocol, as messages arrive. The client applies each delta to its local copy, so it shows an up-to-date view without an HTTPS request. The post says the new sync protocol cut non-media data use by about 40%. It also says less network congestion led to about 20% fewer people who see errors when they send a message.",
         "sourceId": "messenger"
       }
     },
@@ -133,7 +133,7 @@
       "answerIndex": 0,
       "realChoice": {
         "company": "Meta",
-        "text": "Messenger tested several replacements for JSON and chose Thrift for messages and delta updates (2014). The post says JSON is good when you need a flexible, human-readable format with little developer cost. But JSON is not efficient on the wire, and compression does not fully make up for it. The change to Thrift cut the payload size on the wire by roughly 50%.",
+        "text": "Messenger tested several replacements for JSON and chose Thrift for messages and delta updates (2014). The post says JSON is good when you need a flexible, human-readable format with little developer cost. But JSON is not efficient on the wire, and compression does not fully make up for it. The change to Thrift cut the payload size on the wire by about 50%.",
         "sourceId": "messenger"
       }
     },
@@ -151,13 +151,13 @@
         },
         {
           "label": "Send messages to the phone first and write to disk later from the phone's copy",
-          "why": "Delivery is fast. But if the phone is lost, a message that never reached storage is lost with it."
+          "why": "But if you lose the phone, a message that never reached storage is gone too."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Meta",
-        "text": "Messenger built Iris, a totally ordered queue of messaging updates (new messages, read-state changes) (2014). Iris has separate pointers. One shows the last update sent to the app. One shows the last update sent to the traditional storage tier. A pointer moves only after a successful send. If the phone is offline or the disk tier is down, its pointer stays in place. New messages still go into the queue, and the other pointers move on. So slow disk writes do not delay real-time delivery. The post describes three tiers by age. Iris memory serves the newest messages. The queue backing store holds a week of messages. The disk tier serves older history.",
+        "text": "Messenger built Iris, a totally ordered queue of messaging updates (new messages, read-state changes) (2014). Iris has separate pointers. One shows the last update sent to the app. One shows the last update sent to the traditional storage tier.\n\nA pointer moves only after a successful send. If the phone is offline or the disk tier is down, its pointer stays in place. New messages still go into the queue, and the other pointers move on. So slow disk writes do not delay real-time delivery.\n\nThe post describes three tiers by age. Iris memory serves the newest messages. The queue store holds a week of messages. The disk tier serves older history.",
         "sourceId": "messenger"
       }
     },
@@ -181,7 +181,7 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "Meta",
-        "text": "Messenger looked at several current technologies for the queue backing store. None fit on scale, reliability, speed and flexibility. So Messenger built the queue storage on MySQL and flash (2014). It used semi-sync replication, which gives durability across several servers. The post says this lets the team handle database hardware failures in under 30 seconds. It also says a new message enters the queue an order of magnitude faster than it reaches the traditional disk storage. The system adds a message to MySQL once. Then it pushes the message to the apps and to the disk in parallel. The post points to a separate talk for the MySQL availability work.",
+        "text": "Messenger looked at several current technologies for the queue store. None fit on scale, reliability, speed and flexibility. So Messenger built the queue storage on MySQL and flash (2014). It used semi-sync replication, which gives durability across several servers.\n\nThe post says this lets the team recover from failures of database hardware in under 30 seconds. It also says a new message enters the queue an order of magnitude faster than it reaches the traditional disk storage. The system adds a message to MySQL once. Then it pushes the message to the apps and to the disk in parallel. The post points to a separate talk for the MySQL availability work.",
         "sourceId": "messenger"
       }
     },
@@ -199,13 +199,13 @@
         },
         {
           "label": "Cap each server at a round number such as 10,000 connections to leave headroom",
-          "why": "It gives a safe margin. But you pay for machines that stay mostly idle."
+          "why": "It gives a safe margin. But you buy machines that stay mostly idle."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "WhatsApp",
-        "text": "In January 2012 WhatsApp reported over 2 million TCP connections on one box, after an earlier post about 1 million. The box had 2,277,845 open sockets. The CPU was 37.9% user, 13.6% system and 41.9% idle, and 27G of memory was free. It ran FreeBSD 8.2-STABLE on 24 cores of Intel Xeon X5675 with about 103 GB of RAM. The runtime was Erlang R14B03. The post lists the tuned limits (for example kern.ipc.maxsockets=2400000 and kern.maxfiles=3000000). It says the load was sustainable. It does not say how many such servers the service ran or how connections spread across them.",
+        "text": "In January 2012 WhatsApp reported over 2 million TCP connections on one box, after an earlier post about 1 million. The box had 2,277,845 open sockets. The CPU was 37.9% user, 13.6% system and 41.9% idle, and 27G of memory was free. It ran FreeBSD 8.2-STABLE on 24 cores of Intel Xeon X5675 with about 103 GB of RAM. The runtime was Erlang R14B03.\n\nThe post lists the tuned limits (for example kern.ipc.maxsockets=2400000 and kern.maxfiles=3000000). It says the load was sustainable. It does not say how many such servers the service ran or how connections spread across them.",
         "sourceId": "whatsapp"
       }
     },
@@ -229,7 +229,7 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "Slack",
-        "text": "Slack built Flannel, an application-level cache at its edge points of presence (2017). When a client connects, Flannel gathers the full startup data. It opens a WebSocket to Slack servers in the main AWS region and stays current from real-time events. Then it gives the client a smaller version of the data. The client asks Flannel for users and channels on demand. Flannel also pushes data that it expects the client to need next. The post says startup data became 7 times smaller on a team of 1.5K users and 44 times smaller on a team of 32K users. Flannel had run at the edge since January. At peak it served 4 million simultaneous connections and 600K client queries per second.",
+        "text": "Slack built Flannel, an application-level cache at its edge points of presence (2017). When a client connects, Flannel gathers the full startup data. It opens a WebSocket to Slack servers in the main AWS region and stays current from real-time events. Then it gives the client a smaller version of the data. The client asks Flannel for users and channels on demand. Flannel also pushes data that it expects the client to need next.\n\nThe post says startup data became 7 times smaller on a team of 1.5K users and 44 times smaller on a team of 32K users. Flannel ran at the edge from January. At peak it served 4 million simultaneous connections and 600K client queries per second.",
         "sourceId": "flannel"
       }
     },
@@ -243,11 +243,11 @@
         },
         {
           "label": "Send each connection to the least busy host so load stays level across the fleet",
-          "why": "The load is level. But teammates land on different hosts, and each host caches the data of the same team."
+          "why": "The load is level. But teammates connect to different hosts, and each host caches the data of the same team."
         },
         {
           "label": "Pin every user to one fixed host for good, chosen when they sign up",
-          "why": "The caches stay warm. But users cannot move when a host is lost or the network region changes."
+          "why": "The caches stay warm. But users cannot move when a host fails or the network region changes."
         }
       ],
       "answerIndex": 0,
@@ -271,19 +271,19 @@
         },
         {
           "label": "Ask each client to filter on the device and ignore what it does not need",
-          "why": "The server does not change. But the system has already sent the bytes and the client has already received them."
+          "why": "The server does not change. But the system already sent the bytes and the client already received them."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Slack",
-        "text": "Slack said it was moving clients to a pub/sub model (2017). A client subscribes to the events that matter in its current view. It changes its subscriptions when the user switches view. Slack had already moved user presence updates to pub/sub. The number of presence events that clients received fell by a factor of 5. The post gives no more detail about presence, for example how it detects online status or how often it refreshes it. It lists the move of event fanout into Flannel as planned work, not as finished work.",
+        "text": "Slack began to move clients to a pub/sub model (2017). A client subscribes to the events that matter in its current view. It changes its subscriptions when the user switches view.\n\nSlack already moved user presence updates to pub/sub. The number of presence events that clients received fell by a factor of 5. The post gives no more detail about presence, for example how it detects online status or how often it refreshes it. It lists the move of event fanout into Flannel as planned work, not as finished work.",
         "sourceId": "flannel"
       }
     },
     {
       "id": "presence",
-      "question": "Your chat app shows a green dot for each contact who is online. Phones lose their connection in tunnels and lifts. There are hundreds of millions of members. How do you decide who is online without a flickering dot?",
+      "question": "Your chat app shows a green dot for each contact who is online. Phones lose their connection in tunnels and lifts. There are hundreds of millions of members. How do you decide who is online without a dot that flickers?",
       "options": [
         {
           "label": "Treat a missed heartbeat as offline at once and broadcast the change",
@@ -301,7 +301,7 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "LinkedIn",
-        "text": "LinkedIn built a presence platform on Play and Akka actors (2018). Connected clients send periodic heartbeats. A member counts as online while a heartbeat arrives within a fixed window of d seconds. So a member who drops and reconnects inside the window does not go offline. The post says that without this window the status would bounce between online and offline and cause much avoidable backend traffic. The platform publishes a change of status to a topic on the real-time platform. The real-time platform pushes it to the members who watch. The post says this takes under 200ms at the 99th percentile. One node handles about 1.8K requests per second (heartbeats and reads). The platform scales horizontally for roughly 500 million members. The post does not give the value of d. The post is from 2018 and does not say whether the design has changed.",
+        "text": "LinkedIn built a presence platform on Play and Akka actors (2018). Connected clients send periodic heartbeats. A member counts as online while a heartbeat arrives within a fixed window of d seconds. So a member who drops and reconnects inside the window does not go offline.\n\nThe post says that without this window the status bounces between online and offline and causes much avoidable backend traffic. The platform publishes a change of status to a topic on the real-time platform. The real-time platform pushes it to the members who watch. The post says this takes under 200ms at the 99th percentile.\n\nOne node handles about 1.8K requests per second (heartbeats and reads). The platform scales horizontally for about 500 million members. The post does not give the value of d. The post is from 2018 and does not say whether the design changed.",
         "sourceId": "linkedin"
       }
     },
@@ -311,7 +311,7 @@
       "options": [
         {
           "label": "Every event to every client, so all clients stay identical to each other at all times",
-          "why": "It is simple. But idle clients pay for messages that they never read."
+          "why": "It is simple. But idle clients receive messages that they never read."
         },
         {
           "label": "A periodic update of only what changed, then the full stream when the user opens it",
@@ -325,7 +325,7 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "Discord",
-        "text": "Discord uses passive sessions. A client that may never open a server does not get its messages. The session becomes a normal session when the user tabs in (2024). Passive sessions still got a periodic update with the channels, members and members in voice. The first version sent all of them, even if only one element changed. The post says this dispatch was over 30% of gateway traffic but only around 2% of dispatches. A new dispatch that sends only the delta cut it from 35% of gateway bandwidth to 5%. The post calls this a 20% reduction cluster-wide. It does not explain how 35% to 5% gives 20%. The drop is 30 percentage points of the gateway bandwidth, so the 20% figure uses a basis that the post does not explain. Together, Passive Sessions v2 and zstandard cut gateway bandwidth by almost 40%. The post says the snapshot design worked when Discord introduced passive sessions to scale servers to hundreds of thousands of users. It does not say how Discord detects online status.",
+        "text": "Discord uses passive sessions. A client that may never open a server does not get its messages. The session becomes a normal session when the user tabs in (2024). Passive sessions still got a periodic update with the channels, members and members in voice.\n\nThe first version sent all of them, even if only one element changed. The post says this dispatch was over 30% of gateway traffic but only around 2% of dispatches. A new dispatch that sends only the delta cut it from 35% of gateway bandwidth to 5%. The post calls this a 20% reduction cluster-wide. It does not explain how 35% to 5% gives 20%.\n\nThe drop is 30 percentage points of the gateway bandwidth, so the 20% figure uses a basis that the post does not explain. Together, Passive Sessions v2 and zstandard reduced the bandwidth of the gateway by almost 40%. The post says the snapshot design worked when Discord introduced passive sessions to scale servers to hundreds of thousands of users. It does not say how Discord detects online status.",
         "sourceId": "discord"
       }
     },
@@ -335,7 +335,7 @@
       "options": [
         {
           "label": "The server keeps one plaintext copy and sends it to each device",
-          "why": "It is cheapest for the sender. But the server can read everything."
+          "why": "It costs the sender least. But the server can read everything."
         },
         {
           "label": "One phone stays the source of truth and the other devices only mirror it",
@@ -349,7 +349,7 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "WhatsApp",
-        "text": "WhatsApp moved from a phone as the source of truth to independent companion devices (2021). The old design left companions slow and often disconnected. This happened when the phone had a poor connection, a low battery or a process that the OS killed. In the 2021 design, each device has its own identity key. The server keeps a map from the account to its devices. In one-on-one chats, the sending client encrypts the message and sends it N times. It sends one copy to each device in the device lists of the sender and the recipient. For groups, WhatsApp still uses the Sender Key scheme from the Signal Protocol. The post says the server does not store messages after delivery. A new companion device gets recent history as an encrypted bundle from the primary device. The post gives no latency or throughput numbers. It announced a limited beta.",
+        "text": "WhatsApp moved from a phone as the source of truth to independent companion devices (2021). The old design left companions slow and often disconnected. This happened when the phone had a poor connection, a low battery or a process that the OS killed.\n\nIn the 2021 design, each device has its own identity key. The server keeps a map from the account to its devices. In one-on-one chats, the client of the sender encrypts the message and sends it N times. It sends one copy to each device in the device lists of the sender and the recipient.\n\nFor groups, WhatsApp still uses the Sender Key scheme from the Signal Protocol. The post says the server does not store messages after delivery. A new companion device gets recent history as an encrypted bundle from the primary device. The post gives no latency or throughput numbers. It announced a limited beta.",
         "sourceId": "wa2021"
       }
     },
@@ -363,7 +363,7 @@
         },
         {
           "label": "Keep sharding by workspace and move the biggest workspaces to their own separate hosts",
-          "why": "It is a small change. But the load of one large workspace still lands on a single shard."
+          "why": "It is a small change. But the load of one large workspace still goes to a single shard."
         },
         {
           "label": "Keep everything in one large database and buy ever bigger hardware for that database",
@@ -373,7 +373,7 @@
       "answerIndex": 0,
       "realChoice": {
         "company": "Slack",
-        "text": "Slack began to move to Vitess, a layer over MySQL, in 2017. In December 2020 Slack said Vitess served 99% of query load (2020). The old design sharded by workspace id. The post says every customer on a shard then felt a shard outage. Slack wanted to shard message data by channel id instead. It considered a new sharding layer in the application. But the application was too closely tied to how it stored data. Slack also said this option would not solve its operational problems or let it use read replicas better. So Slack chose Vitess. In March 2020 query rates rose by 50% in one week. Slack split a busy keyspace with Vitess. The post is from 2020 and shows nothing about 2021 or later.",
+        "text": "Slack began to move to Vitess, a layer over MySQL, in 2017. In December 2020 Slack said Vitess served 99% of query load (2020). The old design sharded by workspace id. The post says every customer on a shard then felt a shard outage.\n\nSlack wanted to shard message data by channel id instead. It considered a new sharding layer in the application. But the application relied too much on how it stored data. Slack also said this option does not solve its operational problems or let it use read replicas better.\n\nSo Slack chose Vitess. In March 2020 query rates rose by 50% in one week. Slack split a busy keyspace with Vitess. The post is from 2020 and shows nothing about 2021 or later.",
         "sourceId": "vitess"
       }
     }
@@ -427,7 +427,7 @@
       },
       {
         "id": "cut_pct",
-        "label": "Saving from the new sync protocol (the post says about 40%)",
+        "label": "Reduction from the new sync protocol (the post says about 40%)",
         "min": 0,
         "max": 90,
         "step": 1,
@@ -497,12 +497,12 @@
         "unit": "MB"
       },
       {
-        "label": "Size of a week of queued updates (derived). The post says a week is kept but gives no size",
+        "label": "Size of a week of queued updates (derived). The post says the queue holds a week but gives no size",
         "formula": "users_m * 1000000 * msgs_day * msg_bytes * 7 / 1000000000",
         "unit": "GB"
       },
       {
-        "label": "Separately encrypted copies that the sending client makes for one message in a one-on-one chat (derived). The post says one for each device in both lists. This page assumes the sending device is not counted. Groups use Sender Key",
+        "label": "Separately encrypted copies that the sending client makes for one message in a one-on-one chat (derived). The post says one for each device in both lists. This page assumes the count leaves out the device of the sender. Groups use the Sender Key scheme",
         "formula": "sdev - 1 + rdev",
         "unit": "copies"
       }
@@ -533,7 +533,7 @@
       },
       {
         "id": "iristore",
-        "label": "Queue backing store (MySQL on flash, semi-sync)",
+        "label": "Queue store (MySQL on flash, semi-sync)",
         "topic": "message-queues",
         "company": "Meta",
         "tradeoff": "From the Messenger post. It holds a week of messages. Semi-sync replication gives durability across servers. The team handles database hardware failures in under 30 seconds. The post does not describe the replica layout.",
@@ -552,7 +552,7 @@
         "label": "Slack client (WebSocket, lazy loading)",
         "topic": "real-time-delivery",
         "company": "Slack",
-        "tradeoff": "From the Flannel post (2017). The client loads minimal data at startup and keeps a WebSocket for real-time events. It asks the edge for users and channels when it needs them. The page's own reading: the first lookup of anything that the client has not loaded needs a query.",
+        "tradeoff": "From the Flannel post (2017). The client loads minimal data at startup and keeps a WebSocket for real-time events. It asks the edge for users and channels when it needs them. The page's own reading: the first lookup of anything that the client does not hold yet needs a query.",
         "to": [
           "affinity",
           "presence"
@@ -573,7 +573,7 @@
         "label": "Flannel (edge application cache)",
         "topic": "caching",
         "company": "Slack",
-        "tradeoff": "From the Flannel post. It caches users, channels and bots at the edge. It answers client queries and pushes data that it expects the client to need. It serves reconnecting clients, so they do not reach the backend. The post lists event fanout in Flannel as planned, not done.",
+        "tradeoff": "From the Flannel post. It caches users, channels and bots at the edge. It answers client queries and pushes data that it expects the client to need. It serves clients that reconnect, so they do not reach the backend. The post lists the fanout of events in Flannel as planned, not done.",
         "to": [
           "backend"
         ]
@@ -615,7 +615,7 @@
         "label": "WhatsApp client fan-out per device",
         "topic": "real-time-delivery",
         "company": "WhatsApp",
-        "tradeoff": "From the WhatsApp 2021 post. In one-on-one chats, the sending client encrypts one copy for each device in both device lists. Groups still use Sender Key. The server does not store messages after delivery. The sender does more work as the devices grow. The post gives no timings.",
+        "tradeoff": "From the WhatsApp 2021 post. In one-on-one chats, the client of the sender encrypts one copy for each device in both device lists. Groups still use Sender Key. The server does not store messages after delivery. The sender does more work as the devices grow. The post gives no timings.",
         "to": []
       },
       {
@@ -678,7 +678,7 @@
       }
     ]
   },
-  "compare": "These are seven posts from five companies across 2012 to 2024. Read them as separate snapshots, not as one system. WhatsApp is from January 2012 and July 2021. Messenger is from October 2014, when it was part of Facebook. LinkedIn is from January 2018. Slack is from May 2017 (the page shows an update date of June 2020) and December 2020. Discord is from September 2024. Each post describes its system as of that year. Nothing here says the older designs still hold today. The posts do not say how the WhatsApp connection servers pass messages on, so the diagram draws no link from them. It draws no links between products. The LinkedIn presence figures are per node and per request, not per user. There are still no figures for read receipts, so this page does not size presence or read receipts.\n\nThe older posts work on different ends of the same path. WhatsApp shows what one machine can hold: over 2 million connections with CPU to spare. It says nothing about the messages on them. Messenger works on the middle. An ordered queue with a pointer for each consumer lets a phone or a disk tier fall behind without a block on the other. The price is a queue with a one-week backlog on MySQL and flash. Slack works on the edge. It sends less at startup and keeps a cache near the user. The price is a new service that must guess what the client asks for next. The newer posts add three more ends of the path. Discord cuts what idle clients receive. Its passive update changed from full snapshots to deltas. The post says the snapshot design worked until servers grew larger. WhatsApp 2021 puts the cost of encryption on the sender, which encrypts one copy for each device. In return, the server keeps no message after delivery. Slack 2020 spreads the storage load. It shards message data by channel, not by workspace. The price is new work on queries that assumed one workspace for each shard.\n\nThe common move is to stop sending everything to everyone. Messenger sends a snapshot once and then deltas. Slack sends a slim startup payload (7 times smaller for 1.5K users, 44 times for 32K) and then fills in on demand. Slack also moved presence to subscriptions. Each post also names its limit. The Messenger gains are in data use (about 40%) and send errors (roughly 20%), not in delivery latency. The further pub/sub work and the fanout work of Slack were still plans in the post. The WhatsApp figure is for a single box, not for a fleet.",
+  "compare": "These are seven posts from five companies across 2012 to 2024. Read them as separate snapshots, not as one system. WhatsApp is from January 2012 and July 2021. Messenger is from October 2014, when it was part of Facebook. LinkedIn is from January 2018. Slack is from May 2017 (the page shows an update date of June 2020) and December 2020. Discord is from September 2024. Each post describes its system as of that year. Nothing here says the older designs still hold today. The posts do not say how the WhatsApp connection servers pass messages on, so the diagram draws no link from them. It draws no links between products. The LinkedIn presence figures are per node and per request, not per user. There are still no figures for read receipts, so this page does not size presence or read receipts.\n\nThe older posts work on different ends of the same path. WhatsApp shows what one machine can hold: over 2 million connections with CPU to spare. It says nothing about the messages on them. Messenger works on the middle. An ordered queue with a pointer for each consumer lets a phone or a disk tier fall behind without a block on the other. The price is a queue with a one-week backlog on MySQL and flash. Slack works on the edge. It sends less at startup and keeps a cache near the user. The price is a new service that must guess what the client asks for next. The newer posts add three more ends of the path. Discord cuts what idle clients receive. Its passive update changed from full snapshots to deltas. The post says the snapshot design worked until servers grew larger. WhatsApp 2021 puts the cost of encryption on the sender, which encrypts one copy for each device. In return, the server keeps no message after delivery. Slack 2020 spreads the storage load. It shards message data by channel, not by workspace. The price is new work on queries that assumed one workspace for each shard.\n\nThe common move is to not send everything to everyone. Messenger sends a snapshot once and then deltas. Slack sends a slim startup payload (7 times smaller for 1.5K users, 44 times for 32K) and then fills in on demand. Slack also moved presence to subscriptions. Each post also names its limit. The Messenger gains are in data use (about 40%) and send errors (about 20%), not in delivery latency. The further pub/sub work and the fanout work of Slack were still plans in the post. The WhatsApp figure is for a single box, not for a fleet.",
   "quiz": [
     {
       "question": "Why does Iris keep a separate pointer for the app and for the storage tier?",
@@ -720,7 +720,7 @@
         "Choose the host that is geographically nearest to each user"
       ],
       "correct": 0,
-      "why": "Users of one team in the same networking region reach the same Flannel instance. This gives the best cache efficiency, and Flannel serves reconnecting users from the cache.",
+      "why": "Users of one team in the same networking region reach the same Flannel instance. This gives the best cache efficiency, and Flannel serves users who reconnect from the cache.",
       "wrong": [
         "",
         "If teams spread out, the cache splits.",
@@ -729,7 +729,7 @@
       "teaches": "consistent-hashing"
     },
     {
-      "question": "What did Slack report after moving presence updates to pub/sub?",
+      "question": "What did Slack report after it moved presence updates to pub/sub?",
       "options": [
         "Presence events fell by about 40%, and send errors fell with them",
         "Clients got about 5 times fewer presence events",
@@ -763,7 +763,7 @@
     {
       "question": "What did Discord change to cut the cost of passive sessions?",
       "options": [
-        "It stopped sending anything to passive sessions",
+        "It no longer sent anything to passive sessions",
         "It moved passive sessions to a different protocol",
         "It sent only the changes since the last update"
       ],
@@ -784,7 +784,7 @@
         "The phone of the recipient, which then forwards a copy to the other devices"
       ],
       "correct": 1,
-      "why": "In one-on-one chats, the sending client encrypts the message and sends it N times. The server does not store messages after delivery. Groups still use Sender Key.",
+      "why": "In one-on-one chats, the client of the sender encrypts the message and sends it N times. The server does not store messages after delivery. Groups still use Sender Key.",
       "wrong": [
         "In this design, the server cannot read the messages.",
         "",
@@ -800,7 +800,7 @@
         "The system sends offline updates in a batch once a minute"
       ],
       "correct": 1,
-      "why": "The post says a member counts as online while a heartbeat arrives within d seconds. So a quick reconnect after a tunnel changes nothing. Without the window, the status would bounce and add avoidable traffic.",
+      "why": "The post says a member counts as online while a heartbeat arrives within d seconds. So a quick reconnect after a tunnel changes nothing. Without the window, the status bounces and add avoidable traffic.",
       "wrong": [
         "The platform does detect the drop. It waits on purpose.",
         "",

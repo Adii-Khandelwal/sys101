@@ -3,7 +3,7 @@
   "title": "Failover",
   "group": "Reliability",
   "interviewRelevance": "common",
-  "concept": "Failover keeps a system in service when a component dies. The system detects the failure, promotes or routes to a healthy stand-in, and sends clients to the new target. This must be fast enough that users barely notice. Three parts are hard. First, a slow network must not look like a real failure. Second, the system must choose exactly one replacement, or two primaries can exist (split-brain). Third, the redirect must not wait for slow caches or DNS. Failover works at many tiers. A database promotes a replica to primary. A load balancer routes around an unhealthy server. Both use the same loop of detect, decide, and redirect. A third approach prepares spare capacity before a failure, so the system has little to detect and decide at the moment of failure.",
+  "concept": "Failover keeps a system in service when a component dies. The system detects the failure, promotes or routes to a healthy stand-in, and sends clients to the new target. This must be fast enough that users barely notice. Three parts are hard. First, a slow network must not look like a real failure. Second, the system must choose exactly one replacement, or two primaries can exist (split-brain). Third, the redirect must not wait for slow caches or DNS. Failover works at many tiers. A database promotes a replica to primary, and a load balancer routes around an unhealthy server. A third approach prepares spare capacity before a failure, so the system has little to detect and decide at the moment of failure.",
   "prerequisites": [
     "replication",
     "consensus",
@@ -25,7 +25,7 @@
       {
         "postId": "aws-static-stability-azs",
         "row": 0,
-        "label": "50 percent extra capacity overprovisioned when using three Availability Zones"
+        "label": "50 percent extra capacity overprovisioned with three Availability Zones"
       }
     ]
   },
@@ -38,12 +38,12 @@
   "lesson": {
     "why": {
       "outcome": "After this you can explain why redundancy alone is not availability, and what failover adds.",
-      "body": "Replication gives spare copies, but a spare does not help if nothing switches to it. A database has one primary that takes writes. If the primary dies, no replica can take writes until one becomes the primary. A service has three servers. If one server goes down, traffic still goes to the dead server until something stops it. Redundancy is potential availability. Failover makes it actual availability.\n\nFailover is a loop with three steps. The system detects that a component failed. It decides on a healthy replacement. It redirects work to the replacement. Each step is hard. Detection must tell a dead node from a slow node or a node that is briefly unreachable. If it does not, the system fails over for no reason and causes the outage it wanted to prevent. The decision must pick exactly one replacement. If two nodes both think they are the primary (split-brain), data can become corrupt. The redirect must work fast, but clients cache the old address. This topic is about all three steps, done right and done fast.",
+      "body": "Replication gives spare copies, but a spare does not help if nothing switches to it. A database has one primary that takes writes. If the primary dies, no replica can take writes until one becomes the primary.\n\nA service has three servers. If one server goes down, traffic still goes to the dead server until something stops it. Redundancy is potential availability. Failover makes it actual availability.\n\nFailover is a loop with three steps. The system detects that a component failed. It decides on a healthy replacement. It redirects work to the replacement.\n\nEach step is hard. Detection must tell a dead node from a slow node or a node that is briefly unreachable. If it does not, the system fails over for no reason and causes the outage it wanted to prevent.\n\nThe decision must pick exactly one replacement. If two nodes both think they are the primary (split-brain), data can become corrupt. The redirect must work fast, but clients cache the old address. This topic is about all three steps, done right and done fast.",
       "diagram": "<svg viewBox=\"0 0 560 160\" role=\"img\" aria-labelledby=\"dg-fo-why-t\" class=\"dg\"><title id=\"dg-fo-why-t\">Failover is a loop of three steps. Detect that a component failed without mistaking a slow node for a dead one, decide on exactly one replacement, and redirect work to it before clients keep using the old address.</title><defs><marker id=\"dg-fo-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12.0\" y=\"20\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"96.65\" y=\"49.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Detect</text><rect x=\"195.3\" y=\"20\" width=\"169.3\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"279.95\" y=\"49.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Decide</text><path d=\"M181.3,45 L195.3,45\" class=\"dg-line\" marker-end=\"url(#dg-fo-why-a)\"/><rect x=\"378.7\" y=\"20\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"463.35\" y=\"49.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Redirect</text><path d=\"M364.7,45 L378.7,45\" class=\"dg-line\" marker-end=\"url(#dg-fo-why-a)\"/><text x=\"96\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">slow is not dead</text><text x=\"280\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">exactly one winner</text><text x=\"280\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">two primaries: split-brain</text><text x=\"464\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">clients cache</text><text x=\"464\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">the old address</text><text x=\"280\" y=\"148\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Redundancy is potential availability; failover makes it actual.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture the detect, decide, redirect loop and where split-brain threatens it.",
-      "body": "Think of a primary, its replicas, and a watcher. The watcher sends health checks to the primary all the time. When the checks fail, the watcher must decide if the primary is dead or only slow. Good systems ask several vantage points (separate places to watch from). They act only when the vantage points agree. They do not trust one missed check or one observer. This is why failover and consensus are close relatives.\n\nWhen the watcher is sure, it promotes one replica to primary. This is a leader election, and it must have exactly one winner. A quorum usually backs it. Only a replacement that a majority agrees on can take over, so two primaries cannot exist. Then clients must find the new primary. Some clients use DNS (the lookup that turns a name into an address) with a time to live (how long a client may cache an answer). These clients may use the old address until the cache expires. Fast systems redirect at a layer that they control, such as a load balancer or a proxy. Fencing the old primary is the safety step that is easy to forget. Fencing makes sure the old primary cannot accept writes, and this stops split-brain. A different approach holds spare capacity ready before a failure. Then a failure needs nothing to launch or change. This is static stability.",
+      "body": "Think of a primary, its replicas, and a watcher. The watcher sends health checks to the primary all the time. When the checks fail, the watcher must decide if the primary is dead or only slow. Good systems ask several vantage points (separate places to watch from).\n\nThey act only when the vantage points agree. They do not trust one missed check or one observer. This is why failover and consensus are close relatives.\n\nWhen the watcher is sure, it promotes one replica to primary. This is a leader election, and it must have exactly one winner. A quorum usually backs it. Only a replacement that a majority agrees on can take over, so two primaries cannot exist.\n\nThen clients must find the new primary. Some clients use DNS (the lookup that turns a name into an address). Each DNS answer has a time to live (how long a client may cache it). These clients may use the old address until the cache expires. Fast systems redirect at a layer that they control, such as a load balancer or a proxy.\n\nFencing the old primary is the safety step that is easy to forget. Fencing makes sure the old primary cannot accept writes, and this stops split-brain. A different approach holds spare capacity ready before a failure. Then a failure needs nothing to launch or change. This is static stability.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-fo-model-t\" class=\"dg\"><title id=\"dg-c-fo-model-t\">Failover loop: a watcher health-checks the primary, confirms a real failure with several observers, promotes one replica by quorum (so there is never a second primary), fences the old primary, and updates a proxy so clients reach the new primary without waiting on DNS caches.</title><defs><marker id=\"dg-c-fo-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"75\" y=\"64.5\" class=\"dg-label\" text-anchor=\"middle\">Watcher</text><rect x=\"20\" y=\"130\" width=\"110\" height=\"40\" class=\"dg-box\" opacity=\"0.5\"/><text x=\"75\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\">Primary (dead)</text><path d=\"M75,80 L75,130\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-fo-model-a)\"/><text x=\"82\" y=\"108\" class=\"dg-note\" text-anchor=\"start\">health check fails</text><rect x=\"20\" y=\"210\" width=\"162\" height=\"36\" class=\"dg-box dg-accent\"/><text x=\"101\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">Replica -&gt; new primary</text><path d=\"M182,60 L220,228 L182,228\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-model-a)\"/><text x=\"234\" y=\"150\" class=\"dg-note\" text-anchor=\"start\">promote by quorum</text><text x=\"234\" y=\"168\" class=\"dg-note\" text-anchor=\"start\">(exactly one winner)</text><rect x=\"360\" y=\"120\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"415\" y=\"144.5\" class=\"dg-label\" text-anchor=\"middle\">Proxy / LB</text><path d=\"M182,224 L360,150\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-model-a)\"/><rect x=\"360\" y=\"40\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"415\" y=\"64.5\" class=\"dg-label\" text-anchor=\"middle\">Clients</text><path d=\"M415,120 L415,80\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-model-a)\"/><text x=\"300\" y=\"286\" class=\"dg-note\" text-anchor=\"middle\">fence the old primary so it cannot still accept writes: no split-brain</text></svg>"
     },
     "howItWorks": {
@@ -63,7 +63,7 @@
         },
         {
           "step": "Fence the old primary",
-          "explanation": "The failed primary can return, or the network can only have cut it off. Make sure it cannot accept writes. Revoke its lease, take its address, or stop it. Without fencing, two primaries can accept writes that conflict (split-brain)."
+          "explanation": "The failed primary can return, or the network can isolate a node that still runs. Make sure it cannot accept writes. Revoke its lease, take its address, or stop it. Without fencing, two primaries can accept writes that conflict (split-brain)."
         },
         {
           "step": "Redirect clients fast",
@@ -84,7 +84,7 @@
           "explanation": "A MySQL cluster has one primary that takes writes. Several replicas replay its changes and serve reads. The nodes are in different data centres."
         },
         {
-          "step": "The primary stops responding",
+          "step": "The primary no longer answers",
           "explanation": "The health checks of a monitor to the primary start to fail. The monitor does not act on its own view. It treats the primary as failed only when the replicas also agree that they cannot reach it."
         },
         {
@@ -93,7 +93,7 @@
         },
         {
           "step": "Fence and redirect",
-          "explanation": "The system must fence the old primary, so it cannot accept writes if it returns. GitHub sets it read-only when it can. GitHub also says that a short split-brain can occur when a data centre is isolated. The system then publishes the identity of the new primary to a proxy layer. Clients know only a name that goes through the proxy. They reach the new primary and do not wait for DNS."
+          "explanation": "The system must fence the old primary, so it cannot accept writes if it returns. GitHub sets it read-only when it can. GitHub also says that a short split-brain can occur when the network isolates a data centre. The system then publishes the identity of the new primary to a proxy layer. Clients know only a name that goes through the proxy. They reach the new primary and do not wait for DNS."
         },
         {
           "step": "Measure the outage",
@@ -101,7 +101,7 @@
         },
         {
           "step": "A slow network, not a death",
-          "explanation": "Now the primary is only slow for two seconds. The system needs agreement across observers, so it does not fail over. This prevents an outage that the system would cause itself while the real primary is alive."
+          "explanation": "Now the primary is only slow for two seconds. The system needs agreement across observers, so it does not fail over. This prevents an outage that the system causes itself while the real primary is alive."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-fo-ex-t\" class=\"dg\"><title id=\"dg-c-fo-ex-t\">A MySQL primary failure: the monitor and replicas agree the primary is unreachable, a consensus-backed controller promotes the most up-to-date replica, fences the old primary, and publishes the new primary to a proxy so clients reconnect in seconds without a DNS wait.</title><defs><marker id=\"dg-c-fo-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"38\" class=\"dg-box\" opacity=\"0.5\"/><text x=\"80\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\">primary (dead)</text><rect x=\"20\" y=\"100\" width=\"120\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"80\" y=\"121.5\" class=\"dg-label\" text-anchor=\"middle\">replica (ahead)</text><rect x=\"20\" y=\"144\" width=\"120\" height=\"34\" class=\"dg-box\"/><text x=\"80\" y=\"165.5\" class=\"dg-label\" text-anchor=\"middle\">replica (behind)</text><rect x=\"210\" y=\"90\" width=\"130\" height=\"50\" class=\"dg-box\"/><text x=\"275\" y=\"110\" class=\"dg-label\" text-anchor=\"middle\">controller</text><text x=\"275\" y=\"127\" class=\"dg-label\" text-anchor=\"middle\">(consensus)</text><path d=\"M140,112 L210,114\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-ex-a)\"/><text x=\"175\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\">all agree: dead</text><path d=\"M275,140 L120,170 L140,160\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-ex-a)\"/><text x=\"275\" y=\"160\" class=\"dg-note\" text-anchor=\"middle\">promote the ahead replica</text><rect x=\"410\" y=\"90\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"470\" y=\"110\" class=\"dg-label\" text-anchor=\"middle\">proxy</text><text x=\"470\" y=\"127\" class=\"dg-label\" text-anchor=\"middle\">clients</text><path d=\"M340,115 L410,115\" class=\"dg-line\" marker-end=\"url(#dg-c-fo-ex-a)\"/><text x=\"375\" y=\"107\" class=\"dg-note\" text-anchor=\"middle\">publish new primary</text><text x=\"280\" y=\"214\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">GitHub: 10 to 13 seconds in most cases, no DNS wait</text><text x=\"280\" y=\"244\" class=\"dg-note\" text-anchor=\"middle\">fencing stops the old primary taking writes; a 2s slow blip triggers nothing</text></svg>"
@@ -146,11 +146,11 @@
         "question": "What is split-brain, and what prevents it during failover?",
         "options": [
           "Replicas that fall far behind the primary, so reads are stale. A faster replication link fixes it",
-          "Two active primaries that take conflicting writes. One elected winner and fencing of the old primary prevent it",
+          "Two active primaries that take writes that conflict. One elected winner and fencing of the old primary prevent it",
           "A monitor that crashes, so no failover can happen. More monitors in more zones fix it"
         ],
         "correct": 1,
-        "why": "The old primary can keep accepting writes after the system promotes a new primary. Then the two diverge. A quorum picks exactly one primary. Fencing stops the old one from writing.",
+        "why": "The old primary can still accept writes after the system promotes a new primary. Then the two diverge. A quorum picks exactly one primary. Fencing blocks writes from the old one.",
         "wrong": [
           "Split-brain is about two primaries, not about replicas that lag.",
           "",
@@ -198,7 +198,7 @@
           "Because the cluster allows only one failover ever, and then it becomes read-only"
         ],
         "correct": 0,
-        "why": "A node that flaps between up and down can cause back-to-back failovers. Each one disrupts service. A delay against flapping lets the system settle before the next failover.",
+        "why": "A node that flaps between up and down can cause back-to-back failovers. Each one disrupts service. A delay against nodes that flap lets the system settle before the next failover.",
         "wrong": [
           "",
           "The aim is stability. A real failure still fails over promptly.",
@@ -214,7 +214,7 @@
       {
         "level": "apply",
         "prompt": "A single-primary database fails over when one monitor misses two health checks. It fails over during short network blips and causes more downtime than the blips. Fix the detection.",
-        "answer": "Do not act on a single observer. Before you declare a failure, require agreement from many vantage points. For example, the replicas of the primary report that they cannot reach it (holistic detection). Add a short confirmation window and a cooldown against flapping. A recovered node then does not start another failover at once. A real death still fails over fast, but a blip of two seconds does not.",
+        "answer": "Do not act on a single observer. Before you declare a failure, you need agreement from many vantage points. For example, the replicas of the primary report that they cannot reach it (holistic detection). Add a short confirmation window and a cooldown against flapping. A recovered node then does not start another failover at once. A real death still fails over fast, but a blip of two seconds does not.",
         "tradeoffs": "Agreement adds a little detection latency before a real failover. In return there are far fewer false positives. The cooldown blocks a second failover for a short time. This is nearly always what you want.",
         "wrongAnswers": [
           "Shorten the health-check interval so the system reacts even faster to blips.",
@@ -227,10 +227,10 @@
       {
         "level": "design",
         "prompt": "Design failover for a single-writer database. A promotion must never cause two primaries, even if the network only cut off the old primary and it returns later.",
-        "answer": "Make promotion one decision that a quorum backs. Only a replacement that a majority agrees on can take over, so two primaries cannot both win. Fence the old primary before or when the new primary takes writes. Revoke its lease, remove its proxy entry, or stop its write port. A returning primary then cannot accept writes. Route clients through a proxy whose backend is the elected primary. Clients then cannot reach the old primary as the write target.",
+        "answer": "Make promotion one decision that a quorum backs. Only a replacement that a majority agrees on can take over, so two primaries cannot both win. Fence the old primary before or when the new primary takes writes. Revoke its lease, remove its proxy entry, or stop its write port.\n\nA primary that returns then cannot accept writes. Route clients through a proxy whose backend is the elected primary. Clients then cannot reach the old primary as the write target.",
         "tradeoffs": "Promotion by quorum needs a reachable majority. If the cluster loses its majority, it does not promote and it blocks writes. This is better than split-brain. Fencing adds a step and must be reliable, but it is the price of data that is never corrupt.",
         "wrongAnswers": [
-          "Let any replica promote itself when it stops hearing the primary.",
+          "Let any replica promote itself when it gets no answer from the primary.",
           "Skip fencing and assume the old primary stays down.",
           "Rely on DNS TTL to stop traffic to the old primary in time."
         ],
@@ -240,8 +240,8 @@
       {
         "level": "scale",
         "prompt": "Your service runs on a fleet in one Region across three Availability Zones (separate data centres in the Region). Traffic grows tenfold. Today, when a zone is impaired, Auto Scaling launches replacement instances in the other zones. Change the design so that a zone failure needs no reaction. State the cost.",
-        "answer": "Provide for the failure in advance. Do not react to it. Keep the fleet in three or more zones. Size it so the instances in any two zones can carry the full load. The AWS article gives 50 percent extra capacity with three zones, so each zone runs at about 66 percent of its load-tested level. Put the fleet behind a load balancer with health checks. When a zone is impaired, its instances fail the checks and traffic moves to the other zones. No instance launches. For the primary database, keep a warm standby in a different zone. Then promotion needs no new infrastructure. For a cluster with a leader, elect the new leader from a standby candidate. Do not launch one just in time.",
-        "tradeoffs": "You pay for spare capacity all the time, and every zone has spare room on purpose. In return, a zone failure needs no control plane action and no instance start-up steps. These are the parts that most often misbehave during an impairment. When traffic grows tenfold, the spare capacity and its cost grow too. The article also notes that gray failures, which a load balancer cannot see, need other handling.",
+        "answer": "Provide for the failure in advance. Do not react to it. Keep the fleet in three or more zones. Size it so the instances in any two zones can carry the full load. The AWS article gives 50 percent extra capacity with three zones, so each zone runs at about 66 percent of its load-tested level.\n\nPut the fleet behind a load balancer with health checks. When a zone is impaired, its instances fail the checks and traffic moves to the other zones. No instance launches.\n\nFor the primary database, keep a warm standby in a different zone. Then promotion needs no new infrastructure. For a cluster with a leader, elect the new leader from a standby candidate. Do not launch one on demand.",
+        "tradeoffs": "Spare capacity costs money all the time, and every zone has spare room on purpose. In return, a zone failure needs no control plane action and no instance start-up steps. These are the parts that most often misbehave during an impairment. When traffic grows tenfold, the spare capacity and its cost grow too. The article also notes that gray failures, which a load balancer cannot see, need other handling.",
         "wrongAnswers": [
           "Size the fleet for normal load and count on Auto Scaling to launch enough replacements after a zone fails.",
           "Run everything in one zone to keep the design simple and avoid cross-zone traffic.",
@@ -253,7 +253,7 @@
     ],
     "next": {
       "outcome": "After this you can see how failover ties the reliability topics together.",
-      "body": "Failover builds on three topics. Replication provides the stand-ins. Consensus provides the promotion step, which elects exactly one new primary. Circuit Breakers and health checks decide what counts as failed. The detection step must handle the same doubt between a slow node and a dead node. Together these keep a system available through a failure. Disaster Recovery and Backups continues from here. It covers the failures that failover cannot cover: lost data and the loss of a whole site. Traffic Steering and Draining covers a different follow-on. It shows how traffic moves after the decision, and why the layer that moves it sets the speed."
+      "body": "Failover builds on three topics. Replication provides the stand-ins. Consensus provides the promotion step, which elects exactly one new primary. Circuit Breakers and health checks decide what counts as failed. The detection step must handle the same doubt between a slow node and a dead node. Together these keep a system available through a failure.\n\nDisaster Recovery and Backups continues from here. It covers the failures that failover cannot cover: lost data and the loss of a whole site.\n\nTraffic Steering and Draining covers a different follow-on. It shows how traffic moves after the decision, and why the layer that moves it sets the speed."
     }
   },
   "posts": [
@@ -264,7 +264,7 @@
       "company": "GitHub",
       "verifiedOn": "2026-10-13",
       "published": "2018-06-20",
-      "ageNote": "From June 2018 (the page also shows an update in May 2020). It is here for a fundamental that has not changed: fail over a single-writer database in seconds. The design detects failure holistically, promotes with consensus, and redirects clients through a layer that it controls, not DNS. The exact stack of GitHub has changed since then. Treat the figures, such as 10 to 13 seconds, as true for the post. The detect, promote, redirect design is the lasting lesson.",
+      "ageNote": "From June 2018 (the page also shows an update in May 2020). It is here for a fundamental that stays the same: fail over a single-writer database in seconds. The design detects failure holistically, promotes with consensus, and redirects clients through a layer that it controls, not DNS. The exact stack of GitHub changed since then. Treat the figures, such as 10 to 13 seconds, as true for the post. The detect, promote, redirect design is the lasting lesson.",
       "related": [
         "replication",
         "consensus",
@@ -272,11 +272,11 @@
       ],
       "digest": {
         "problem": "GitHub runs many MySQL clusters in a classic primary-replicas setup. One primary accepts writes. Replicas replay its changes asynchronously and serve reads. If the primary fails, writes stop until the system promotes a replica. GitHub needed automated failover that is fast, loses little or no data, works across data centres, and never makes two primaries.",
-        "constraints": "The old design used Orchestrator for detection and failover. Clients found the primary through a VIP and DNS. This had bad failure modes. A VIP reassignment can cause split-brain. The system wasted time when it waited to contact the dead primary to release its VIP. DNS time to live meant that clients kept the old address. The new design had to remove the dependency on DNS and VIP and work well across data centres.",
+        "constraints": "The old design used Orchestrator for detection and failover. Clients found the primary through a VIP and DNS. This had bad failure modes.\n\nA VIP reassignment can cause split-brain. The system wasted time when it waited to contact the dead primary to release its VIP. DNS time to live meant that clients kept the old address. The new design had to remove the dependency on DNS and VIP and work well across data centres.",
         "walkthrough": [
           {
             "step": "Detect failure holistically",
-            "explanation": "Orchestrator does not trust one probe. It asks many observers, the servers of the replication topology. If all the replicas of a primary agree that they cannot contact it, the topology is broken de-facto. This justifies a failover."
+            "explanation": "Orchestrator does not trust one probe. It asks many observers, the servers of the replication topology. If all the replicas of a primary agree that they cannot contact it, the topology counts as broken de-facto. This justifies a failover."
           },
           {
             "step": "Run the controller on consensus",
@@ -284,7 +284,7 @@
           },
           {
             "step": "Promote a replica",
-            "explanation": "When the primary has failed for sure, the orchestrator/raft leader promotes a replica to primary. It then starts to repair the replication tree below it."
+            "explanation": "When it is sure that the primary failed, the orchestrator/raft leader promotes a replica to primary. It then starts to repair the replication tree below it."
           },
           {
             "step": "Discover the new primary through Consul",
@@ -313,9 +313,9 @@
         "tradeoffs": {
           "chosen": "Holistic failure detection that the replicas confirm. An orchestrator/raft consensus controller across data centres for promotion. Consul and GLB/HAProxy for client discovery, which removes VIP and DNS.",
           "rejected": "The earlier discovery with VIP and DNS. A VIP reassignment can cause split-brain. The system wasted time to contact the dead primary. Clients waited for DNS time to live.",
-          "why": "VIP and DNS tied the speed of failover to cache expiry and to servers in one place. Two hosts could claim one VIP. Consul, fed by orchestrator/raft, moves discovery into the system. GitHub can then fail over across data centres with no DNS wait and with one agreed decision. Most failovers take 10 to 13 seconds."
+          "why": "VIP and DNS tied the speed of failover to cache expiry and to servers in one place. Two hosts can claim one VIP. Consul, fed by orchestrator/raft, moves discovery into the system. GitHub can then fail over across data centres with no DNS wait and with one agreed decision. Most failovers take 10 to 13 seconds."
         },
-        "failures": "The post openly describes the failure modes of the old design that it wanted to remove. A VIP reassignment caused split-brain. The system wasted a step when it asked a dead primary to release its VIP. DNS TTL delayed the client cutover. Failover across data centres was very slow. The new design still has limits that the post names. The proxy hides the identity of the application from the primary. When a data centre is isolated, a short period of split-brain can occur until a planned STONITH exists. A Consul outage during a failover is an unhandled scenario.",
+        "failures": "The post openly describes the failure modes of the old design that it wanted to remove. A VIP reassignment caused split-brain. The system wasted a step when it asked a dead primary to release its VIP. DNS TTL delayed the client cutover. Failover across data centres was very slow.\n\nThe new design still has limits that the post names. The proxy hides the identity of the application from the primary. When the network isolates a data centre, a short period of split-brain can occur until a planned STONITH exists. A Consul outage during a failover is an unhandled scenario.",
         "takeaways": "Fast database failover has three problems, not one. Detect without false positives, with confirmation from the replicas. Decide once, with a promotion that consensus backs. Redirect without a wait for caches, with a proxy that service discovery feeds, not DNS. GitHub does all three and reports 10 to 13 seconds of total outage in most cases. This is why failover relies on both replication and consensus."
       }
     },
@@ -331,10 +331,10 @@
         "load-balancing",
         "replication"
       ],
-      "ageNote": "The article has no recorded year. The page shows Published Oct 2, 2026 and Last modified Oct 2, 2026. This looks like a republication of an older article, so the real age is unknown. It is here for a fundamental: prepare capacity before a failure, do not react to it. The page describes how Amazon builds its services, in the words of the author. The opinions in it may not reflect AWS. Treat the details as the account of that article. Do not assume they describe AWS today.",
+      "ageNote": "The article has no recorded year. The page shows Published Oct 2, 2026 and Last modified Oct 2, 2026. This looks like a republication of an older article, so the real age is unknown.\n\nIt is here for a fundamental: prepare capacity before a failure, do not react to it. The page describes how Amazon builds its services, in the words of the author. The opinions in it may not reflect AWS. Treat the details as the account of that article. Do not assume they describe AWS today.",
       "digest": {
         "problem": "AWS services must meet very high availability targets. Every service depends on Availability Zones. These are logically isolated sections of a Region, built to operate independently. The article asks how to build on them so that a service keeps working when a zone or a dependency is impaired. The answer is a pattern called static stability. The system keeps working when a dependency is impaired, because everything that it did before continues to work.",
-        "constraints": "The article compares two ways to use many zones. The less effective way deploys to many zones and scales up in the other zones when one zone is impaired, for example with Auto Scaling. This reacts when the impairment happens. It depends at once on the EC2 control plane. It also depends on each application step that a new instance needs, such as to download configuration, register with discovery, and get credentials. Stateful services add a constraint. A relational database has one primary that takes all writes.",
+        "constraints": "The article compares two ways to use many zones. The less effective way deploys to many zones and scales up in the other zones when one zone is impaired, for example with Auto Scaling. This reacts when the impairment happens. It depends at once on the EC2 control plane. It also depends on each application step that a new instance needs, such as to download configuration, register with discovery, and get credentials.\n\nStateful services add a constraint. A relational database has one primary that takes all writes.",
         "walkthrough": [
           {
             "step": "Prepare before the impairment",
@@ -342,7 +342,7 @@
           },
           {
             "step": "Spread across three or more zones with spare room",
-            "explanation": "For stateless services, the article describes an Auto Scaling group in three or more zones. It is overprovisioned, so the servers in the other zones can carry the load if a whole zone is impaired. With three zones this means 50 percent extra. Each zone then runs at only 66 percent of the level of its load test."
+            "explanation": "For stateless services, the article describes an Auto Scaling group in three or more zones. Its design has extra capacity. So the servers in the other zones can carry the load if a whole zone is impaired. With three zones this means 50 percent extra. Each zone then runs at only 66 percent of the level of its load test."
           },
           {
             "step": "Do nothing when a zone fails",
@@ -350,7 +350,7 @@
           },
           {
             "step": "Keep a warm standby for stateful services",
-            "explanation": "For a service with a single primary, the article puts a warm standby in a different zone. When the zone of the primary is impaired, the service does nothing with the infrastructure. For Amazon RDS, RDS manages the failover and points the DNS name at the new primary in the working zone. Clusters with a leader run across zones. They elect the new leader from a standby candidate. They do not launch a replacement just in time."
+            "explanation": "For a service with a single primary, the article puts a warm standby in a different zone. When the zone of the primary is impaired, the service does nothing with the infrastructure. For Amazon RDS, RDS manages the failover and points the DNS name at the new primary in the working zone. Clusters with a leader run across zones. They elect the new leader from a standby candidate. They do not launch a replacement on demand."
           },
           {
             "step": "Separate the control plane from the data plane",
@@ -378,21 +378,21 @@
         ],
         "tradeoffs": {
           "chosen": "Provide in advance all the capacity that a zone impairment needs. Then stateless fleets and stateful clusters do not launch new infrastructure or change anything in response.",
-          "rejected": "Deploy across many zones and scale up in the surviving zones after an impairment. The article calls this less effective, because it reacts when impairments happen.",
+          "rejected": "Deploy across many zones and scale up in the other zones after an impairment. The article calls this less effective, because it reacts when impairments happen.",
           "why": "The article says a reactive design makes its recovery path depend at once on the EC2 control plane and on application-specific steps. It says control plane systems are more complex and more likely to misbehave when the whole system is impaired. A service that already has the capacity needs none of this when a failure happens."
         },
-        "failures": "The article gives no incident or failure account of its own. It names one failure mode that it designs around: gray failures, such as software bugs that a load balancer cannot see in its health check. This is one reason why it keeps foundational services zonal. It also states the costs of its choices. There is more complexity, for example zonal service environments, not regional ones, and many NAT gateways and route tables in each zone. It states the 50 percent overprovision but does not discuss what this spare capacity costs.",
+        "failures": "The article gives no incident or failure account of its own.\n\nIt names one failure mode that it designs around. These are gray failures, such as software bugs that a load balancer cannot see in its health check. This is one reason why it keeps foundational services zonal. It also states the costs of its choices, such as more complexity from zonal service environments, not regional ones. Each zone also needs many NAT gateways and route tables. It states the 50 percent overprovision but does not discuss what this spare capacity costs.",
         "takeaways": "The best recovery step is one that does not need to happen. A stateless service holds spare capacity in other zones, so it can lose a zone and launch nothing. A stateful service can promote a standby that already exists. The article says the key to static stability is to anticipate impairments before they happen.",
         "chart": "<svg viewBox=\"0 0 560 95\" role=\"img\" aria-labelledby=\"dg-f-assa-chart-t\" class=\"dg\"><title id=\"dg-f-assa-chart-t\">Chance a request avoids an impaired zone: 4/9 when one regional service calls another, 2/3 for a zonal service called from the same zone.</title><text x=\"14\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Regional calls regional</text><rect x=\"200\" y=\"14\" width=\"193.3\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"399.3\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">4/9</text><text x=\"14\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Zonal, same zone</text><rect x=\"200\" y=\"42\" width=\"290.0\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"496.0\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">2/3</text><text x=\"14\" y=\"84\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Chance a request avoids an impaired zone, with three zones.</text></svg>"
       }
     }
   ],
-  "comparison": "Both posts show how to keep a service up when part of it fails. Both reach the same practical conclusion: do not make recovery depend on something slow or fragile at the moment of failure. The GitHub post is about a stateful single-writer database. The AWS article is about building on Availability Zones, mostly for stateless fleets, with a short section on stateful ones.\n\nThe two differ in when the work happens. GitHub detects and reacts. Orchestrator and Raft decide that the primary is dead and promote exactly one replica. A proxy that Consul feeds redirects clients. The AWS article argues for pre-provisioning. The capacity for a zone impairment already runs, so the load balancer moves traffic and nothing launches. For stateful services, the article still has a failover. RDS points a DNS name at a new primary, and a standby becomes the leader. But the standby already exists, and the service provisions nothing new in response.\n\nThe evidence differs too. GitHub reports a total outage of 10 to 13 seconds in most cases, and up to 20 to 25 seconds in rarer cases. The AWS article gives no recovery times. It gives capacity arithmetic: 50 percent extra with three zones, and each zone at 66 percent of its tested level. It also gives the chance that a request avoids an impaired zone: 4/9 for two regional services in a row, against 2/3 for zonal services. The page is a republication with no date to rely on. It describes the own practice of Amazon, so read it as the account of one company about one pattern.",
+  "comparison": "Both posts show how to keep a service up when part of it fails. Both reach the same practical conclusion: do not make recovery depend on something slow or fragile at the moment of failure. The GitHub post is about a stateful single-writer database. The AWS article is about building on Availability Zones, mostly for stateless fleets, with a short section on stateful ones. The two differ in when the work happens.\n\nGitHub detects and reacts. Orchestrator and Raft decide that the primary is dead and promote exactly one replica, and a proxy that Consul feeds redirects clients. The AWS article argues for pre-provisioning. The spare capacity already runs, so traffic moves at the load balancer and nothing launches when a zone is impaired. For stateful services, RDS points a DNS name at a new primary and a standby becomes the leader. But the standby already exists, and the service provisions nothing new in response.\n\nGitHub reports a total outage of 10 to 13 seconds in most cases, and up to 20 to 25 seconds in rarer cases. The AWS article gives no recovery times. It gives capacity arithmetic: 50 percent extra with three zones, and each zone at 66 percent of its tested level. It also gives the chance that a request avoids an impaired zone: 4/9 for two regional services in a row, against 2/3 for zonal services. The page is a republication with no date to rely on. It describes the own practice of Amazon, so read it as the account of one company about one pattern.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-fo-cmp-t\" class=\"dg\"><title id=\"dg-fo-cmp-t\">Two lanes: GitHub detects a failure and then promotes a replica; Amazon Web Services keeps spare capacity running so nothing is launched.</title><defs><marker id=\"dg-fo-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GITHUB: detect, then react</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary MySQL</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fails</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-fo-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Orchestrator, Raft</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">promote a replica</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-fo-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consul and GLB</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">redirect clients</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">AMAZON WEB SERVICES: prepare, then do nothing</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">An Availability</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Zone is impaired</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-fo-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Spare capacity is</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">already running</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-fo-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load balancer shifts</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">traffic, no launch</text><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">GitHub: 10 to 13 seconds out in most cases. AWS: no times given</text>",
   "glossary": [
     {
       "term": "Failover",
-      "definition": "The system detects a failed component and switches to a healthy stand-in, so the system keeps serving."
+      "definition": "The system detects a failed component and switches to a healthy stand-in, so the system stays in service."
     },
     {
       "term": "Health check",
@@ -435,7 +435,7 @@
   ],
   "mistakes": [
     "Failover on a single missed health check. One observer sees a slow node or a node that is briefly unreachable as dead. If the system acts on this alone, it makes needless failovers. Confirm with many observers before promotion.",
-    "No fencing of the old primary. The failed primary can return, or the network can only have cut it off. If it keeps accepting writes after the system promotes a new primary, split-brain and divergent data result. Promotion must be one decision that a quorum backs, plus fencing.",
-    "Reliance on DNS time to live to redirect clients. Clients cache DNS answers and can ignore short TTLs. Traffic then keeps going to the dead target. Redirect through a proxy or an edge that you control."
+    "No fencing of the old primary. The failed primary can return, or the network can isolate a node that still runs. If it still accepts writes after the system promotes a new primary, split-brain and divergent data result. Promotion must be one decision that a quorum backs, plus fencing.",
+    "Reliance on DNS time to live to redirect clients. Clients cache DNS answers and can ignore short TTLs. Traffic then still goes to the dead target. Redirect through a proxy or an edge that you control."
   ]
 }

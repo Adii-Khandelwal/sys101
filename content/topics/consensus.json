@@ -3,14 +3,14 @@
   "title": "Consensus",
   "group": "Data",
   "interviewRelevance": "common",
-  "concept": "Consensus is how a group of replicas agree on one value, or one order of values, when machines crash and messages are lost or late. The usual answer is a majority. A cluster of 2f+1 nodes elects a leader. The leader appends each change to a replicated log. A change is committed when a majority has stored it. Any two majorities overlap, so the system can lose a minority of nodes and still agree. A strongly consistent system stays available while a quorum survives. The cost is a round trip to the majority on every write. Consensus trades latency for agreement.",
+  "concept": "Consensus is how a group of replicas agree on one value, or one order of values, when machines crash and messages disappear or arrive late. The usual answer is a majority. A cluster of 2f+1 nodes elects a leader. The leader appends each change to a replicated log.\n\nA change is committed when a majority stores it. Any two majorities overlap, so the system can lose a minority of nodes and still agree. A strongly consistent system stays available while a quorum survives. The cost is a round trip to the majority on every write. Consensus trades latency for agreement.",
   "prerequisites": [
     "cap",
     "replication"
   ],
   "summary": {
     "points": [
-      "A leader appends each change to a replicated log. A change is committed when a majority has stored it.",
+      "A leader appends each change to a replicated log. A change is committed when a majority stores it.",
       "Any two majorities overlap, so a minority of nodes can fail and the system still agrees. The cost is a majority round trip on every write.",
       "The etcd guide says that commit latency has a floor. The floor is the network round trip between members plus a durable disk write."
     ],
@@ -18,16 +18,16 @@
       {
         "postId": "etcd-performance",
         "row": 0,
-        "label": "about 50 ms member round trip in the US, up to 400 ms intercontinental"
+        "label": "about 50 ms per member round trip in the US, up to 400 ms intercontinental"
       },
       {
         "postId": "cockroachdb-leader-leases-2026",
         "row": 0,
-        "label": "lease-maintenance CPU use cut by up to 85% with Leader Leases"
+        "label": "CPU use for lease maintenance cut by up to 85% with Leader Leases"
       }
     ]
   },
-  "thirtySeconds": "Consensus lets a set of replicas agree on one history of changes while a majority is alive. A cluster of 2f+1 nodes survives f failures, and an entry commits when a majority has stored it. One leader for each term replicates its log to followers. If the leader dies, a follower stands for an election. The price is a majority round trip on every write, which is slow across continents. The 2026 post from Cockroach Labs says that Leader Leases cut lease maintenance CPU by up to 85% at scale.",
+  "thirtySeconds": "Consensus lets a set of replicas agree on one history of changes while a majority is alive. A cluster of 2f+1 nodes survives f failures, and an entry commits when a majority stores it. One leader for each term replicates its log to followers. If the leader dies, a follower stands for an election. The price is a majority round trip on every write, which is slow across continents. The 2026 post from Cockroach Labs says that Leader Leases cut lease maintenance CPU by up to 85% at scale.",
   "prerequisiteReasons": {
     "cap": "CAP gives consensus the choice of strong consistency. The cost is that the system serves requests only while a quorum of nodes survives.",
     "replication": "Replication gives consensus the picture of several copies of the same data. All copies must apply the same changes in the same order."
@@ -35,12 +35,12 @@
   "lesson": {
     "why": {
       "outcome": "After this you can explain the problem that consensus solves and why a majority is the key idea.",
-      "body": "Replication gives you several copies of the data. CAP says that during a partition you must choose between an answer and a correct answer. Consensus lets you choose correct and stay available as long as possible. A set of replicas agree on exactly one history of changes, so every surviving replica tells the same story.\n\nThe key idea is the majority. A cluster has 2f+1 nodes, where f is the number of failures that it survives. A decision counts only when more than half of the nodes have recorded it. Any two majorities share at least one node. A later decision always overlaps an earlier decision through that shared node, so the group cannot agree on two conflicting histories. The cluster also works while up to f nodes are down or cut off, because the remaining majority can still decide. If the majority is lost, the system stops. It does not risk disagreement with itself.",
+      "body": "Replication gives you several copies of the data. CAP says that during a partition you must choose between an answer and a correct answer. Consensus lets you choose correct and stay available as long as possible. A set of replicas agree on exactly one history of changes, so every surviving replica tells the same story.\n\nThe key idea is the majority. A cluster has 2f+1 nodes, where f is the number of failures that it survives. A decision counts only when more than half of the nodes record it. Any two majorities share at least one node.\n\nA later decision always overlaps an earlier decision through that shared node, so the group cannot agree on two histories that conflict. The cluster also works while up to f nodes are down or cut off, because the remaining majority can still decide. If the group loses the majority, the system stops. It does not risk disagreement with itself.",
       "diagram": "<svg viewBox=\"0 0 560 215\" role=\"img\" aria-labelledby=\"dg-cons-why-t\" class=\"dg\"><title id=\"dg-cons-why-t\">In a five-node cluster a decision counts once more than half of the nodes have recorded it; any two such majorities share at least one node, so a later decision always overlaps an earlier one.</title><defs><marker id=\"dg-cons-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><circle cx=\"100\" cy=\"80\" r=\"22\" class=\"dg-box\"/><text x=\"100\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A</text><circle cx=\"190\" cy=\"80\" r=\"22\" class=\"dg-box\"/><text x=\"190\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B</text><circle cx=\"280\" cy=\"80\" r=\"22\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">C</text><circle cx=\"370\" cy=\"80\" r=\"22\" class=\"dg-box\"/><text x=\"370\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">D</text><circle cx=\"460\" cy=\"80\" r=\"22\" class=\"dg-box\"/><text x=\"460\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">E</text><path d=\"M78,50 L78,40 L302,40 L302,50\" class=\"dg-line\"/><text x=\"190\" y=\"26\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a decision: more than half recorded it</text><path d=\"M258,110 L258,125 L482,125 L482,110\" class=\"dg-line\"/><text x=\"370\" y=\"146\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a later decision: also more than half</text><text x=\"280\" y=\"185\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Any two majorities share at least one node, so</text><text x=\"280\" y=\"203\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">the group can never agree to two conflicting histories.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a leader, a replicated log and a commit by majority.",
-      "body": "Think of one leader and a set of followers. Raft, a widely used consensus algorithm, has this layout. Each node holds an identical append-only log of commands. A client sends a command to the leader. The leader appends it to its log and sends it to the followers. When a majority, including the leader, has written it durably, the leader marks it committed and tells the client. The followers apply it in the same order.\n\nTwo rules keep this safe. First, a term has only one leader. A term is a numbered period of leadership. A node becomes leader only when a majority votes for it. Two separate majorities cannot exist, so two leaders cannot decide at the same time. Second, a follower votes only for a candidate whose log is at least as up to date as its own log. A new leader cannot miss a committed entry. If the leader dies, the followers see that heartbeats stop. Heartbeats are the regular \"I am alive\" messages of the leader. After a random timeout, one follower stands for election. With a majority of votes, it becomes the new leader.",
+      "body": "Think of one leader and a set of followers. Raft, a widely used consensus algorithm, has this layout. Each node holds an identical append-only log of commands. A client sends a command to the leader. The leader appends it to its log and sends it to the followers.\n\nWhen a majority of the nodes, the leader among them, writes it durably, the leader marks it committed and tells the client. The followers apply it in the same order.\n\nTwo rules keep this safe. First, a term has only one leader. A term is a numbered period of leadership. A node becomes leader only when a majority votes for it. Two separate majorities cannot exist, so two leaders cannot decide at the same time.\n\nSecond, a follower votes only for a candidate whose log is at least as up to date as its own log. A new leader cannot miss a committed entry.\n\nIf the leader dies, the followers see that heartbeats stop. Heartbeats are the regular \"I am alive\" messages of the leader. After a random timeout, one follower stands for election. With a majority of votes, it becomes the new leader.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-cons-model-t\" class=\"dg\"><title id=\"dg-c-cons-model-t\">Consensus with a leader and a replicated log: a client sends a command to the leader, which appends it and replicates to followers; once a majority has stored it the entry is committed and applied in the same order on every replica.</title><defs><marker id=\"dg-c-cons-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"130\" width=\"90\" height=\"38\" class=\"dg-box\"/><text x=\"59\" y=\"153.5\" class=\"dg-label\" text-anchor=\"middle\">Client</text><path d=\"M104,149 L160,149\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-model-a)\"/><rect x=\"164\" y=\"124\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"224\" y=\"144\" class=\"dg-label\" text-anchor=\"middle\">Leader</text><text x=\"224\" y=\"161\" class=\"dg-label\" text-anchor=\"middle\">log</text><path d=\"M284,135 L344,70\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-model-a)\"/><path d=\"M284,163 L344,228\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-model-a)\"/><rect x=\"348\" y=\"50\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"408\" y=\"74.5\" class=\"dg-label\" text-anchor=\"middle\">Follower (log)</text><rect x=\"348\" y=\"208\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"408\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">Follower (log)</text><path d=\"M468,70 L500,70\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-cons-model-a)\"/><path d=\"M468,228 L500,228\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-cons-model-a)\"/><text x=\"508\" y=\"66\" class=\"dg-note\" text-anchor=\"start\">ack</text><text x=\"508\" y=\"224\" class=\"dg-note\" text-anchor=\"start\">ack</text><text x=\"300\" y=\"286\" class=\"dg-note\" text-anchor=\"middle\">committed once a majority has stored it; applied in the same order everywhere</text></svg>"
     },
     "howItWorks": {
@@ -60,7 +60,7 @@
         },
         {
           "step": "Commit by majority",
-          "explanation": "An entry is committed when the leader has stored it on a majority of nodes. Then the leader applies it and answers the client. A committed entry is on enough nodes to survive f failures."
+          "explanation": "An entry is committed when the leader stores it on a majority of nodes. Then the leader applies it and answers the client. A committed entry is on enough nodes to survive f failures."
         },
         {
           "step": "Serve reads safely",
@@ -68,14 +68,14 @@
         },
         {
           "step": "Recover from a leader failure",
-          "explanation": "If the leader crashes or a partition cuts it off, its followers stop hearing heartbeats. After a random timeout, one follower stands for election. A new leader needs a majority and an up-to-date log, so no committed entry is lost."
+          "explanation": "If the leader crashes or a partition cuts it off, its followers get no more heartbeats. After a random timeout, one follower stands for election. A new leader needs a majority and an up-to-date log, so no committed entry disappears."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-cons-how-t\" class=\"dg\"><title id=\"dg-c-cons-how-t\">A five-node cluster tolerates two failures: a leader replicates each log entry to followers and commits it once a majority (three of five) have stored it; if the leader fails, a follower times out, collects a majority of votes, and becomes the new leader without losing committed entries.</title><defs><marker id=\"dg-c-cons-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"280\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\">5 nodes, majority = 3, survives 2 failures</text><rect x=\"210\" y=\"40\" width=\"140\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"60\" class=\"dg-label\" text-anchor=\"middle\">Leader (term 4)</text><text x=\"280\" y=\"77\" class=\"dg-label\" text-anchor=\"middle\">appends entry</text><path d=\"M240,84 L120,130\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-how-a)\"/><path d=\"M260,84 L230,130\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-how-a)\"/><path d=\"M300,84 L330,130\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-how-a)\"/><path d=\"M320,84 L440,130\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-how-a)\"/><rect x=\"70\" y=\"134\" width=\"100\" height=\"36\" class=\"dg-box dg-accent\"/><text x=\"120\" y=\"156.5\" class=\"dg-label\" text-anchor=\"middle\">F (stored)</text><rect x=\"190\" y=\"134\" width=\"100\" height=\"36\" class=\"dg-box dg-accent\"/><text x=\"240\" y=\"156.5\" class=\"dg-label\" text-anchor=\"middle\">F (stored)</text><rect x=\"310\" y=\"134\" width=\"100\" height=\"36\" class=\"dg-box\"/><text x=\"360\" y=\"156.5\" class=\"dg-label\" text-anchor=\"middle\">F (lagging)</text><rect x=\"430\" y=\"134\" width=\"100\" height=\"36\" class=\"dg-box\"/><text x=\"480\" y=\"156.5\" class=\"dg-label\" text-anchor=\"middle\">F (down)</text><text x=\"280\" y=\"210\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">leader + 2 followers = majority: entry committed</text><text x=\"280\" y=\"248\" class=\"dg-note\" text-anchor=\"middle\">if the leader fails, a follower with an up-to-date log wins a majority vote</text><text x=\"280\" y=\"270\" class=\"dg-note\" text-anchor=\"middle\">and becomes the new leader; nothing committed is lost</text></svg>",
       "stepper": {
         "frames": [
           {
-            "caption": "The followers stop hearing heartbeats from the old leader, N1, which is down. Every election timer starts to run.",
+            "caption": "The followers get no more heartbeats from the old leader, N1, which is down. Every election timer starts to run.",
             "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-c-st1-t\" class=\"dg\"><title id=\"dg-c-st1-t\">Five-node cluster N1 to N5 joined by a link line. N1 is down and the other four are followers.</title><defs><marker id=\"dg-c-st1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M65,110 L65,80\" class=\"dg-line\"/><path d=\"M173,110 L173,80\" class=\"dg-line\"/><path d=\"M281,110 L281,80\" class=\"dg-line\"/><path d=\"M389,110 L389,80\" class=\"dg-line\"/><path d=\"M497,110 L497,80\" class=\"dg-line\"/><path d=\"M65,80 L497,80\" class=\"dg-line\"/><rect x=\"20\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"65.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N1</text><text x=\"65.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">down</text><rect x=\"128\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"173.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N2</text><text x=\"173.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><rect x=\"236\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"281.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N3</text><text x=\"281.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><rect x=\"344\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"389.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N4</text><text x=\"389.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><rect x=\"452\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"497.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N5</text><text x=\"497.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><text x=\"280\" y=\"190\" class=\"dg-note\" text-anchor=\"middle\">term 4: no heartbeats, timers running</text></svg>"
           },
           {
@@ -95,14 +95,14 @@
             "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-c-st5-t\" class=\"dg\"><title id=\"dg-c-st5-t\">Five-node cluster N1 to N5 joined by a link line. The leader sends a log entry to N2, N4 and N5.</title><defs><marker id=\"dg-c-st5-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M65,110 L65,80\" class=\"dg-line\"/><path d=\"M173,110 L173,80\" class=\"dg-line\"/><path d=\"M281,110 L281,80\" class=\"dg-line\"/><path d=\"M389,110 L389,80\" class=\"dg-line\"/><path d=\"M497,110 L497,80\" class=\"dg-line\"/><path d=\"M65,80 L497,80\" class=\"dg-line\"/><rect x=\"20\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"65.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N1</text><text x=\"65.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">down</text><rect x=\"128\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"173.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N2</text><text x=\"173.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><rect x=\"236\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"281.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N3</text><text x=\"281.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">leader</text><rect x=\"344\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"389.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N4</text><text x=\"389.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><rect x=\"452\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"497.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N5</text><text x=\"497.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">follower</text><circle cx=\"173\" cy=\"95\" r=\"5\" class=\"dg-dot-accent\"/><circle cx=\"389\" cy=\"95\" r=\"5\" class=\"dg-dot-accent\"/><circle cx=\"497\" cy=\"95\" r=\"5\" class=\"dg-dot-accent\"/><text x=\"280\" y=\"190\" class=\"dg-note\" text-anchor=\"middle\">leader appends the entry and replicates it</text></svg>"
           },
           {
-            "caption": "When a majority of nodes has stored the entry, the leader applies it and answers the client.",
+            "caption": "When a majority of nodes stores the entry, the leader applies it and answers the client.",
             "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-c-st6-t\" class=\"dg\"><title id=\"dg-c-st6-t\">Five-node cluster N1 to N5 joined by a link line. N2, N3 and N4 hold the entry, a majority, so it is committed.</title><defs><marker id=\"dg-c-st6-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M65,110 L65,80\" class=\"dg-line\"/><path d=\"M173,110 L173,80\" class=\"dg-line\"/><path d=\"M281,110 L281,80\" class=\"dg-line\"/><path d=\"M389,110 L389,80\" class=\"dg-line\"/><path d=\"M497,110 L497,80\" class=\"dg-line\"/><path d=\"M65,80 L497,80\" class=\"dg-line\"/><rect x=\"20\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"65.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N1</text><text x=\"65.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">down</text><rect x=\"128\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"173.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N2</text><text x=\"173.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">stored</text><rect x=\"236\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"281.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N3</text><text x=\"281.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">leader</text><rect x=\"344\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"389.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N4</text><text x=\"389.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">stored</text><rect x=\"452\" y=\"110\" width=\"90\" height=\"46\" class=\"dg-box\"/><text x=\"497.0\" y=\"129.0\" class=\"dg-label\" text-anchor=\"middle\">N5</text><text x=\"497.0\" y=\"146.0\" class=\"dg-label\" text-anchor=\"middle\">lagging</text><text x=\"280\" y=\"190\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">stored on 3 of 5: committed, client answered</text></svg>"
           }
         ]
       }
     },
     "workedExample": {
-      "outcome": "After this you can trace a write and a leader failure in a three-node cluster and see why nothing committed is lost.",
+      "outcome": "After this you can trace a write and a leader failure in a three-node cluster and see why the cluster keeps every committed entry.",
       "steps": [
         {
           "step": "Three nodes, one leader",
@@ -118,7 +118,7 @@
         },
         {
           "step": "The up-to-date node wins",
-          "explanation": "C compares logs. The log of B includes \"set x = 5\" and is at least as current as the log of C, so C votes for B. B has two votes, a majority, and becomes leader for a new term."
+          "explanation": "C compares logs. The log of B includes \"set x = 5\". It is at least as current as the log of C. So C votes for B. B has two votes, a majority, and becomes leader for a new term."
         },
         {
           "step": "The committed write survives",
@@ -131,7 +131,7 @@
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-cons-ex-t\" class=\"dg\"><title id=\"dg-c-cons-ex-t\">A three-node cluster: leader A commits set x = 5 once A and B hold it; A then crashes; B, whose log has the committed entry, wins C's vote and becomes leader, so the write survives; if a majority is lost the cluster blocks rather than risk disagreement.</title><defs><marker id=\"dg-c-cons-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"120\" y=\"26\" class=\"dg-note\" text-anchor=\"middle\">commit</text><rect x=\"60\" y=\"40\" width=\"120\" height=\"40\" class=\"dg-box\" opacity=\"0.5\"/><text x=\"120\" y=\"64.5\" class=\"dg-label\" text-anchor=\"middle\">A leader (crashes)</text><rect x=\"60\" y=\"100\" width=\"120\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"120\" y=\"124.5\" class=\"dg-label\" text-anchor=\"middle\">B x=5</text><rect x=\"60\" y=\"160\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"120\" y=\"184.5\" class=\"dg-label\" text-anchor=\"middle\">C x=5 (lagging)</text><path d=\"M180,60 L120,100\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-ex-a)\"/><path d=\"M180,60 L120,160\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-cons-ex-a)\"/><path d=\"M180,120 L300,120\" class=\"dg-line\" marker-end=\"url(#dg-c-cons-ex-a)\"/><text x=\"240\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\">vote</text><rect x=\"304\" y=\"100\" width=\"150\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"379\" y=\"120\" class=\"dg-label\" text-anchor=\"middle\">B new leader</text><text x=\"379\" y=\"137\" class=\"dg-label\" text-anchor=\"middle\">x = 5 survives</text><text x=\"280\" y=\"230\" class=\"dg-note\" text-anchor=\"middle\">only an up-to-date node can win a majority, so the committed write is never lost</text><text x=\"280\" y=\"262\" class=\"dg-note\" text-anchor=\"middle\">lose the majority and the cluster blocks rather than disagree</text></svg>"
     },
-    "mistakesOutcome": "After this you can avoid three mistakes in reasoning about consensus.",
+    "mistakesOutcome": "After this you can avoid three mistakes about consensus.",
     "checkOutcome": "After this you can tell if you understand the concept before you read the posts.",
     "quiz": [
       {
@@ -139,10 +139,10 @@
         "options": [
           "Because odd numbers are faster to replicate to",
           "So every node can be a leader at once",
-          "So a majority always exists and any two majorities overlap, preventing two conflicting decisions"
+          "So a majority always exists and any two majorities overlap, so two decisions cannot conflict"
         ],
         "correct": 2,
-        "why": "A cluster of 2f+1 nodes has a clear majority. Any two majorities share a node, so the group cannot commit two conflicting histories.",
+        "why": "A cluster of 2f+1 nodes has a clear majority. Any two majorities share a node, so the group cannot commit two histories that conflict.",
         "wrong": [
           "Replication speed does not depend on an odd or even node count. An odd count helps because it forms a clear majority.",
           "A term has at most one leader. Consensus exists to prevent several leaders at the same time.",
@@ -154,8 +154,8 @@
         "question": "When is a log entry considered committed in a leader-based consensus system?",
         "options": [
           "As soon as the leader writes it to its own log",
-          "Once a majority of nodes have stored it durably",
-          "Only after every single node has stored it"
+          "Once a majority of nodes store it durably",
+          "Only after every single node stores it"
         ],
         "correct": 1,
         "why": "If a majority stores the entry, it survives up to f failures and any future leader must have it. The leader can safely apply and acknowledge it.",
@@ -171,7 +171,7 @@
         "options": [
           "Yes, the remaining three are a majority, which is enough to commit",
           "No, a five-node cluster tolerates only one failure, so with two nodes down every write must stop",
-          "Only reads can continue, because a write needs every node to be up and acknowledging it"
+          "Only reads can continue, because a write needs every node to be up and to acknowledge it"
         ],
         "correct": 0,
         "why": "Five nodes survive two failures because three nodes still form a majority. The cluster keeps commits until it loses the majority.",
@@ -183,11 +183,11 @@
         "teaches": "how"
       },
       {
-        "question": "In a three-node cluster, the leader crashes just after committing an entry on itself and one follower. Why is that entry safe?",
+        "question": "In a three-node cluster, the leader crashes right after it commits an entry on itself and one follower. Why is that entry safe?",
         "options": [
           "A new leader must win a majority and have an up-to-date log, so it already holds the entry",
-          "The crashed leader will come back and replay it, because a leader's log is always kept on disk",
-          "Entries are never really lost, because every client keeps a cached copy and resends it if needed"
+          "The crashed leader will come back and replay it, because a leader always keeps its log on disk",
+          "Entries never disappear, because every client keeps a cached copy and resends it if needed"
         ],
         "correct": 0,
         "why": "Only a node whose log is at least as current as the log of a majority can win the election. The entry is on a majority, so the winner has it.",
@@ -199,10 +199,10 @@
         "teaches": "example"
       },
       {
-        "question": "What is the main cost a consensus system pays for its guarantees?",
+        "question": "What is the main cost that a consensus system accepts for its guarantees?",
         "options": [
           "It can never tolerate any node failure, because every node must acknowledge every write",
-          "It must store the data on only one node, to avoid ever having to coordinate replicas",
+          "It must store the data on only one node, to avoid any need to coordinate replicas",
           "A write needs a round trip to a majority, which adds latency"
         ],
         "correct": 2,
@@ -238,7 +238,7 @@
       {
         "level": "apply",
         "prompt": "A team runs a 2-node consensus cluster \"to save money\". The cluster cannot survive a single failure. Explain the problem and fix it.",
-        "answer": "Two nodes have no clear majority. A majority of 2 is 2. If either node is lost, one node remains and it cannot form a majority, so the cluster blocks. Consensus needs 2f+1 nodes to survive f failures. Use three nodes to survive one failure. Three nodes commit when two agree. One node can be down and the other two still make progress.",
+        "answer": "Two nodes have no clear majority. A majority of 2 is 2. If either node fails, one node remains and it cannot form a majority, so the cluster blocks.\n\nConsensus needs 2f+1 nodes to survive f failures. Use three nodes to survive one failure. Three nodes commit when two agree. One node can be down and the other two still make progress.",
         "tradeoffs": "Three nodes cost more than two, but three is the minimum that survives a failure. Five nodes survive two failures. The price is a larger majority to wait for on every write.",
         "wrongAnswers": [
           "Add a second leader, so either node decides alone.",
@@ -251,8 +251,8 @@
       {
         "level": "design",
         "prompt": "Reads on your consensus-backed store are slow, because each read confirms leadership with a majority. Design a way to serve reads fast with no risk of stale or wrong answers.",
-        "answer": "Give the leader a lease with a time limit. While the lease is valid, the leader knows that no other leader can exist. It answers reads from its local state and needs no majority round trip. Renew the lease before it expires. Run health checks to find a failed leaseholder and choose a new one. Tie the lease to the consensus leadership, so the two cannot disagree. The leader leases of CockroachDB do this.",
-        "tradeoffs": "Leases add renewal traffic and a mechanism to find a dead leaseholder. At scale, you must manage the cost of renewals. A lease also limits how fast a new leader can safely take over. The old lease must have expired.",
+        "answer": "Give the leader a lease with a time limit. While the lease is valid, the leader knows that no other leader can exist. It answers reads from its local state and needs no majority round trip.\n\nRenew the lease before it expires. Run health checks to find a failed leaseholder and choose a new one. Tie the lease to the consensus leadership, so the two cannot disagree. The leader leases of CockroachDB do this.",
+        "tradeoffs": "Leases add renewal traffic and a mechanism to find a dead leaseholder. At scale, you must manage the cost of renewals. A lease also limits how fast a new leader can safely take over. The old lease must expire first.",
         "wrongAnswers": [
           "Serve reads from any follower with no check for freshness. The data can be stale.",
           "Move to weaker consistency and do not tell callers.",
@@ -264,7 +264,7 @@
       {
         "level": "scale",
         "prompt": "You need a consensus cluster across three regions on different continents. Writes are slow. What is the floor on write latency, and what can you do?",
-        "answer": "Each committed write needs a majority to acknowledge. If the majority spans continents, each write pays at least one cross-region round trip. This can take tens to hundreds of milliseconds. You cannot beat the speed of light, so you reduce how often you pay it. Put the majority of replicas and the leader in the region that does most of the writes. Keep a minority in other regions for survival. Batch requests into each consensus round. If different regions write different data, run separate consensus groups for each shard. Put each leader near its writers.",
+        "answer": "Each committed write needs a majority to acknowledge. If the majority spans continents, each write pays at least one cross-region round trip. This can take tens to hundreds of milliseconds. You cannot beat the speed of light, so you reduce how often you pay it.\n\nPut the majority of replicas and the leader in the region that does most of the writes. Keep a minority in other regions for survival. Batch requests into each consensus round. If different regions write different data, run separate consensus groups for each shard. Put each leader near its writers.",
         "tradeoffs": "If the majority is in one region, writes from that region are fast and writes from far regions are slower. Loss of that region has a larger effect. Groups for each shard keep latency local but add many consensus groups to operate.",
         "wrongAnswers": [
           "Assume that a global cluster can have single-digit-millisecond writes everywhere.",
@@ -289,14 +289,14 @@
       "company": "etcd (CNCF)",
       "verifiedOn": "2026-10-13",
       "published": "no date shown",
-      "ageNote": "This page is versioned documentation (v3.5). It is not a dated post. The page shows \"Last modified June 14, 2021\". This line follows a change in the repository of the documentation, so it is a last-modified date and not a publication year. The benchmark table ran on etcd 3.2.0, so treat those numbers as old. The post is here for what it says about the limits of consensus commit latency: the network round trip between members and the disk sync. These are physical limits and not release details.",
+      "ageNote": "This page is documentation for version 3.5. It is not a dated post. The page shows \"Last modified June 14, 2021\". This line follows a change in the repository of the documentation, so it is a last-modified date and not a publication year.\n\nThe benchmark table ran on etcd 3.2.0, so treat those numbers as old. The post is here for what it says about the limits of consensus commit latency: the network round trip between members and the disk sync. These are physical limits and not release details.",
       "related": [
         "replication",
         "cap"
       ],
       "digest": {
         "problem": "The guide explains what defines the performance of etcd, latency and throughput. It explains why two physical limits restrict commit latency. A reader can see the cost of a consensus system before they size or place a cluster.",
-        "constraints": "etcd uses the Raft consensus algorithm to replicate requests among members and reach agreement. The guide says that network IO latency and disk IO latency limit commit latency. The minimum time to finish a request is the round trip between members plus the time that fdatasync needs to commit data to permanent storage.",
+        "constraints": "etcd uses the Raft consensus algorithm to replicate requests among members and reach agreement. The guide says that the latency of network IO and of disk IO limits commit latency. The minimum time to finish a request is the round trip between members plus the time that fdatasync needs to commit data to permanent storage.",
         "walkthrough": [
           {
             "step": "Define performance as latency and throughput",
@@ -304,11 +304,11 @@
           },
           {
             "step": "Replicate through Raft",
-            "explanation": "etcd replicates requests among members and the members agree through the Raft consensus algorithm. Each request pays for communication between members and for a write to disk."
+            "explanation": "etcd replicates requests among members and the members agree through the Raft consensus algorithm. Each request needs communication between members and a write to disk."
           },
           {
             "step": "Pay the network round trip",
-            "explanation": "The minimum time to finish a request includes the network round trip between members. The guide gives a typical round trip of about 50 ms in the United States and up to 400 ms between continents. A round trip in a data centre can be several hundred microseconds."
+            "explanation": "The minimum time to finish a request includes the network round trip between members. The guide gives a typical round trip of about 50 ms in the United States. Between continents, the guide gives up to 400 ms for the round trip. A round trip in a data centre can be several hundred microseconds."
           },
           {
             "step": "Pay the disk sync",
@@ -316,7 +316,7 @@
           },
           {
             "step": "Batch to raise throughput",
-            "explanation": "These costs apply to each operation. To get high throughput, etcd batches several requests and submits them to Raft as a group. The round trip and the sync are shared by many entries."
+            "explanation": "These costs apply to each operation. To get high throughput, etcd batches several requests and submits them to Raft as a group. Many entries share the round trip and the sync."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-etcd-t\" class=\"dg\"><title id=\"dg-etcd-t\">etcd commit latency is bounded by two physical costs: a network round trip between members (about 50 ms within the US, up to 400 ms between continents) and a durable disk sync on each member (about 10 ms on a spinning disk, under 1 ms on SSD); batching many requests into one Raft round raises throughput.</title><defs><marker id=\"dg-etcd-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"120\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"80\" y=\"140\" class=\"dg-label\" text-anchor=\"middle\">member (leader)</text><text x=\"80\" y=\"157\" class=\"dg-label\" text-anchor=\"middle\">batch of requests</text><path d=\"M140,135 L200,90\" class=\"dg-line\" marker-end=\"url(#dg-etcd-a)\"/><path d=\"M140,155 L200,200\" class=\"dg-line\" marker-end=\"url(#dg-etcd-a)\"/><rect x=\"204\" y=\"70\" width=\"140\" height=\"40\" class=\"dg-box\"/><text x=\"274\" y=\"94.5\" class=\"dg-label\" text-anchor=\"middle\">member (disk sync)</text><rect x=\"204\" y=\"180\" width=\"140\" height=\"40\" class=\"dg-box\"/><text x=\"274\" y=\"204.5\" class=\"dg-label\" text-anchor=\"middle\">member (disk sync)</text><text x=\"180\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\">network RTT: ~50 ms US, up to 400 ms intercontinental</text><text x=\"274\" y=\"245\" class=\"dg-note\" text-anchor=\"middle\">disk fdatasync: ~10 ms spinning, &lt;1 ms SSD</text><path d=\"M344,90 L380,90\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-etcd-a)\"/><path d=\"M344,200 L380,200\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-etcd-a)\"/><text x=\"430\" y=\"86\" class=\"dg-note\" text-anchor=\"start\">ack</text><text x=\"430\" y=\"196\" class=\"dg-note\" text-anchor=\"start\">ack</text><text x=\"280\" y=\"282\" class=\"dg-note\" text-anchor=\"middle\">minimum time = one round trip + one fdatasync; batching amortises both</text></svg>",
@@ -336,9 +336,9 @@
         ],
         "tradeoffs": {
           "chosen": "Raft consensus to replicate requests among members, with batching. etcd groups several requests and submits them to Raft together, so it keeps high throughput under heavy load.",
-          "why": "The guide says that network and disk latency limit commit latency. The minimum time for a request is one round trip plus one fdatasync. It says that batching lets etcd reach high throughput under heavy load. It names no alternative design."
+          "why": "The guide says that commit latency has two limits: network latency and disk latency. The minimum time for a request is one round trip plus one fdatasync. It says that batching lets etcd reach high throughput under heavy load. It names no alternative design."
         },
-        "failures": "The guide gives no failure account. It describes no incident, mistake or abandoned approach. It does state limits. The minimum request time is one round trip between members plus one fdatasync. A typical round trip is about 50 ms in the United States and up to 400 ms between continents. The fdatasync of a spinning disk is about 10 ms. Under concurrent requests, average latency usually rises when throughput rises. A snapshot can double the observed latency on a spinning disk. gRPC adds latency, especially for local reads.",
+        "failures": "The guide gives no failure account. It describes no incident, mistake or abandoned approach. It does state limits. The minimum request time is one round trip between members plus one fdatasync.\n\nA typical round trip is about 50 ms in the United States and up to 400 ms between continents. The fdatasync of a spinning disk is about 10 ms. Under concurrent requests, average latency usually rises when throughput rises. A snapshot can double the observed latency on a spinning disk. gRPC adds latency, especially for local reads.",
         "takeaways": "Consensus latency has a floor. The floor is the network round trip between members plus a durable disk write. Nearby members and SSDs lower the floor. etcd raises throughput when it batches requests into Raft. When you know the two limits, you can place and size a consensus cluster well."
       },
       "edition": "page shows last modified June 14, 2021, v3.5 documentation"
@@ -368,7 +368,7 @@
           },
           {
             "step": "Tie the lease to Raft leadership",
-            "explanation": "Leader Leases join lease ownership tightly to Raft leadership. The replica that is the Raft leader holds the lease. The system does not track the two separately."
+            "explanation": "Leader Leases tie the ownership of a lease closely to leadership in Raft. The replica that is the Raft leader holds the lease. The system does not track the two separately."
           },
           {
             "step": "Decentralise the health checks",
@@ -376,7 +376,7 @@
           },
           {
             "step": "Check the safety claim",
-            "explanation": "The post says that TLA+ formally verifies the safety properties of the Liveness Fabric. It says that Leader Fortification stops a leader from an unexpected loss of leadership, so the leaseholder can always be the Raft leader. It also reports recovery within seconds from node crashes, network partitions and disk stalls."
+            "explanation": "The post says that TLA+ formally verifies the safety properties of the Liveness Fabric. It says that Leader Fortification prevents an unexpected loss of leadership. So the leaseholder can always be the Raft leader. It also reports recovery within seconds from node crashes, network partitions and disk stalls."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-crdb-t\" class=\"dg\"><title id=\"dg-crdb-t\">CockroachDB Leader Leases: each Range has a Raft group; instead of tracking a separately renewed leaseholder lease (constant renewal traffic, high CPU at millions of Ranges), lease ownership is tied to Raft leadership with decentralised health checks, cutting lease-maintenance CPU by up to 85% at scale.</title><defs><marker id=\"dg-crdb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"60\" width=\"230\" height=\"90\" class=\"dg-box\"/><text x=\"135\" y=\"82\" class=\"dg-label\" text-anchor=\"middle\">Before: separate lease</text><text x=\"135\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\">leaseholder renews constantly</text><text x=\"135\" y=\"124\" class=\"dg-note\" text-anchor=\"middle\">x millions of Ranges</text><text x=\"135\" y=\"142\" class=\"dg-note\" text-anchor=\"middle\">= substantial CPU</text><path d=\"M250,105 L306,105\" class=\"dg-line\" marker-end=\"url(#dg-crdb-a)\"/><rect x=\"310\" y=\"60\" width=\"230\" height=\"90\" class=\"dg-box dg-accent\"/><text x=\"425\" y=\"82\" class=\"dg-label\" text-anchor=\"middle\">After: Leader Leases</text><text x=\"425\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\">lease tied to Raft leadership</text><text x=\"425\" y=\"124\" class=\"dg-note\" text-anchor=\"middle\">decentralised health checks</text><text x=\"425\" y=\"142\" class=\"dg-note\" text-anchor=\"middle\">no constant renewals</text><text x=\"280\" y=\"196\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">lease-maintenance CPU reduced by up to 85% at scale</text><text x=\"280\" y=\"230\" class=\"dg-note\" text-anchor=\"middle\">still exactly one authoritative replica: strong consistency preserved</text></svg>",
@@ -397,19 +397,19 @@
         "tradeoffs": {
           "chosen": "Tie lease ownership to Raft leadership and use decentralised health checks. The leaseholder keeps its fast local reads and no separate stream of lease-renewal messages is needed.",
           "rejected": "Centralised leases, which have a single point of failure. Plain expiration leases that the system renews all the time. They are reliable but cost much CPU at scale.",
-          "why": "The post says that expiration leases cost CPU through constant renewals. Centralised leases put a critical dependency in one Range. Leader Leases give the low cost of centralised leases without the single point of failure. They also give the reliability of expiration leases without the renewal overhead."
+          "why": "The post says that expiration leases use CPU because they renew all the time. Centralised leases put a critical dependency in one Range. Leader Leases give the low cost of centralised leases without the single point of failure. They also give the reliability of expiration leases without the renewal overhead."
         },
-        "failures": "The post gives no failure account of Leader Leases. It announces a paper and describes no incident or abandoned design of its own. It does state limits of the two earlier lease types. Expiration-based leases are reliable, but each renewal is a Raft write. The cost adds up across hundreds of thousands or even millions of Ranges. Centralised leases are much cheaper. But if the one Range that holds the health status of every node becomes slow or unavailable, every centralised lease is affected.",
+        "failures": "The post gives no failure account of Leader Leases. It announces a paper and describes no incident or abandoned design of its own. It does state limits of the two earlier lease types. Expiration-based leases are reliable, but each renewal is a Raft write. The cost adds up across hundreds of thousands or even millions of Ranges.\n\nCentralised leases are much cheaper. But if the one Range that holds the health status of every node becomes slow or unavailable, every centralised lease suffers.",
         "takeaways": "Production consensus must also show how a leader proves that it is still the leader, so it can serve reads. The post merges the leader and leaseholder roles into one replica and moves health checks to the node level. This removed an overhead for each Range that grows with the number of Ranges. The post reports up to 85% less lease-maintenance CPU in its experiments."
       }
     }
   ],
-  "comparison": "Both posts are about leader-based consensus at scale. One post explains the costs that you cannot avoid. The other removes a cost that you can avoid. They read well together as the floor and then the optimisation. The performance guide of etcd gives the basics. It shows why a Raft commit costs a network round trip between members plus a durable disk sync, with figures for each. The leader leases post of CockroachDB gives the engineering on top. It keeps the fast reads of a leader and avoids a separate stream of lease-renewal messages for each of millions of Ranges.\n\nThe two posts target different costs. The limits of etcd are physical: the speed of the network and the disk. The guide fixes throughput with batching. Its figures show why SSDs and nearby members help, but it does not remove the round trip. The cost in CockroachDB comes from its own lease design, the lease renewal traffic. The fix is in the architecture. It folds lease ownership into Raft leadership and decentralises health checks, so the renewals go away. One post describes a floor that you cannot beat. The other describes overhead above the floor that you can remove.\n\nThe evidence matches this split. etcd gives physical numbers. A round trip is about 50 ms in the US and up to 400 ms between continents. A disk sync is about 10 ms on a spinning disk and under 1 ms on an SSD. CockroachDB gives an engineering result: lease-maintenance CPU is up to 85% lower at scale, across hundreds of thousands or millions of Ranges. Together they show that consensus performance has two parts. Physics sets one part, and you must plan around it. The other part is overhead that you can design away, if you keep the guarantee of one authoritative leader.",
+  "comparison": "Both posts are about leader-based consensus at scale, and they read well together as the floor and then the optimisation. One post explains the costs that you cannot avoid, and the other removes a cost that you can avoid. The performance guide of etcd gives the basics. It shows why a Raft commit costs a network round trip between members plus a durable disk sync, with figures for each. The leader leases post of CockroachDB gives the engineering on top. It keeps the fast reads of a leader and avoids a separate stream of lease-renewal messages for each of millions of Ranges.\n\nThe two posts target different costs, and the limits of etcd are physical: the speed of the network and the disk. The guide fixes throughput with batching. Its figures show why SSDs and nearby members help, but it does not remove the round trip. The cost in CockroachDB comes from its own lease design, the lease renewal traffic. The fix is in the architecture, which folds lease ownership into Raft leadership and decentralises health checks, so the renewals go away. One post describes a floor that you cannot beat, and the other describes overhead above the floor that you can remove.\n\nThe evidence matches this split: etcd gives physical numbers. A round trip is about 50 ms in the US and up to 400 ms between continents. A disk sync is about 10 ms on a spinning disk and under 1 ms on an SSD. CockroachDB gives an engineering result: lease-maintenance CPU is up to 85% lower at scale, across hundreds of thousands or millions of Ranges. Together they show that consensus performance has two parts, and physics sets one part that you must plan around. The other part is overhead that you can design away, if you keep the guarantee of one authoritative leader.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 294\" role=\"img\" aria-labelledby=\"dg-co-cmp-t\" class=\"dg\"><title id=\"dg-co-cmp-t\">etcd explains the physical floor of a Raft commit; CockroachDB removes an avoidable lease cost above it.</title><defs><marker id=\"dg-co-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">ETCD: performance guide</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">COCKROACH LABS: leader leases</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Explains the floor of a</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Raft commit</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Removes an avoidable cost:</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lease renewal traffic per Range</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-co-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-co-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"137.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A network round trip between</text><text x=\"140\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">members plus a disk sync</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Folds lease ownership into Raft</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">leadership and decentralises</text><text x=\"420\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">health checks</text><path d=\"M140,174 L140,198\" class=\"dg-line\" marker-end=\"url(#dg-co-cmp-a)\"/><path d=\"M420,174 L420,198\" class=\"dg-line\" marker-end=\"url(#dg-co-cmp-a)\"/><rect x=\"14\" y=\"198\" width=\"252\" height=\"82\" class=\"dg-box\"/><text x=\"140\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Round trip about 50 ms in the US,</text><text x=\"140\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">up to 400 ms between continents;</text><text x=\"140\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sync about 10 ms spinning,</text><text x=\"140\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">under 1 ms on an SSD</text><rect x=\"294\" y=\"198\" width=\"252\" height=\"82\" class=\"dg-box\"/><text x=\"420\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Lease-maintenance CPU cut by</text><text x=\"420\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">up to 85% at scale</text><path d=\"M280,34 L280,280\" class=\"dg-line dg-dashed\"/></svg>",
   "glossary": [
     {
       "term": "Consensus",
-      "definition": "A group of replicas agree on one value or one order of values, although machines crash and messages are lost."
+      "definition": "A group of replicas agree on one value or one order of values, although machines crash and the network loses messages."
     },
     {
       "term": "Quorum / majority",
@@ -439,7 +439,7 @@
     },
     {
       "term": "Commit",
-      "definition": "A majority has stored a log entry, so the entry is durable and the system can apply it."
+      "definition": "A majority stores a log entry, so the entry is durable and the system can apply it."
     },
     {
       "term": "Raft",

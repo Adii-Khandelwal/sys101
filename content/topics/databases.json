@@ -8,7 +8,7 @@
   "summary": {
     "points": [
       "The database writes a change to a log before the data files. A commit is the moment when the log record is safely on disk.",
-      "In the comparison from Uber in 2016, the way of log shipping decides what replicas can do. Physical replication copies disk pages. Logical replication copies row changes.",
+      "In the comparison from Uber in 2016, how the log reaches replicas decides what replicas can do. Physical replication copies disk pages. Logical replication copies row changes.",
       "GitHub shows that replication also upgrades a fleet and rolls it back. Plan the way back first."
     ],
     "figures": [
@@ -37,10 +37,10 @@
       "company": "Uber",
       "verifiedOn": "2026-10-13",
       "published": "2016-07-26",
-      "ageNote": "This is an account from 2016 about Postgres 9.2 and the MySQL of that time. It teaches fundamentals that do not depend on a version. These are the purpose of a write-ahead log, what physical and logical replication send to replicas, and why every index costs a write. The limits in the post may have changed in later releases of Postgres and MySQL. The post confirms only one fix. The post confirms a fix for the 9.2 replication bug.",
+      "ageNote": "This is an account from 2016 about Postgres 9.2 and the MySQL of that time. It teaches fundamentals that do not depend on a version. These are the purpose of a write-ahead log, what physical and logical replication send to replicas, and why every index costs a write. The limits in the post can be different in later releases of Postgres and MySQL. The post confirms only one fix. The post confirms a fix for the 9.2 replication bug.",
       "digest": {
         "problem": "In 2016, Uber explained why it moved its core storage from Postgres 9.2 to MySQL. Every update cost several disk writes. Replication sent too much data between two sites. A Postgres bug left some replicas with wrong data. Replicas cancelled long queries. Each major upgrade needed hours of downtime.",
-        "constraints": "Uber ran a primary with replicas on the US West Coast, and disaster-recovery replicas on the East Coast. Bandwidth between the sites was expensive. The archive of the write-ahead log in a storage service could not keep up at peak. Postgres also struggled with more than a few hundred active connections. Application bugs sometimes left many transactions open and idle.",
+        "constraints": "Uber ran a primary with replicas on the US West Coast, and disaster-recovery replicas on the East Coast. Bandwidth between the sites was expensive. The archive of the write-ahead log in a storage service was unable to keep up at peak. Postgres also struggled with more than a few hundred active connections. Application bugs sometimes left many transactions open and idle.",
         "walkthrough": [
           {
             "step": "Rows are versions at an address",
@@ -48,7 +48,7 @@
           },
           {
             "step": "An update writes a new version",
-            "explanation": "A change to a row writes a new tuple at a new location. Every index then needs a new entry that points to it, also an index on a column that did not change."
+            "explanation": "A change to a row writes a new tuple at a new location. Every index then needs a new entry that points to it. This holds also for an index on a column that did not change."
           },
           {
             "step": "Log first, then data",
@@ -83,7 +83,7 @@
           },
           {
             "value": "12",
-            "meaning": "Indexes that one changed column would touch in the larger example of the post"
+            "meaning": "Indexes that an update to one column touches in the larger example of the post"
           },
           {
             "value": "768 GB",
@@ -104,11 +104,11 @@
         ],
         "tradeoffs": {
           "chosen": "MySQL with InnoDB, often under Schemaless, the sharding layer of Uber.",
-          "rejected": "Staying on Postgres. Uber already used cascading replication and pgbouncer as workarounds. The logical replication extension pglogical is not part of core Postgres, and it was not an option on 9.2.",
+          "rejected": "The option to stay on Postgres. Uber already used cascading replication and pgbouncer as workarounds. The logical replication extension pglogical is not part of core Postgres, and it was not an option on 9.2.",
           "why": "The problems of Uber came from physical replication and from indexes that point to the location of a row. The logical log and the primary-key indexes of MySQL cut the volume of writes and replication. They also made upgrades possible with no rebuild of every replica. The cost was a slight disadvantage for secondary-index lookups and a more complex memory design."
         },
-        "failures": "During a routine promotion of the primary, a bug in some 9.2 releases made some replicas follow the log in the wrong way. Rows that should be dead stayed visible, and queries returned duplicates. Replication was physical, so the damage was in the files of those replicas. Uber could not tell how many replicas it affected. It resynced all of them from a new snapshot, a few at a time. The archive of the log fell behind at peak. Uber completed one major upgrade, 9.1 to 9.2. It took so long that Uber could not repeat it.",
-        "takeaways": "A write-ahead log makes a database recoverable. The way of shipping the log decides what replicas can do. Physical replication copies disk pages, so a bug in the layout can reach replicas. Logical replication copies row changes and allows different versions. In Postgres 9.2, an update wrote to every index. InnoDB wrote only to the indexes of changed columns. Treat this as the picture of 2016. Later versions may behave differently."
+        "failures": "During a routine promotion of the primary, a bug in some 9.2 releases made some replicas follow the log in the wrong way. Rows that were dead stayed visible, and queries returned duplicates. Replication was physical, so the damage was in the files of those replicas. Uber was unable to tell how many replicas it affected. It resynced all of them from a new snapshot, a few at a time.\n\nThe archive of the log fell behind at peak. Uber completed one major upgrade, 9.1 to 9.2. It took so long that Uber was unable to repeat it.",
+        "takeaways": "A write-ahead log makes a database recoverable. How the log reaches replicas decides what replicas can do. Physical replication copies pages of the disk, so a bug in the layout can reach replicas. Logical replication copies row changes and allows different versions. In Postgres 9.2, an update wrote to every index.\n\nInnoDB wrote only to the indexes of changed columns. Treat this as the picture of 2016. Later versions can behave differently."
       }
     },
     {
@@ -120,11 +120,11 @@
       "published": "2023-12-07",
       "digest": {
         "problem": "MySQL 5.7 was near the end of its support. GitHub had to move its whole MySQL fleet to 8.0. The move must not break its service level objectives, and it needed a way back at every step. This shows how a team runs and changes a fleet of primaries, replicas and replication streams at scale.",
-        "constraints": "The fleet has more than 1,200 hosts, on Azure virtual machines and on bare metal hosts in the data centre. It holds more than 300 TB in more than 50 clusters. Each cluster is a primary with replicas. The clusters are split by product area, and Vitess shards the largest. Each cluster needed an upgrade as one unit. Mixed versions had to run for a long time. A rollback had to be possible with no disruption. MySQL officially supports replication only to the next newer release. Replication from 8.0 back to 5.7 was outside what MySQL promises.",
+        "constraints": "The fleet has more than 1,200 hosts, on Azure virtual machines and on bare metal hosts in the data centre. It holds more than 300 TB in more than 50 clusters. Each cluster is a primary with replicas. GitHub splits the clusters by product area, and Vitess shards the largest.\n\nEach cluster needed an upgrade as one unit. Mixed versions had to run for a long time. A rollback had to be possible with no disruption. MySQL officially supports replication only to the next newer release. Replication from 8.0 back to 5.7 was outside what MySQL promises.",
         "walkthrough": [
           {
             "step": "Prepare everything",
-            "explanation": "8.0 ran in CI next to 5.7. The tools learned the differences in syntax. The team standardised the character set, the collation and the client settings, so that data could still replicate back to 5.7."
+            "explanation": "8.0 ran in CI next to 5.7. The tools learned the differences in syntax. The team standardised the character set, the collation and the client settings. Then data was still able to replicate back to 5.7."
           },
           {
             "step": "Upgrade replicas first",
@@ -140,11 +140,11 @@
           },
           {
             "step": "Fail over gracefully",
-            "explanation": "The tool orchestrator moved the primary role to 8.0. The team told it never to promote a 5.7 host, so an unplanned failover could not roll back by chance."
+            "explanation": "The tool orchestrator moved the primary role to 8.0. The team told it never to promote a 5.7 host, so an unplanned failover cannot roll back by chance."
           },
           {
             "step": "Wait a full day, then clean up",
-            "explanation": "The 5.7 hosts stayed until 8.0 had run at least one full 24-hour traffic cycle, with the peak."
+            "explanation": "The 5.7 hosts stayed until 8.0 ran at least one full 24-hour traffic cycle, with the peak."
           },
           {
             "step": "Throttle and adjust",
@@ -183,16 +183,16 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Upgrade replicas first, move reads, and fail over the primary gracefully. Keep 5.7 replicas fed by backward replication until a full day of traffic has passed.",
+          "chosen": "Upgrade replicas first, move reads, and fail over the primary gracefully. Keep 5.7 replicas fed by backward replication until a full day of traffic passes.",
           "rejected": "An in-place upgrade of primaries, and the default collation of 8.0, which 5.7 did not support.",
           "why": "Every step had to be reversible. A rollback of the primary with no data loss needed backward replication from 8.0 to 5.7. This cost spare capacity for idle 5.7 hosts, an older character set and collation, and a long schedule for each cluster."
         },
-        "failures": "In staging, the promotion of an 8.0 primary broke replication to every 5.7 replica. The causes were the collation and permission statements that 5.7 could not apply. A MySQL bug, fixed in 8.0.28, could hang replicas that keep the commit order under heavy load for a long time. GitHub met those conditions. On clusters with many different clients, backward replication broke within hours. This shortened the rollback window. Queries with tens of thousands of values in a WHERE IN list passed CI but crashed MySQL in production. Replication lag under bursts of writes was worse on 8.0.",
-        "takeaways": "Replication serves reads and failover. It also upgrades a fleet and rolls it back. Plan the way back first. Upgrade the copies with the least risk first. Keep old copies until real traffic, with the peak, has run on the new version."
+        "failures": "In staging, the promotion of an 8.0 primary broke replication to every 5.7 replica. The causes were the collation and permission statements that 5.7 was unable to apply. A MySQL bug, fixed in 8.0.28, can hang replicas that keep the commit order under heavy load for a long time.\n\nGitHub met those conditions. On clusters with many different clients, backward replication broke within hours. This shortened the rollback window. Queries with tens of thousands of values in a WHERE IN list passed CI but crashed MySQL in production. Replication lag under bursts of writes was worse on 8.0.",
+        "takeaways": "Replication serves reads and failover. It also upgrades a fleet and rolls it back. Plan the way back first. Upgrade the copies with the least risk first. Keep old copies until real traffic, with the peak, runs on the new version."
       }
     }
   ],
-  "comparison": "The two posts together show how a database works and how a team runs one at scale.\n\nThe account of Uber from 2016 explains the machinery. There is a write-ahead log, and indexes point to row locations. Postgres 9.2 shipped the log to replicas as physical disk changes. This tied every replica to the version of the primary, and a bug could reach some replicas. The post also says that MySQL replicates a log of row or statement changes, not disk pages. Replicas can then run different MySQL releases.\n\nThe post from GitHub in 2023 shows the operational side. GitHub upgraded replicas first. It kept 5.7 replicas fed by replication back from the 8.0 primary. It could therefore run both versions and keep a way back. On clusters with many types of client, backward replication broke within hours. GitHub says that it never broke at a time when a rollback was needed. The posts suggest that the way replication works decides how freely you can upgrade and roll back.",
+  "comparison": "The two posts together show how a database works and how a team runs one at scale.\n\nThe account of Uber from 2016 explains the machinery. There is a write-ahead log, and indexes point to row locations. Postgres 9.2 shipped the log to replicas as physical disk changes. This tied every replica to the version of the primary, and a bug can reach some replicas. The post also says that MySQL replicates a log of row or statement changes, not disk pages. Replicas can then run different MySQL releases.\n\nThe post from GitHub in 2023 shows the operational side. GitHub upgraded replicas first. It kept 5.7 replicas fed by replication back from the 8.0 primary, so it ran both versions and kept a way back. On clusters with many types of client, backward replication broke within hours. GitHub says that it never broke at a time when a rollback was needed. The posts suggest that the way replication works decides how freely you can upgrade and roll back.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 278\" role=\"img\" aria-labelledby=\"dg-db-cmp-t\" class=\"dg\"><title id=\"dg-db-cmp-t\">Uber explains how replication works in Postgres and GitHub shows how replication is used to upgrade MySQL.</title><defs><marker id=\"dg-db-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER (2016)</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GITHUB (2023)</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Explains the machinery: write-</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">ahead log, indexes</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Operational side: upgrading</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a fleet to MySQL 8.0</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-db-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-db-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"137.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Postgres 9.2 ships the log to</text><text x=\"140\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">replicas as physical disk changes</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Upgrades replicas first; 5.7</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">replicas fed by replicating</text><text x=\"420\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">backwards from the 8.0 primary</text><path d=\"M140,174 L140,198\" class=\"dg-line\" marker-end=\"url(#dg-db-cmp-a)\"/><path d=\"M420,174 L420,198\" class=\"dg-line\" marker-end=\"url(#dg-db-cmp-a)\"/><rect x=\"14\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"140\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every replica tied to the</text><text x=\"140\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">primary's version; a bug reached</text><text x=\"140\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">some replicas</text><rect x=\"294\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"420\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Runs both versions and keeps</text><text x=\"420\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a path back</text><path d=\"M280,34 L280,264\" class=\"dg-line dg-dashed\"/></svg>",
   "glossary": [
     {
@@ -226,8 +226,8 @@
     }
   ],
   "mistakes": [
-    "Adding indexes as if they cost nothing. Every index adds write work when an indexed column changes. In the Postgres version of the Uber account, an update touched every index on the table.",
-    "Keeping a transaction open during unrelated work, such as the send of an email. In the account of Uber, Postgres kills a long query on a replica when it blocks log replay. Application bugs that left transactions idle caused long downtimes.",
+    "Indexes added as if they cost nothing. Every index adds write work when an indexed column changes. In the Postgres version of the Uber account, an update touched every index on the table.",
+    "A transaction that stays open during unrelated work, such as the send of an email. In the account of Uber, Postgres kills a long query on a replica when it blocks log replay. Application bugs that left transactions idle caused long downtimes.",
     "A start of a major upgrade with no way back. GitHub kept old-version replicas fed by backward replication. Without this, an upgrade has no return."
   ],
   "lesson": {
@@ -265,7 +265,7 @@
           "explanation": "Replicas receive the log and apply it. Physical replication ships disk-level changes. Logical replication ships row or statement changes. Each replica then works out its own files."
         },
         {
-          "step": "Pay for every index",
+          "step": "Count the cost of every index",
           "explanation": "Each index is one more structure. The database must update it and log it on every write that touches it."
         }
       ],
@@ -276,7 +276,7 @@
       "steps": [
         {
           "step": "One small update",
-          "explanation": "A post from 2016 about Postgres 9.2 shows that an update to one row wrote a new row version at a new location. Every index needed a new entry. The small example table needed at least 4 physical writes."
+          "explanation": "A post from 2016 about Postgres 9.2 describes an update to one row. It wrote a new row version at a new location. Every index needed a new entry. The small example table needed at least 4 physical writes."
         },
         {
           "step": "Physical log, shared fate",
@@ -303,7 +303,7 @@
       {
         "question": "When is a change committed?",
         "options": [
-          "When the data file has the update and the database has flushed the new page from memory",
+          "When the data file has the update and the database flushes the new page from memory",
           "When a replica reads the change and confirms that it applied the same change",
           "When its log record is safely on disk"
         ],
@@ -319,7 +319,7 @@
       {
         "question": "A database crashes after it commits a change but before it updates its data files. What happens at restart?",
         "options": [
-          "The change is lost, because the data files had no update before the crash",
+          "The change vanishes, because the data files had no update before the crash",
           "It replays the log and applies the change",
           "The database does not start until an administrator restores the data files"
         ],
@@ -417,12 +417,12 @@
       {
         "level": "design",
         "prompt": "Plan a major-version upgrade of a database cluster with a primary and several replicas. Keep a way back at every step.",
-        "answer": "Test the new version in CI. Upgrade one replica and watch it. Then upgrade replicas in batches and keep enough old replicas. Move reads and fail over the primary gracefully. Keep old-version replicas fed by backward replication until a full day of traffic, with the peak, has passed.",
+        "answer": "Test the new version in CI. Upgrade one replica and watch it. Then upgrade replicas in batches and keep enough old replicas. Move reads and fail over the primary gracefully. Keep old-version replicas fed by backward replication until a full day of traffic, with the peak, passes.",
         "tradeoffs": "You need spare capacity for idle old replicas, older settings for a time, and a long schedule.",
         "wrongAnswers": [
           "Upgrade the primary in place first.",
           "Upgrade with no path for a rollback.",
-          "Remove old replicas before the peak traffic has run on the new version."
+          "Remove old replicas before the peak traffic runs on the new version."
         ],
         "teaches": "posts",
         "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-db-ex2-t\" class=\"dg\"><title id=\"dg-db-ex2-t\">The model answer in order: test the new version in CI, upgrade one replica and watch it, upgrade replicas in batches, move reads and fail over the primary, keep old replicas fed backwards, and wait a full day including peak.</title><defs><marker id=\"dg-db-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Test the new</text><text x=\"89\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">version in CI</text><rect x=\"194\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"269\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Upgrade one replica</text><text x=\"269\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and watch it</text><path d=\"M164,45 L194,45\" class=\"dg-line\" marker-end=\"url(#dg-db-ex2-a)\"/><rect x=\"374\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"449\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Upgrade replicas</text><text x=\"449\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in batches</text><path d=\"M344,45 L374,45\" class=\"dg-line\" marker-end=\"url(#dg-db-ex2-a)\"/><path d=\"M471,70 L471,95 L89,95 L89,120\" class=\"dg-line\" marker-end=\"url(#dg-db-ex2-a)\"/><rect x=\"14\" y=\"120\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Move reads, fail</text><text x=\"89\" y=\"157.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">over the primary</text><rect x=\"194\" y=\"120\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"269\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keep old replicas</text><text x=\"269\" y=\"157.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fed backwards</text><path d=\"M164,145 L194,145\" class=\"dg-line\" marker-end=\"url(#dg-db-ex2-a)\"/><rect x=\"374\" y=\"120\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"449\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Wait a full day,</text><text x=\"449\" y=\"157.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">peak included</text><path d=\"M344,145 L374,145\" class=\"dg-line\" marker-end=\"url(#dg-db-ex2-a)\"/></svg>"
@@ -443,7 +443,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Replicas replay the log of the primary. This raises new questions. How many copies must hold a change before it counts? Who takes over when the primary fails? Replication continues from here. To look inside a database first, Storage Engines: B-trees and LSM-trees shows how it lays rows out on disk. Transactions and MVCC shows how it keeps concurrent changes apart. To change the shape of a table while the application runs, Schema Migrations shows how."
+      "body": "Replicas replay the log of the primary. This raises new questions. How many copies must hold a change before it counts? Who takes over when the primary fails? Replication continues from here.\n\nTo look inside a database first, Storage Engines: B-trees and LSM-trees shows how it lays rows out on disk. Transactions and MVCC shows how it keeps concurrent changes apart. To change the shape of a table while the application runs, Schema Migrations shows how."
     },
     "mistakesDiagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-db-mist-t\" class=\"dg\"><title id=\"dg-db-mist-t\">Three database mistakes: adding indexes as if they were free, holding a transaction open for unrelated work, and starting a major upgrade without a way back, each with what to do instead.</title><defs><marker id=\"dg-db-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MISTAKE</text><text x=\"188\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">WHAT HAPPENS</text><text x=\"382\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">INSTEAD</text><rect x=\"14\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Add indexes as</text><text x=\"89\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">if they were free</text><rect x=\"188\" y=\"30\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">An update touches</text><text x=\"273\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">every index</text><rect x=\"382\" y=\"30\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Check which are</text><text x=\"464\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">used; drop the rest</text><path d=\"M164,55 L188,55\" class=\"dg-line\" marker-end=\"url(#dg-db-mist-a)\"/><path d=\"M358,55 L382,55\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-db-mist-a)\"/><rect x=\"14\" y=\"96\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hold a transaction</text><text x=\"89\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">open for other work</text><rect x=\"188\" y=\"96\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replay blocked,</text><text x=\"273\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">query cancelled</text><rect x=\"382\" y=\"96\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Do the unrelated</text><text x=\"464\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">work outside it</text><path d=\"M164,121 L188,121\" class=\"dg-line\" marker-end=\"url(#dg-db-mist-a)\"/><path d=\"M358,121 L382,121\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-db-mist-a)\"/><rect x=\"14\" y=\"162\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Start an upgrade</text><text x=\"89\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">without a way back</text><rect x=\"188\" y=\"162\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">It becomes a</text><text x=\"273\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one-way door</text><rect x=\"382\" y=\"162\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keep old replicas</text><text x=\"464\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fed backwards</text><path d=\"M164,187 L188,187\" class=\"dg-line\" marker-end=\"url(#dg-db-mist-a)\"/><path d=\"M358,187 L382,187\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-db-mist-a)\"/></svg>"
   }

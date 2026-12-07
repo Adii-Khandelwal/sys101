@@ -5,7 +5,7 @@
   "group": "Data",
   "interviewRelevance": "core",
   "description": "How a partitioned system chooses between an answer and consistency, and how Dynamo and Spanner made opposite choices.",
-  "concept": "The CAP theorem says that a network partition splits a distributed system. Then each side can keep answering (availability), or it can refuse stale or divergent data (consistency). It cannot do both. Partitions are a fact of networks, so the real choice is what to do during a partition. Dynamo-style systems stay available and reconcile divergent copies afterwards. Spanner-style systems stay consistent and make the losing side wait. CAP is a trade-off for each operation, between how fresh an answer must be and how often the system must answer. Decide it for each kind of data. Do not decide it once for the whole system.",
+  "concept": "The CAP theorem says that a network partition splits a distributed system. Then each side can keep answering (availability), or it can refuse stale or divergent data (consistency). It cannot do both. Partitions are a fact of networks, so the real choice is what to do during a partition.\n\nDynamo-style systems stay available and reconcile divergent copies afterwards. Spanner-style systems stay consistent and make the losing side wait. CAP is a trade-off for each operation, between how fresh an answer must be and how often the system must answer. Decide it for each kind of data. Do not decide it once for the whole system.",
   "prerequisites": [
     "replication",
     "sharding"
@@ -30,7 +30,7 @@
       }
     ]
   },
-  "thirtySeconds": "When the network partitions, a node must answer and risk stale data, or refuse and lose availability. So the real choice is consistency or availability, and only while the partition lasts. In a quorum store with N replicas, a write needs W acknowledgements and a read needs R. If R plus W is more than N, reads overlap the latest write. Lower values keep answers flowing but allow stale reads. The 2007 Dynamo paper from Amazon reports (3, 2, 2) as a common setting for N, R and W.",
+  "thirtySeconds": "When the network partitions, a node must answer and risk stale data, or refuse and lose availability. So the real choice is consistency or availability, and only while the partition lasts. In a quorum store with N replicas, a write needs W acknowledgements and a read needs R replicas. If R plus W is more than N, reads overlap the latest write. Lower values keep answers available but allow stale reads. The 2007 Dynamo paper from Amazon reports (3, 2, 2) as a common setting for N, R and W.",
   "prerequisiteReasons": {
     "replication": "CAP uses the picture from replication of several copies of one key. The copies can end up on opposite sides of a network split.",
     "sharding": "CAP uses the fact from sharding that data lives on many machines that a network joins. Partitions come from this network."
@@ -38,12 +38,12 @@
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a partitioned system must give up consistency or availability. You can also say why partition tolerance is not optional.",
-      "body": "If you spread data across machines, the network between them sometimes breaks. A switch fails, a link is full, or a data centre loses its connection. This is a partition. In a distributed system it is a question of when, not if. CAP names three properties: consistency, availability and partition tolerance. You must design for partitions. You cannot trade partition tolerance away like a third option.\n\nDuring a partition, a node that cannot reach its peers has one question. Does it answer or refuse? If it answers, it can serve data that another side already changed. It can also accept a write that the other side never sees. This breaks consistency but keeps availability. If it refuses until it can confirm with its peers, it stays consistent but the client cannot use it. This is CAP. During a partition you choose consistency or availability, and you cannot have both. When there is no partition, a good system gives you both.",
+      "body": "If you spread data across machines, the network between them sometimes breaks. A switch fails, a link is full, or a data centre loses its connection. This is a partition. In a distributed system it is a question of when, not if.\n\nCAP names three properties: consistency, availability and partition tolerance. You must design for partitions. You cannot trade partition tolerance away like a third option.\n\nDuring a partition, a node that cannot reach its peers has one question. Does it answer or refuse? If it answers, it can serve data that another side already changed. It can also accept a write that the other side never sees. This breaks consistency but keeps availability.\n\nIf it refuses until it can confirm with its peers, it stays consistent but the client cannot use it. This is CAP. During a partition you choose consistency or availability, and you cannot have both. When there is no partition, a good system gives you both.",
       "diagram": "<svg viewBox=\"0 0 560 225\" role=\"img\" aria-labelledby=\"dg-cap-why-t\" class=\"dg\"><title id=\"dg-cap-why-t\">A partition cuts two nodes off from each other; a node asked a question must either answer anyway, staying available but possibly stale, or refuse until it can confirm, staying consistent but unavailable.</title><defs><marker id=\"dg-cap-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"40\" y=\"10\" width=\"110\" height=\"36\" class=\"dg-box\"/><text x=\"95\" y=\"32.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Node A</text><rect x=\"410\" y=\"10\" width=\"110\" height=\"36\" class=\"dg-box\"/><text x=\"465\" y=\"32.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Node B</text><path d=\"M150,28 L410,28\" class=\"dg-line dg-dashed\"/><text x=\"280\" y=\"19\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">network partition</text><text x=\"280\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">they cannot reach each other</text><rect x=\"140\" y=\"125\" width=\"206\" height=\"58\" class=\"dg-box\"/><text x=\"243\" y=\"150\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Answer anyway:</text><text x=\"243\" y=\"167\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">stays available, may be stale</text><rect x=\"356\" y=\"125\" width=\"192\" height=\"58\" class=\"dg-box dg-accent\"/><text x=\"452\" y=\"141.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Refuse until peers confirm:</text><text x=\"452\" y=\"158.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">stays consistent,</text><text x=\"452\" y=\"175.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">unavailable to that client</text><path d=\"M430,46 L430,90 L243,90 L243,125\" class=\"dg-line\" marker-end=\"url(#dg-cap-why-a)\"/><path d=\"M490,46 L490,125\" class=\"dg-line\" marker-end=\"url(#dg-cap-why-a)\"/><text x=\"280\" y=\"212\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">During a partition you cannot have both.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a partition that splits a system. You can also reason about the choice of each side.",
-      "body": "Picture three replicas of one key. A network split cuts one replica off from the other two, and a client can still reach the two. The client writes to the two replicas. The third replica never hears the write.\n\nNow another client, on the far side, reads the same key from the lone replica. The system has two options. In the consistent (CP) option, the lone replica refuses, because it cannot confirm that it has the latest value. That client cannot use the system until the partition heals. In the available (AP) option, the lone replica answers with its value, which is stale. The system reconciles the two sides later, when they can talk again. Neither option is wrong. They are different promises.\n\nThe quorum is the usual dial. A write must reach W of the N replicas and a read must reach R of them. If R plus W is greater than N, each read set overlaps the latest acknowledged write set. This overlap is necessary but not sufficient for strong consistency. It also needs strict quorums. A sloppy quorum, which accepts writes on stand-in nodes, does not give it. The cost of the overlap is that more replicas must be reachable to answer.",
+      "body": "Picture three replicas of one key. A network split cuts one replica off from the other two, and a client can still reach the two. The client writes to the two replicas. The third replica never hears the write.\n\nNow another client, on the far side, reads the same key from the lone replica. The system has two options. In the consistent (CP) option, the lone replica refuses, because it cannot confirm that it has the latest value. That client cannot use the system until the partition heals.\n\nIn the available (AP) option, the lone replica answers with its value, which is stale. The system reconciles the two sides later, when they can talk again. Neither option is wrong. They are different promises.\n\nThe quorum is the usual dial. A write must reach W of the N replicas and a read must reach R of them. If R plus W is greater than N, each read set overlaps the latest acknowledged write set.\n\nThis overlap is necessary but not enough for strong consistency. It also needs strict quorums. A sloppy quorum, which accepts writes on stand-in nodes, does not give it. The cost of the overlap is that more replicas must be reachable to answer.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-cap-model-t\" class=\"dg\"><title id=\"dg-c-cap-model-t\">A network partition splits three replicas: a client writes to two reachable replicas; a third is cut off. A reader on the far side either gets a refusal (consistent, unavailable) or a stale answer (available, inconsistent).</title><defs><marker id=\"dg-c-cap-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"150\" y=\"24\" class=\"dg-note\" text-anchor=\"middle\">reachable side</text><text x=\"430\" y=\"24\" class=\"dg-note\" text-anchor=\"middle\">far side</text><rect x=\"20\" y=\"40\" width=\"96\" height=\"38\" class=\"dg-box\"/><text x=\"68\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\">Writer</text><rect x=\"60\" y=\"110\" width=\"90\" height=\"38\" class=\"dg-box dg-accent\"/><text x=\"105\" y=\"133.5\" class=\"dg-label\" text-anchor=\"middle\">replica 1</text><rect x=\"60\" y=\"168\" width=\"90\" height=\"38\" class=\"dg-box dg-accent\"/><text x=\"105\" y=\"191.5\" class=\"dg-label\" text-anchor=\"middle\">replica 2</text><path d=\"M100,78 L105,110\" class=\"dg-line\" marker-end=\"url(#dg-c-cap-model-a)\"/><path d=\"M100,78 L105,168\" class=\"dg-line\" marker-end=\"url(#dg-c-cap-model-a)\"/><text x=\"112\" y=\"96\" class=\"dg-note\" text-anchor=\"start\">write</text><line x1=\"280\" y1=\"34\" x2=\"280\" y2=\"266\" class=\"dg-line dg-dashed\"/><text x=\"280\" y=\"284\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">partition</text><rect x=\"410\" y=\"139\" width=\"90\" height=\"38\" class=\"dg-box\"/><text x=\"455\" y=\"162.5\" class=\"dg-label\" text-anchor=\"middle\">replica 3</text><rect x=\"410\" y=\"60\" width=\"96\" height=\"38\" class=\"dg-box\"/><text x=\"458\" y=\"83.5\" class=\"dg-label\" text-anchor=\"middle\">Reader</text><path d=\"M455,139 L458,98\" class=\"dg-line\" marker-end=\"url(#dg-c-cap-model-a)\"/><text x=\"412\" y=\"206\" class=\"dg-note\" text-anchor=\"start\">refuse = consistent</text><text x=\"412\" y=\"222\" class=\"dg-note\" text-anchor=\"start\">answer stale = available</text></svg>"
     },
     "howItWorks": {
@@ -59,15 +59,15 @@
         },
         {
           "step": "Overlap for consistency",
-          "explanation": "If R plus W is greater than N, each read set overlaps each write set. A read then includes a replica that has the latest acknowledged write. This is necessary but not sufficient for strong consistency, because concurrent writes still need order or reconciliation. It also needs strict quorums. A sloppy quorum accepts writes on stand-in nodes outside the usual N, and it does not give the overlap."
+          "explanation": "If R plus W is greater than N, each read set overlaps each write set. A read then includes a replica that has the latest acknowledged write. This is necessary but not enough for strong consistency, because concurrent writes still need order or reconciliation. It also needs strict quorums. A sloppy quorum accepts writes on stand-in nodes outside the usual N, and it does not give the overlap."
         },
         {
           "step": "Relax for availability",
-          "explanation": "Lower R and W, so that R plus W is at most N. Then reads and writes succeed with fewer replicas. The system keeps answering during a partition, but it can return stale data."
+          "explanation": "Lower R and W until R plus W is at most N. Then reads and writes succeed with fewer replicas. The system stays available during a partition, but it can return stale data."
         },
         {
           "step": "Handle the partition",
-          "explanation": "During a partition, a CP system refuses operations that it cannot make safe. A side without a quorum stops answering. An AP system accepts the operations on the replicas that it can reach. It records that the versions have diverged."
+          "explanation": "During a partition, a CP system refuses operations that it cannot make safe. A side without a quorum refuses all requests. An AP system accepts the operations on the replicas that it can reach. It records that the versions diverged."
         },
         {
           "step": "Reconcile afterwards",
@@ -81,11 +81,11 @@
       "steps": [
         {
           "step": "Three replicas, one key",
-          "explanation": "A system stores the profile of a user on replicas A, B and C (N = 3). Normally reads and writes use a quorum of two. R plus W is 4, which is greater than 3, so each read overlaps the latest acknowledged write. This overlap is necessary but not sufficient for strong consistency. It holds only if writes go to the replicas of the key, and not to stand-ins."
+          "explanation": "A system stores the profile of a user on replicas A, B and C (N = 3). Normally reads and writes use a quorum of two. R plus W is 4, which is greater than 3, so each read overlaps the latest acknowledged write. This overlap is necessary but not enough for strong consistency. It holds only if writes go to the replicas of the key, and not to stand-ins."
         },
         {
           "step": "A partition isolates C",
-          "explanation": "A network fault cuts C off from A and B. A and B can still reach each other. C is alone."
+          "explanation": "A network fault cuts node C off from A and B. A and B can still reach each other. C is alone."
         },
         {
           "step": "The available choice",
@@ -121,7 +121,7 @@
         "wrong": [
           "CAP is about consistency or availability under partitions. It is not a general rule about speed and correctness.",
           "",
-          "The popular phrase \"pick two of three\" is misleading. Partition tolerance is not optional on a real network. So the choice is consistency or availability during a partition."
+          "The popular phrase \"pick two of three\" misleads. Partition tolerance is not optional on a real network. So the choice is consistency or availability during a partition."
         ],
         "teaches": "why"
       },
@@ -142,16 +142,16 @@
         "teaches": "why"
       },
       {
-        "question": "A key is on N = 3 replicas with R = 2 and W = 2. What does R + W > N give you?",
+        "question": "A key is on N = 3 replicas with R = 2 and W = 2. What does the rule R + W > N give you?",
         "options": [
           "Strong consistency alone, with no other conditions, even when writes go to stand-in replicas",
           "The ability to answer when two replicas are unreachable",
-          "Reads that overlap the latest acknowledged write, which is necessary but not sufficient for strong consistency"
+          "Reads that overlap the latest acknowledged write, which is necessary but not enough for strong consistency"
         ],
         "correct": 2,
-        "why": "If R + W is greater than N, each read quorum shares at least one replica with each write quorum. A read then includes a replica that holds the latest acknowledged write. This is necessary but not sufficient for strong consistency. Concurrent writes still need order. A sloppy quorum accepts writes on stand-in nodes outside the usual N, and it does not give the overlap.",
+        "why": "If R + W is greater than N, each read quorum shares at least one replica with each write quorum. A read then includes a replica that holds the latest acknowledged write. This is necessary but not enough for strong consistency. Concurrent writes still need order. A sloppy quorum accepts writes on stand-in nodes outside the usual N, and it does not give the overlap.",
         "wrong": [
-          "R + W > N is necessary but not sufficient. Concurrent writes and sloppy quorums, which accept writes on stand-in nodes, can still leave reads stale or in conflict.",
+          "The rule R + W > N is necessary but not enough. Concurrent writes and sloppy quorums, which accept writes on stand-in nodes, can still leave reads stale or in conflict.",
           "A quorum of 2 means the system cannot answer when two of three replicas are unreachable. This is the cost in availability.",
           ""
         ],
@@ -176,7 +176,7 @@
       {
         "question": "When must you choose the consistent (CP) policy for a piece of data?",
         "options": [
-          "When two conflicting truths are dangerous, as for an account balance",
+          "When two truths that disagree are dangerous, as for an account balance",
           "Always, because consistency is better than availability in every system",
           "When the system can merge the data safely, as for a shopping cart"
         ],
@@ -214,10 +214,10 @@
         "level": "apply",
         "prompt": "Users read a product catalogue all the time and update it rarely. It must stay readable if one or two replicas are unreachable. It is on N = 3 replicas. Pick R and W and give the reason.",
         "answer": "Favour availability for reads. Use R = 1, so a read answers from any one replica. Use W = 2 or 3, so writes are durable. Reads stay available when replicas are down. The catalogue changes rarely, so brief staleness after an update is acceptable and soon ends. If a read must see the latest write, raise R so that R + W is greater than 3.",
-        "tradeoffs": "R = 1 can return a slightly stale entry just after an update. A higher W makes writes slower and needs more replicas to be up. Writes are rare here, so this costs little.",
+        "tradeoffs": "R = 1 can return a slightly stale entry right after an update. A higher W makes writes slower and needs more replicas to be up. Writes are rare here, so this costs little.",
         "wrongAnswers": [
           "R = 3 for each read. Reads then fail when any replica is down.",
-          "W = 1 and R = 1. Writes can be lost or unseen, because there is no overlap.",
+          "W = 1 and R = 1. Writes can vanish or stay unseen, because there is no overlap.",
           "Treat the catalogue as if it needed the consistency of an account balance."
         ],
         "teaches": "how",
@@ -225,8 +225,8 @@
       },
       {
         "level": "design",
-        "prompt": "One service stores shopping carts (which the system can merge) and payment balances (which must never disagree) in the same key-value cluster. Design the consistency so that each behaves correctly during a partition.",
-        "answer": "Set the policy for each class of key. Carts use low R and W. They stay available, and a partition never blocks shopping. After the heal, the system merges the two cart versions with application logic or vector clocks. Balances use R + W greater than N, which is a quorum. A side without a quorum refuses the operation during a partition, so two balances cannot diverge. The cluster is not AP or CP as a whole. The data decides.",
+        "prompt": "One service stores carts for shoppers (which the system can merge) and payment balances (which must never disagree) in the same key-value cluster. Design the consistency so that each behaves correctly during a partition.",
+        "answer": "Set the policy for each class of key. Carts use low R and W. They stay available, and a partition never blocks a purchase. After the heal, the system merges the two cart versions with application logic or vector clocks.\n\nBalances use R + W greater than N, which is a quorum. A side without a quorum refuses the operation during a partition, so two balances cannot diverge. The cluster is not AP or CP as a whole. The data decides.",
         "tradeoffs": "Carts can briefly show a stale or merged state. This is acceptable. Balances are not available to a partitioned minority. This is the correct price for no double-spending. You must classify each type of key on purpose.",
         "wrongAnswers": [
           "One global consistency level for the whole cluster.",
@@ -239,7 +239,7 @@
       {
         "level": "scale",
         "prompt": "You need a global database that stays strongly consistent across continents. You must accept partitions and high latency between regions. What do you accept, and how do systems make it bearable?",
-        "answer": "If you choose consistency over a wide area, some operations must wait for agreement among replicas in distant regions. The write latency includes a round trip between regions, and a partitioned minority region cannot commit. Systems make this bearable in three ways. They keep a majority quorum reachable, so the loss of one region does not stop writes. They place data close to its users. They shrink the wait. Spanner uses tightly synchronised clocks (TrueTime) to bound uncertainty. It commits with a short wait and does not use a long round of coordination for reads.",
+        "answer": "If you choose consistency over a wide area, some operations must wait for agreement among replicas in distant regions. The write latency includes a round trip between regions, and a partitioned minority region cannot commit.\n\nSystems make this bearable in three ways. They keep a majority quorum reachable, so the loss of one region does not stop writes. They place data close to its users. They shrink the wait. Spanner uses tightly synchronised clocks (TrueTime) to bound uncertainty. It commits with a short wait and does not use a long round of coordination for reads.",
         "tradeoffs": "Strong global consistency costs latency and makes a cut-off region read-only or down. The alternative is availability. Then the system must reconcile writes that conflict across continents. This is often worse for this kind of data.",
         "wrongAnswers": [
           "Assume that you can have low latency, global strong consistency and full availability during partitions together.",
@@ -264,14 +264,14 @@
       "company": "Amazon",
       "verifiedOn": "2026-10-13",
       "published": "2007-10-14",
-      "ageNote": "This is a research paper and not a company blog post. It is the 2007 SOSP paper. It is here for a basic idea that has not changed: a system can choose availability over strong consistency on purpose and reconcile divergence afterwards. The DynamoDB product that Amazon sells today has developed far beyond this design and now offers strongly consistent reads. Treat the paper as the origin of the ideas. It does not describe the current service.",
+      "ageNote": "This is a research paper and not a company blog post. It is the 2007 SOSP paper. It is here for a basic idea that still holds: a system can choose availability over strong consistency on purpose and reconcile divergence afterwards. The DynamoDB product that Amazon sells today went far beyond this design and now offers strongly consistent reads. Treat the paper as the origin of the ideas. It does not describe the current service.",
       "related": [
         "consistent-hashing",
         "replication",
         "sharding"
       ],
       "digest": {
-        "problem": "The e-commerce platform of Amazon needed storage for services that must give an \"always-on\" experience, such as the shopping cart. Even a brief failure to write loses sales and trust. Many of these services need only access by primary key and not relational queries. The team wanted a store that is always writable and scales in small steps. It must keep answering through the failures and partitions that are routine at the scale of Amazon.",
+        "problem": "The e-commerce platform of Amazon needed storage for services that must give an \"always-on\" experience, such as the shopping cart. Even a brief failure to write loses sales and trust. Many of these services need only access by primary key and not relational queries. The team wanted a store that is always writable and scales in small steps. It must stay available through the failures and partitions that are routine at the scale of Amazon.",
         "constraints": "Amazon states its service level agreements at the 99.9th percentile and not at the mean. The example in the paper is a response within 300 ms for 99.9% of requests at a peak load of 500 requests per second. The system must never reject writes, even during failures. The design assumes commodity hardware that fails all the time. It must tolerate partitions without an operator.",
         "walkthrough": [
           {
@@ -292,7 +292,7 @@
           },
           {
             "step": "Reconcile conflicts, often in the application",
-            "explanation": "Simple cases use last-write-wins. But Dynamo lets the application resolve the conflict. For example, the application can merge two versions of a shopping cart into one cart. Then no added item is lost."
+            "explanation": "Simple cases use last-write-wins. But Dynamo lets the application resolve the conflict. For example, the application can merge two versions of a shopping cart into one cart. Then every added item stays."
           },
           {
             "step": "Repair in the background",
@@ -311,13 +311,13 @@
           },
           {
             "value": "24 hours",
-            "meaning": "The period in which the team profiled the versions that the shopping cart service received. 99.94% of requests saw exactly one version"
+            "meaning": "The period in which the team profiled the versions that the cart service for shoppers received. 99.94% of requests saw exactly one version"
           }
         ],
         "tradeoffs": {
           "chosen": "Availability and growth in small steps. The store is always writable, with low quorums and a sloppy quorum with hinted handoff. Conflict resolution moves to read time and often to the application.",
-          "rejected": "Strong consistency and the simplicity of one authoritative copy. These would make the system unavailable to a partitioned side.",
-          "why": "For the shopping cart and similar services, a refused write during a partition is worse than a brief divergence, because the system can merge the data. So Dynamo keeps answering and pays later. The cost is reconciliation and the complexity of vector clocks and anti-entropy."
+          "rejected": "Strong consistency and the simplicity of one authoritative copy. These make the system unavailable to a partitioned side.",
+          "why": "For carts and similar services, a refused write during a partition is worse than a brief divergence, because the system can merge the data. So Dynamo stays available and pays later. The cost is reconciliation and the complexity of vector clocks and anti-entropy."
         },
         "failures": "The paper states the costs. The basic consistent hashing scheme gave uneven load, and the team had to refine it. Vector clocks can grow with the number of nodes that touch a key, so the system must bound their size. Conflict resolution in the application is powerful, but some developers do not want to write it. Then the data store can apply a simple policy, such as last write wins.",
         "takeaways": "CAP is a design input from the first day. Dynamo starts from \"never reject a write\" and derives quorums, hinted handoff and reconciliation from it. The lesson that lasts is that eventual consistency and a reconciliation strategy buy availability. The right strategy depends on the data. For this reason Dynamo lets you tune R, W and conflict handling."
@@ -330,14 +330,14 @@
       "company": "Google",
       "verifiedOn": "2026-10-13",
       "published": "2012-10-08",
-      "ageNote": "This is a research paper and not a company blog post. It is the 2012 OSDI paper. It is here for a basic idea that has not changed: a system can choose strong consistency across the globe. It engineers around partitions and clock uncertainty and does not give up consistency. Cloud Spanner has grown since then. The point is the TrueTime and commit-wait ideas that the paper introduces.",
+      "ageNote": "This is a research paper and not a company blog post. It is the 2012 OSDI paper. It is here for a basic idea that still holds: a system can choose strong consistency across the globe. It engineers around partitions and clock uncertainty and does not give up consistency. Cloud Spanner grew since then. The point is the TrueTime and commit-wait ideas that the paper introduces.",
       "related": [
         "replication",
         "sharding",
         "consistent-hashing"
       ],
       "digest": {
-        "problem": "Google needed a database that scales across data centres worldwide and still offers strong, SQL-like semantics, including externally consistent transactions. The advertising backend, F1, moved off a MySQL deployment that people sharded by hand. That deployment was painful to reshard and operate. The goal was global scale and the consistency that application developers rely on.",
+        "problem": "Google needed a database that scales across data centres worldwide and still offers strong, SQL-like semantics, with externally consistent transactions. The advertising backend, F1, moved off a MySQL deployment that people sharded by hand. That deployment was painful to reshard and operate. The goal was global scale and the consistency that application developers rely on.",
         "constraints": "Spanner commits to external consistency, which is a global linearizable order of transactions. In our CAP view (the paper does not use it), this is the opposite stance from Dynamo. Spanner runs across data centres that wide-area links connect. It must tolerate partitions and never serve an order of transactions that breaks real time. It uses replication with Paxos and tightly controlled time.",
         "walkthrough": [
           {
@@ -389,17 +389,17 @@
           "rejected": "The approach that puts availability first and uses eventual consistency. Also the pretence that clocks are exact.",
           "why": "Google judged that strong consistency and SQL were worth the latency for application developers. It is harder to reason about an eventually consistent store across continents than to pay a bounded wait. Spanner does not drop consistency. It makes the clock uncertainty small and known, so the commit-wait is short."
         },
-        "failures": "The paper states the costs that it accepts. Commit-wait adds latency to writes, and TrueTime bounds it. So the design depends on small uncertainty. This needs real GPS and atomic-clock hardware in each data centre. This is our reading and not a statement in the paper: a partitioned minority of replicas cannot form a Paxos majority, so it cannot commit. This is the cost in availability of the choice for consistency.",
+        "failures": "The paper states the costs that it accepts. Commit-wait adds latency to writes, and TrueTime bounds it. So the design depends on small uncertainty. This needs real GPS and atomic-clock hardware in each data centre. This is our reading, not the paper's: a partitioned minority of replicas cannot form a Paxos majority, so it cannot commit. This is the cost in availability of the choice for consistency.",
         "takeaways": "Spanner shows that you do not have to give up consistency to go distributed. You can keep strong consistency globally if you pay a bounded latency and engineer the clock. The CAP choice depends on what you can spend, because distribution alone does not force it. A small and measurable uncertainty window makes the consistent choice affordable."
       }
     }
   ],
-  "comparison": "Both papers face the same impossibility and both run at very large scale. They sit on opposite sides of the CAP choice, and for this reason they belong together. Dynamo starts from \"a write must never be rejected\" and accepts eventual consistency. Spanner starts from \"transactions must have one correct global order\" and accepts more latency. If you read them in sequence, you see that CAP is a decision that you make.\n\nThey differ in what each spends. Dynamo spends on reconciliation. It uses vector clocks, sloppy quorums with hinted handoff, read repair, anti-entropy with Merkle trees and merges in the application. All of these keep the system answering during a partition and sort out divergence later. Spanner spends on coordination and hardware. It uses Paxos majorities, two-phase commit across shards, and GPS and atomic clocks for TrueTime, so a short commit-wait can enforce order. The partitioned side of Dynamo stays available but can be stale. The partitioned minority of Spanner is not available, but it is never wrong.\n\nThe evidence shows the price of each stance. The goal of Dynamo is a 99.9th-percentile SLA of 300 ms with no rejected writes, and its complexity is in conflict handling. The numbers of Spanner are about the cost of agreement. Paxos latency is about 9 ms in the one-replica experiments of the paper. The TrueTime uncertainty is about 1 to 7 ms, and each committing transaction waits it out. Neither is the right answer in general. The right answer depends on whether the system can merge the data. This is the real lesson under CAP.",
+  "comparison": "Both papers face the same impossibility at very large scale. They sit on opposite sides of the CAP choice, so they belong together. Dynamo starts from the rule \"never reject a write\" and accepts eventual consistency. Spanner starts from \"transactions must have one correct global order\" and accepts more latency. Read in sequence, they show that CAP is a decision that you make.\n\nDynamo spends on reconciliation, with vector clocks, sloppy quorums with hinted handoff, read repair, anti-entropy with Merkle trees and application merges. These keep the system available during a partition and sort out divergence later. Spanner spends on coordination and hardware, with Paxos majorities, two-phase commit across shards, and GPS and atomic clocks for TrueTime. A short commit-wait then enforces order. The partitioned side of Dynamo stays available but can be stale. The partitioned minority of Spanner is not available, but it is never wrong.\n\nDynamo aims at a 99.9th-percentile SLA of 300 ms with no rejected writes, and its complexity is in conflict handling. Spanner numbers show the cost of agreement. Paxos latency is about 9 ms in the one-replica experiments of the paper. The TrueTime uncertainty is about 1 to 7 ms, and each transaction waits it out before it commits. Neither is right in general, because the answer depends on whether the system can merge the data. This is the real lesson under CAP.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 262\" role=\"img\" aria-labelledby=\"dg-cap-cmp-t\" class=\"dg\"><title id=\"dg-cap-cmp-t\">Dynamo and Spanner sit on opposite sides of the CAP choice and spend on different things.</title><defs><marker id=\"dg-cap-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">AMAZON: Dynamo</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GOOGLE: Spanner</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A write must never be rejected</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(99.9th-percentile SLA, 300 ms)</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Transactions must have one</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">correct global order</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-cap-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-cap-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Spends on reconciliation:</text><text x=\"140\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">vector clocks, hinted handoff,</text><text x=\"140\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">read repair, Merkle trees</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Spends on coordination: Paxos,</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">two-phase commit, GPS and</text><text x=\"420\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">atomic clocks (TrueTime)</text><path d=\"M140,174 L140,198\" class=\"dg-line\" marker-end=\"url(#dg-cap-cmp-a)\"/><path d=\"M420,174 L420,198\" class=\"dg-line\" marker-end=\"url(#dg-cap-cmp-a)\"/><rect x=\"14\" y=\"198\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Partitioned side stays available</text><text x=\"140\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">but may be stale</text><rect x=\"294\" y=\"198\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Partitioned minority goes</text><text x=\"420\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">unavailable but is never wrong</text><path d=\"M280,34 L280,248\" class=\"dg-line dg-dashed\"/></svg>",
   "glossary": [
     {
       "term": "Partition",
-      "definition": "A break in the network that stops some nodes from reaching others. During it, CAP forces a choice."
+      "definition": "A break in the network after which some nodes cannot reach others. During it, CAP forces a choice."
     },
     {
       "term": "Consistency (CAP sense)",
@@ -407,7 +407,7 @@
     },
     {
       "term": "Availability (CAP sense)",
-      "definition": "Every request to a reachable node that has not failed gets a non-error response, even during a partition."
+      "definition": "Every request to a reachable node that is still working gets a non-error response, even during a partition."
     },
     {
       "term": "Partition tolerance",
@@ -415,7 +415,7 @@
     },
     {
       "term": "Quorum (N, R, W)",
-      "definition": "N replicas for each key. A write needs W acknowledgements and a read needs R. R + W > N makes each read set overlap the latest acknowledged write. This is necessary but not sufficient for strong consistency. Sloppy quorums do not give the overlap."
+      "definition": "N replicas for each key. A write needs W acknowledgements and a read needs R replicas. The rule R + W > N makes each read set overlap the latest acknowledged write. This is necessary but not enough for strong consistency. Sloppy quorums do not give the overlap."
     },
     {
       "term": "Eventual consistency",
@@ -445,8 +445,8 @@
     }
   ],
   "mistakes": [
-    "Reading CAP as \"pick any two of three\". Partition tolerance is not optional on a real network. The real choice is consistency or availability, only while a partition lasts. With no partition you can have both.",
-    "Treating a whole database as always CP or always AP. The trade-off is for each operation. The same quorum store can keep mergeable data available and keep data that must be correct consistent. You set R and W differently.",
-    "Assuming that strong consistency across a wide area is free. Also assuming that eventual consistency means the data is wrong. Consistency costs latency and availability for a minority. Eventual consistency means that the replicas converge after reconciliation. It does not mean that they never agree."
+    "The error is to read CAP as \"pick any two of three\". Partition tolerance is not optional on a real network. The real choice is consistency or availability, only while a partition lasts. With no partition you can have both.",
+    "The error is to treat a whole database as always CP or always AP. The trade-off is for each operation. The same quorum store can keep mergeable data available and keep data that must be correct consistent. You set R and W differently.",
+    "The error is to assume that strong consistency across a wide area is free. A second error is to assume that eventual consistency means the data is wrong. Consistency costs latency and availability for a minority. Eventual consistency means that the replicas converge after reconciliation. It does not mean that they never agree."
   ]
 }

@@ -12,13 +12,13 @@
     "points": [
       "The hard parts are which backends each client can use, where each request goes, and load signals that are always a little old.",
       "Uber found that subsetting with no coordination between clients scales and fails more gracefully. Subsets that are too large are safer than too small.",
-      "Dropbox found that CPU alone looked healthy on servers that were stuck on disk I/O. It now balances on the higher of CPU and in-flight requests."
+      "Dropbox found that CPU alone looked healthy on servers that waited on disk I/O. It now balances on the higher of CPU and in-flight requests."
     ],
     "figures": [
       {
         "postId": "uber-dynamic-subsetting-2022",
         "row": 0,
-        "label": "100,000,000 connections needed if two 10,000-task services were fully meshed"
+        "label": "100,000,000 connections needed if two 10,000-task services connect every task to every task"
       },
       {
         "postId": "dropbox-robinhood-2024",
@@ -42,7 +42,7 @@
       "published": "2022-05-17",
       "digest": {
         "problem": "In the service mesh of Uber, the proxy of each host connects to a subset of the tasks of a backend service. The subset is random and has a fixed size. Callers with heavy traffic sent it through the same small subset as quiet callers. Some backend tasks were hot and others were idle. Engineers fixed each case by hand with a new subset size, and the right size changed as traffic changed.",
-        "constraints": "The mesh has thousands of services in millions of containers. A service has from tens to tens of thousands of tasks. Traffic can change from 100 to 100,000 requests per second in minutes. A full mesh of two services with 10,000 tasks each needs about 100,000,000 connections. One proxy serves all tasks on a host and must be ready for any destination. The fix had to use the existing control plane and load reports, and not reserve capacity for each service. The chosen design kept the choice of tasks random, with no coordination between proxies.",
+        "constraints": "The mesh has thousands of services in millions of containers. A service has from tens to tens of thousands of tasks. Traffic can change from 100 to 100,000 requests per second in minutes. \n\nA full mesh of two services with 10,000 tasks each needs about 100,000,000 connections. One proxy serves all tasks on a host and must be ready for any destination. The fix had to use the existing control plane and load reports, and not reserve capacity for each service. The chosen design kept the choice of tasks random, with no coordination between proxies.",
         "walkthrough": [
           {
             "step": "Report load",
@@ -89,7 +89,7 @@
           },
           {
             "value": "up to 40%",
-            "meaning": "Largest p99 CPU reduction that Uber saw"
+            "meaning": "Largest reduction of p99 CPU that Uber saw"
           },
           {
             "value": "under 0.01%",
@@ -105,7 +105,7 @@
           "rejected": "Fixed subset sizes with manual tuning, and balancing on least-pending requests alone, which helped too little. Uber considered but did not build deterministic subsets that need proxies to coordinate, and tracking of load for each caller or procedure.",
           "why": "The control plane already had the load reports, so the fix was cheap to build. Independent proxies kept it simple and resilient. The cost is a lag of a few seconds, some imbalance from random picks, and more connections for each proxy. Uber put a cap on the connections."
         },
-        "failures": "Static subsets had already failed for the largest services. Balancing on least-pending requests helped too little, because each proxy knew only its own requests. Months after the rollout, during a protocol migration, a few hosts ran many busy callers against large pools. They opened thousands of connections and hit a memory problem in the HTTP/2 code of Go. A cap on connections fixed it. Uber chose the first scaling constant fairly arbitrarily and raised it a year later, when it could measure better.",
+        "failures": "Static subsets failed for the largest services. Balancing on least-pending requests helped too little, because each proxy knew only its own requests. Months after the rollout, during a protocol migration, a few hosts ran many busy callers against large pools. They opened thousands of connections and hit a memory problem in the HTTP/2 code of Go. A cap on connections fixed it. Uber chose the first scaling constant fairly arbitrarily and raised it a year later, when it had better measurements.",
         "takeaways": "Look for signals that the system already collects before you build new signals. A design with no coordination between clients scales and fails more gracefully. Subsets that are too large are safer than subsets that are too small. Record a baseline before a fleet-wide rollout, because gains are hard to prove afterwards."
       }
     },
@@ -122,7 +122,7 @@
         "walkthrough": [
           {
             "step": "Collect load",
-            "explanation": "Servers send load reports through a proxy in each data centre to a load balancing service. The service is sharded by the service that it balances."
+            "explanation": "Servers send load reports through a proxy in each data centre to a load balancing service. The service splits its work into shards, one for each service that it balances."
           },
           {
             "step": "Run a controller per server",
@@ -211,9 +211,9 @@
     }
   ],
   "mistakes": [
-    "Assuming that round-robin spreads load evenly. It spreads requests evenly. But requests have different costs and servers have different hardware, so the load is not even.",
-    "Balancing on a signal that can look healthy while the server is stuck, for example CPU on a server that waits for slow disks.",
-    "Connecting every client to every server. Connection counts grow with clients times servers, so at large scale each client needs a bounded subset."
+    "The belief that round-robin spreads load evenly. It spreads requests evenly. But requests have different costs and servers have different hardware, so the load is not even.",
+    "Balancing on a signal that can look healthy while the server waits on a stalled disk. CPU on such a server is an example.",
+    "Every client connects to every server. Connection counts grow with clients times servers, so at large scale each client needs a bounded subset."
   ],
   "lesson": {
     "why": {
@@ -247,7 +247,7 @@
         },
         {
           "step": "Drop unhealthy servers",
-          "explanation": "Health checks take failing servers out of rotation. They bring the servers back when the servers recover."
+          "explanation": "Health checks take servers that fail out of rotation. They bring the servers back when the servers recover."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 136\" role=\"img\" aria-labelledby=\"dg-lb-how-t\" class=\"dg\"><title id=\"dg-lb-how-t\">Balancing a request: the balancer picks a subset of servers, chooses one per request, learns their load, adjusts, and drops servers that fail health checks.</title><defs><marker id=\"dg-lb-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"55\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Pick a</text><text x=\"55\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">subset</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Choose a</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">server</text><text x=\"167\" y=\"99\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">per request</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"279\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Report</text><text x=\"279\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">load</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Adjust</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Drop</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">unhealthy</text><text x=\"503\" y=\"99\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">health checks</text><path d=\"M98,60 L124,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M210,60 L236,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M322,60 L348,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M434,60 L460,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><text x=\"280\" y=\"126\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Each request is placed, and failing servers leave the rotation.</text></svg>"
@@ -269,7 +269,7 @@
         },
         {
           "step": "Pick a better signal",
-          "explanation": "Servers with stalled disks showed low CPU and kept getting more traffic. Robinhood now balances on the higher of CPU and requests in flight."
+          "explanation": "Servers with stalled disks showed low CPU and still received more traffic. Robinhood now balances on the higher of CPU and requests in flight."
         },
         {
           "step": "Change the subset instead",
@@ -294,7 +294,7 @@
           "Resolvers cache its answers, so it cannot react quickly to a busy or down server"
         ],
         "correct": 2,
-        "why": "Resolvers reuse DNS answers until the TTL ends, so a change in load is not seen in time.",
+        "why": "Resolvers reuse DNS answers until the TTL ends, so the balancer does not see a change in load in time.",
         "wrong": [
           "DNS can return several addresses for one name.",
           "The place where DNS runs is not the issue. Caching is the issue.",
@@ -322,7 +322,7 @@
         "question": "Why does each caller connect to only a subset of servers at large scale?",
         "options": [
           "Subsets are faster to encrypt, because each connection carries fewer handshakes",
-          "A connection from everyone to everyone needs callers times servers connections",
+          "Each caller and server pair needs a connection, so callers times servers",
           "Servers can accept only one caller at a time, so callers are in groups"
         ],
         "correct": 1,
@@ -338,11 +338,11 @@
         "question": "The disk of a server stalls. Its CPU drops and the balancer sends it more traffic. What went wrong?",
         "options": [
           "Round-robin was off, so the balancer sent extra traffic to idle servers",
-          "The subset was too large, so more callers picked the server than it could take",
-          "The balancer used a load signal that looks healthy while the server is stuck"
+          "The subset was too large, so more callers picked the server than it can take",
+          "The balancer used a load signal that looks healthy while the server stalls"
         ],
         "correct": 2,
-        "why": "Low CPU looked like spare capacity. If the signal includes requests in flight, it shows that the server is stuck.",
+        "why": "Low CPU looked like spare capacity. If the signal includes requests in flight, it shows that the server stalls.",
         "wrong": [
           "The signal was the problem, not the rule.",
           "The subset size does not change what the signal reports.",
@@ -362,7 +362,7 @@
         "wrong": [
           "Real systems balance well with stale data if they expect it.",
           "",
-          "A report on every request would cost more than it saves."
+          "A report on every request costs more than it saves."
         ],
         "teaches": "how"
       },
@@ -429,7 +429,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "After requests spread evenly across many servers, those servers still read from shared databases, often the same data again and again. Caching continues from there. It serves repeated reads from memory and keeps those copies correct. Three later topics build on it as well. Capacity covers how many servers must be behind the balancer and how fast to add or remove them. Safe Deployments covers how to move traffic to new code in small steps. Overload and Cascading Failures covers what happens when the failure of one server moves its load to the other servers. Traffic Steering and Draining uses balancer weights to move traffic between sites and to drain one of them gently."
+      "body": "After requests spread evenly across many servers, those servers still read from shared databases, often the same data again and again. Caching continues from there. It serves repeated reads from memory and keeps those copies correct. \n\nThree later topics build on it as well. Capacity covers how many servers must be behind the balancer and how fast to add or remove them. Safe Deployments covers how to move traffic to new code in small steps. Overload and Cascading Failures covers what happens when the failure of one server moves its load to the other servers. Traffic Steering and Draining uses balancer weights to move traffic between sites and to drain one of them gently."
     }
   }
 }

@@ -45,7 +45,7 @@
       "verifiedOn": "2026-10-13",
       "published": "2024-03-14",
       "digest": {
-        "problem": "The databases of Figma grew almost 100x from 2020. At that time, everything ran on one Postgres database on the largest instance of AWS. By the end of 2022, Figma had added caching, read replicas and a dozen databases that each held different tables. But some single tables had reached several terabytes and billions of rows. The Postgres cleanup process (vacuum) had problems with them. The busiest tables were close to the most disk operations per second that Amazon RDS supports. A move of whole tables to new databases could not split a single table.",
+        "problem": "The databases of Figma grew almost 100x from 2020. At that time, everything ran on one Postgres database on the largest instance of AWS. By the end of 2022, Figma added caching, read replicas and a dozen databases that each held different tables.\n\nBut some single tables reached several terabytes and billions of rows. The Postgres cleanup process (vacuum) had problems with them. The busiest tables were close to the most disk operations per second that Amazon RDS supports. A move of whole tables to new databases cannot split a single table.",
         "constraints": "Growth left only months of runway for a small team. The team knew RDS Postgres well and wanted to keep it. It wanted to change little application code and avoid expensive backfills. It wanted to move step by step, keep every step reversible, and keep strong consistency.",
         "walkthrough": [
           {
@@ -58,7 +58,7 @@
           },
           {
             "step": "Shard logically first",
-            "explanation": "Each shard is a Postgres view that selects a range of hashed keys from the table that is not yet split. Traffic moves to the views behind feature flags, so to go back is a configuration change."
+            "explanation": "Each shard is a Postgres view that selects a range of hashed keys from a table that is still whole. Traffic moves to the views behind feature flags, so to go back is a configuration change."
           },
           {
             "step": "Test in the shadows",
@@ -111,9 +111,9 @@
         "tradeoffs": {
           "chosen": "In-house horizontal sharding on RDS Postgres. It uses hashed shard keys, views for a reversible logical step, and a proxy that supports a subset of SQL.",
           "rejected": "A move to CockroachDB, TiDB, Spanner or Vitess. A move to a NoSQL store. One shard key for every table. A migration to random IDs. Transactions that span shards.",
-          "why": "A new database needed a risky migration, and the team would rebuild its expertise with only months of runway. A NoSQL store needed a rewrite of the backend. Hashing gives an even spread with no change to IDs, but range scans are slower. Support for only common SQL kept the proxy small enough to build in time."
+          "why": "A new database needed a risky migration, and the team needed to rebuild its expertise with only months of runway. A NoSQL store needed a rewrite of the backend. Hashing gives an even spread with no change to IDs, but range scans are slower. Support for only common SQL kept the proxy small enough to build in time."
         },
-        "failures": "Sharding removes guarantees that the application used. Postgres no longer enforces foreign keys and global unique indexes. The team must coordinate schema changes across shards. A write can succeed on some shards and fail on others. Queries without a shard key hit every shard, which limits scaling if there are too many. Views can change how Postgres plans queries. The physical split added a failure mode where only some databases move.",
+        "failures": "Sharding removes guarantees that the application used. Postgres no longer enforces foreign keys and global unique indexes. The team must coordinate schema changes across shards. A write can succeed on some shards and fail on others.\n\nQueries without a shard key hit every shard, which limits scaling if there are too many. Views can change how Postgres plans queries. The physical split added a failure mode where only some databases move.",
         "takeaways": "Buy runway with simpler steps first. Then split the big move into a reversible logical step and a riskier physical step. Build only the features that your own application needs. The post of Figma describes a range of hashed keys for each shard and not a hash ring. This is the contrast with the Consistent Hashing topic."
       }
     },
@@ -131,8 +131,8 @@
         "year": 2023
       },
       "digest": {
-        "problem": "By 2021, the single Postgres database of Notion had grown four orders of magnitude in five years. Its cleanup process, vacuum, kept stalling. This threatened transaction ID wraparound, the point where Postgres stops accepting writes to protect data. CPU spikes woke on-call engineers, and even simple schema changes were not safe.",
-        "constraints": "The new setup needed at least 60K disk operations per second to start, with room to grow. To stay within the limits of Postgres and RDS replication, no table could exceed 500 GB and no database could exceed 10 TB. It had to last two years of projected growth. Costs had to grow linearly, with little operational effort.",
+        "problem": "By 2021, the single Postgres database of Notion grew four orders of magnitude in five years. Its cleanup process, vacuum, kept stalling. This threatened transaction ID wraparound, the point where Postgres stops writes to protect data. CPU spikes woke on-call engineers, and even simple schema changes were not safe.",
+        "constraints": "The new setup needed at least 60K disk operations per second to start, with room to grow. To stay within the limits of Postgres and RDS replication, no table can exceed 500 GB and no database can exceed 10 TB. It had to last two years of projected growth. Costs had to grow linearly, with little operational effort.",
         "walkthrough": [
           {
             "step": "Choose what to shard",
@@ -148,7 +148,7 @@
           },
           {
             "step": "Route in one place",
-            "explanation": "Application code maps each workspace ID to its logical shard. The ID space is split into even buckets."
+            "explanation": "Application code maps each workspace ID to its logical shard. The ID space divides into even buckets."
           },
           {
             "step": "Double-write through a log",
@@ -195,7 +195,7 @@
           },
           {
             "value": "32, 40, 48 vs 64",
-            "meaning": "Host counts that 480 allows, and the jump that 512 would force"
+            "meaning": "Host counts that 480 allows, and the jump that 512 forces"
           }
         ],
         "tradeoffs": {
@@ -203,7 +203,7 @@
           "rejected": "Citus and Vitess, DynamoDB, bare-metal servers with local NVMe disks, Postgres logical replication for the double writes, and native table partitioning.",
           "why": "Native partitioning needed a second routing layer. 480 divides evenly in many ways. The team can add hosts a few at a time and does not need to double them."
         },
-        "failures": "The team says it sharded too late. The monolith was so strained that a new workspace ID column on old rows would have added load. So the team backfilled rows on the fly. The switchover needed downtime because the catch-up was slow. A catch-up of under 30 seconds might have allowed a live swap. A separate partition key also had to pass through the whole application.",
+        "failures": "The team says it sharded too late. The monolith was so strained that a new workspace ID column on old rows added load. So the team backfilled rows while the system ran. The switchover needed downtime because the catch-up was slow. If the catch-up took under 30 seconds, a live swap can work. A separate partition key also had to pass through the whole application.",
         "takeaways": "Shard before the database is in crisis. Keep routing logic in one place. Choose a shard count with many divisors. Use different people for the migration and for the verification. The post of Notion describes a fixed number of shards that grows by a move of whole shards between hosts. It does not describe a hash ring."
       }
     }
@@ -242,8 +242,8 @@
   ],
   "mistakes": [
     "Sharding only when the database is in crisis. Notion found that the strained monolith limited its migration options and caused extra work.",
-    "Picking a shard count that only splits in halves. With 512 shards, Notion would go from 32 to 64 hosts. With 480 shards, it can use 40 or 48.",
-    "Assuming that the database still enforces everything after sharding. Foreign keys, global unique indexes and transactions across shards stop working unless you rebuild them."
+    "A shard count that only splits in halves is a mistake. With 512 shards, Notion goes from 32 to 64 hosts. With 480 shards, it can use 40 or 48.",
+    "Assume that the database still enforces everything after sharding. Foreign keys, global unique indexes and transactions across shards stop working unless you rebuild them."
   ],
   "lesson": {
     "why": {
@@ -273,14 +273,14 @@
         },
         {
           "step": "Accept what breaks",
-          "explanation": "The database no longer enforces foreign keys (a rule that a row must point at an existing row), unique indexes and transactions across shards. Each shard sees only its own rows."
+          "explanation": "The database no longer enforces foreign keys (a rule that a row must point at an existing row). It also drops unique indexes and transactions across shards. Each shard sees only its own rows."
         },
         {
           "step": "Move data safely",
           "explanation": "Double-write new changes to the old and new databases. Backfill (copy over) the old rows. Compare both systems, then switch traffic."
         },
         {
-          "step": "Grow by moving shards",
+          "step": "Move shards to grow",
           "explanation": "With a fixed set of logical shards, to add machines you move whole shards. You do not rehash keys."
         }
       ],
@@ -295,7 +295,7 @@
         },
         {
           "step": "Fix the count",
-          "explanation": "Notion chose 480 logical shards, 15 for each database, on 32 databases. 480 divides into 40 or 48 hosts later. 512 would force a jump to 64."
+          "explanation": "Notion chose 480 logical shards, 15 for each database, on 32 databases. 480 divides into 40 or 48 hosts later. 512 forces a jump to 64."
         },
         {
           "step": "Move the data",
@@ -303,10 +303,10 @@
         },
         {
           "step": "Make a reversible step",
-          "explanation": "Figma first sharded logically. Each shard was a Postgres view (a saved query that looks like a table) over a range of hashed keys. The table was not yet split. Feature flags controlled the views, so to go back was a configuration change."
+          "explanation": "Figma first sharded logically. Each shard was a Postgres view (a saved query that looks like a table) over a range of hashed keys. The table stayed whole. Feature flags controlled the views, so to go back was a configuration change."
         },
         {
-          "step": "Route by understanding SQL",
+          "step": "Route with a SQL parser",
           "explanation": "The DBProxy of Figma parses each query and sends it to the right shard. It supports a subset of SQL that covers 90% of common queries."
         },
         {
@@ -347,7 +347,7 @@
         "why": "Without the key, the router cannot tell which shard has the rows, so it asks all shards.",
         "wrong": [
           "It works, but at a higher cost.",
-          "A random shard would miss most rows.",
+          "A random shard misses most rows.",
           ""
         ],
         "teaches": "model"
@@ -369,7 +369,7 @@
         "teaches": "how"
       },
       {
-        "question": "After sharding, what does the database stop enforcing across shards?",
+        "question": "After sharding, which guarantee does the database stop across shards?",
         "options": [
           "Nothing changes",
           "Foreign keys, global unique indexes and cross-shard transactions",
@@ -404,14 +404,14 @@
         "question": "Why did Figma shard logically with views before it moved data?",
         "options": [
           "Views are faster than tables, so queries ran quicker after the change",
-          "Postgres requires it before any data can move to a separate database",
-          "So a configuration change could reverse the step"
+          "Postgres needs it before any data can move to a separate database",
+          "So a configuration change can reverse the step"
         ],
         "correct": 2,
         "why": "The risky physical move, which is less reversible, came only after the logical step proved itself.",
         "wrong": [
           "Views added up to 10% overhead.",
-          "It was a choice of Figma, not a requirement.",
+          "It was a choice of Figma, not a need.",
           ""
         ],
         "teaches": "example"
@@ -443,7 +443,7 @@
         "wrongAnswers": [
           "One big cutover with no way back.",
           "Routing logic in many places in the code.",
-          "Assuming that the database still enforces everything."
+          "The belief that the database still enforces everything."
         ],
         "teaches": "posts"
       },

@@ -31,11 +31,11 @@
       }
     ]
   },
-  "thirtySeconds": "A schema migration changes a live database while the app keeps serving. An example is a new column or a new type. On a big table, a direct change can lock the table or take days. So I build the new shape beside the old one, copy rows in small throttled batches, and swap with a short lock. I drop the old shape in a later release, so every step stays reversible. Buildkite moved a table of over 2 billion rows to a new bigint column in 2021.",
+  "thirtySeconds": "A schema migration changes a live database while the app still serves traffic. An example is a new column or a new type. On a big table, a direct change can lock the table or take days. So I build the new shape beside the old one, copy rows in small throttled batches, and swap with a short lock. I drop the old shape in a later release, so every step stays reversible. Buildkite moved a table of over 2 billion rows to a new bigint column in 2021.",
   "prerequisiteReasons": {
     "databases": "A migration changes tables, columns, indexes and locks. A careless migration blocks the application while it reads and writes."
   },
-  "concept": "A schema migration changes the shape of a live database while the application keeps serving traffic. An example is a new column, a new type or a new index. A direct change to a big table can lock the table or take days. An online migration builds the new shape beside the old one. It moves the data in small steps and swaps with only a short lock. The order of the steps lets old and new code both work.",
+  "concept": "A schema migration changes the shape of a live database while the application still serves traffic. An example is a new column, a new type or a new index. A direct change to a big table can lock the table or take days. An online migration builds the new shape beside the old one. It moves the data in small steps and swaps with only a short lock. The order of the steps lets old and new code both work.",
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a table change on a live system is risky and what makes it safe.",
@@ -44,7 +44,7 @@
     },
     "mentalModel": {
       "outcome": "After this you can describe expand and contract and say why the order of its steps matters.",
-      "body": "Think of a bridge. Traffic must keep crossing while workers replace the deck. The workers build a new lane beside the old lane and move the traffic over. Then they remove the old lane. Nobody is ever without a road.\n\nExpand and contract works the same way. Expand adds the new column or table next to the old one. Old code does not see it. Migrate fills the new shape. The code writes to both, copies the old rows, and then moves the readers to the new shape. Contract stops the writes to the old shape. A later release removes it. The team adds first and removes last. So the team can pause or undo the steps between them.",
+      "body": "Think of a bridge. Traffic must still cross while workers replace the deck. The workers build a new lane beside the old lane and move the traffic over. Then they remove the old lane. Nobody is ever without a road.\n\nExpand and contract works the same way. Expand adds the new column or table next to the old one. Old code does not see it. Migrate fills the new shape. The code writes to both, copies the old rows, and then moves the readers to the new shape.\n\nContract stops the writes to the old shape. A later release removes it. The team adds first and removes last. So the team can pause or undo the steps between them.",
       "diagram": "<svg viewBox=\"0 0 560 148\" role=\"img\" aria-labelledby=\"dg-sm-mm-t\" class=\"dg\"><title id=\"dg-sm-mm-t\">Expand and contract: first add the new shape beside the old one, then move data and readers over, then remove the old shape.</title><defs><marker id=\"dg-sm-mm-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12.0\" y=\"16\" width=\"160\" height=\"64\" class=\"dg-box\"/><text x=\"92\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">Expand</text><text x=\"92\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">add the new column</text><text x=\"92\" y=\"68.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">or table beside the old</text><path d=\"M172.0,48 L200.0,48\" class=\"dg-line\" marker-end=\"url(#dg-sm-mm-a)\"/><rect x=\"200.0\" y=\"16\" width=\"160\" height=\"64\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">Migrate</text><text x=\"280\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">write both, copy rows,</text><text x=\"280\" y=\"68.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">read the new one</text><path d=\"M360.0,48 L388.0,48\" class=\"dg-line\" marker-end=\"url(#dg-sm-mm-a)\"/><rect x=\"388.0\" y=\"16\" width=\"160\" height=\"64\" class=\"dg-box\"/><text x=\"468\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">Contract</text><text x=\"468\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">stop writing the old,</text><text x=\"468\" y=\"68.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">drop it later</text><text x=\"280\" y=\"108\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Every step works for old code and new code, so a rollout or a rollback is safe at any point.</text><text x=\"280\" y=\"126\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Only the last step removes anything, and it waits until nothing uses the old shape.</text></svg>"
     },
     "howItWorks": {
@@ -68,7 +68,7 @@
         },
         {
           "step": "Cut over with a short lock",
-          "explanation": "When the new shape has caught up, the tool takes a short lock. It swaps the names, and the new table becomes the live table. The team keeps the old table for a while, so it can reverse the swap."
+          "explanation": "When the new shape catches up, the tool takes a short lock. It swaps the names, and the new table becomes the live table. The team keeps the old table for a while, so it can reverse the swap."
         },
         {
           "step": "Clean up later",
@@ -94,7 +94,7 @@
         },
         {
           "step": "Backfill old rows",
-          "explanation": "A background job updates the old rows in batches of a fixed size. It pauses when the database load rises. Build any index on id_big concurrently, not in one blocking step."
+          "explanation": "A background job updates the old rows in batches of a fixed size. It pauses when the database load rises. Build any index on id_big concurrently, not in one step that blocks writes."
         },
         {
           "step": "Check, then swap",
@@ -151,7 +151,7 @@
           "Rows change during the copy, and the new table must match at the swap"
         ],
         "correct": 3,
-        "why": "Live traffic keeps writing to the original table. Without a replay, the shadow table is stale at the swap.",
+        "why": "Live traffic still writes to the original table. Without a replay, the shadow table is stale at the swap.",
         "wrong": [
           "A replay keeps the data correct. It does not warm a cache.",
           "Rollback is a separate matter. The team keeps the old table for it.",
@@ -179,12 +179,12 @@
         "teaches": "example"
       },
       {
-        "question": "A team drops the old column in the same release that stops using it. Then the team rolls the release back. What goes wrong?",
+        "question": "A team drops the old column in the same release that stops its use. Then the team rolls the release back. What goes wrong?",
         "options": [
           "Old code returns and finds the column and its data gone",
           "Nothing, because a rollback also restores dropped columns",
           "The database deletes the new column to match the old shape",
-          "Only an index is lost, and a later migration can rebuild it for them"
+          "Only an index goes, and a later migration can rebuild it for them"
         ],
         "correct": 0,
         "why": "A drop is the one step that the team cannot undo. It belongs in a later release, after nothing uses the old shape.",
@@ -221,8 +221,8 @@
     "exercises": [
       {
         "level": "apply",
-        "prompt": "A very large live table has a column named customer_name. The team must rename it to full_name while the application keeps serving traffic. What are the steps, in order?",
-        "answer": "Expand: add full_name. Make every write fill both columns, in the application or with a trigger. Migrate: backfill the old rows in small batches that back off under load. Check that the two columns match. Deploy code that reads full_name. Contract: stop the writes to customer_name. Drop it in a later release, when nothing uses it. Every step works for the code that runs at that time.",
+        "prompt": "A very large live table has a column named customer_name. The team must rename it to full_name while the application still serves traffic. What are the steps, in order?",
+        "answer": "Expand: add full_name. Make every write fill both columns, in the application or with a trigger. Migrate: backfill the old rows in small batches that back off under load. Check that the two columns match.\n\nDeploy code that reads full_name. Contract: stop the writes to customer_name. Drop it in a later release, when nothing uses it. Every step works for the code that runs at that time.",
         "tradeoffs": "This takes several releases. It keeps extra data and write work for a while. In return, no lock stops a big table, and the team can roll back any step until the drop.",
         "wrongAnswers": [
           "Rename the column in one ALTER and deploy the new code at the same time.",
@@ -233,8 +233,8 @@
       },
       {
         "level": "design",
-        "prompt": "Many teams ship schema changes every day to a fleet of MySQL clusters. The database team is the bottleneck. Design the process.",
-        "answer": "Keep the schema in the repository. For each pull request, compute the change automatically and show the statements on the pull request. The database team reviews only that diff. A scheduler maps the change to a cluster and queues it. It runs one big ALTER at a time on each cluster with a shadow-table tool that throttles itself. It reports the status on the pull request. Turn a DROP into a rename. Delete the renamed table a few days later.",
+        "prompt": "Many teams ship schema changes every day to a fleet of MySQL clusters. Every change waits for the database team. Design the process.",
+        "answer": "Keep the schema in the repository. For each pull request, compute the change automatically and show the statements on the pull request. The database team reviews only that diff. A scheduler maps the change to a cluster and queues it.\n\nIt runs one big ALTER at a time on each cluster with a shadow-table tool that throttles itself. It reports the status on the pull request. Turn a DROP into a rename. Delete the renamed table a few days later.",
         "tradeoffs": "A queue gives predictable run times, but developers wait for their turn. The scheduler is one more service to run. It needs production access, and the automation of the repository must not have that access.",
         "wrongAnswers": [
           "Let every developer run ALTER on production when ready.",
@@ -246,7 +246,7 @@
       {
         "level": "scale",
         "prompt": "Your largest tables grow tenfold. Migrations that took hours now take days or weeks. How do you change the way you run them? What can you do about the size itself?",
-        "answer": "A run that lasts days meets replication lag, throttling and failovers for much longer. The tool must pause, resume, survive a failover and revert quickly. One view must show its state. Start the dual-write and backfill steps early, because backfills on huge tables take longer than expected. To shorten the work, spread the data over shards. Each table is then smaller, and each shard migrates in parallel. Shopify did this and changed weeks into hours.",
+        "answer": "A run that lasts days meets replication lag, throttling and failovers for much longer. The tool must pause, resume, survive a failover and revert quickly. One view must show its state.\n\nStart the dual-write and backfill steps early, because backfills on huge tables take longer than expected. To shorten the work, spread the data over shards. Each table is then smaller, and each shard migrates in parallel. Shopify did this and changed weeks into hours.",
         "tradeoffs": "Sharding adds complexity for every developer. It also needs extra glue, such as a schema cache that all shards share. One big table avoids this, but the migration time stays tied to the size of the table.",
         "wrongAnswers": [
           "Keep the same one-shot ALTER and accept a longer lock.",
@@ -272,19 +272,19 @@
       "ageNote": "This post is from 2021. The page shows an update on May 2, 2024. It teaches a pattern: add a column, write both, backfill and swap. The pattern does not depend on a product version. It uses PostgreSQL 12 behavior that the post names. The post does not say if Buildkite still works this way.",
       "digest": {
         "problem": "Buildkite runs a Rails monolith on a very large PostgreSQL database. The core tables use integer primary keys. This was the default when the team created them. One of the largest tables was close to integer overflow. Its key, and the foreign keys that point to it, had to become bigint without a product outage.",
-        "constraints": "A type change in place would lock and rewrite the tables. The author says this needs downtime of days to weeks. Each step also had to be short or safe enough to run in production without harm to availability.",
+        "constraints": "A type change in place locks and rewrites the tables. The author says this needs downtime of days to weeks. Each step also had to be short or safe enough to run in production without harm to availability.",
         "walkthrough": [
           {
             "step": "Add a second column and keep it filled",
             "explanation": "Add a bigint column next to the integer key. Add a database trigger that copies the key into it for every new or updated row. The team tells the Rails model to ignore the extra columns, so the application does not see them."
           },
           {
-            "step": "Build the index without blocking",
+            "step": "Build the index, no write block",
             "explanation": "An index build needs a full table scan. Inside the transaction that Rails puts around each migration, this takes far too long. So the migration runs outside a transaction and builds the index concurrently. Statement timeouts stop any step that runs longer than planned."
           },
           {
             "step": "Backfill existing rows",
-            "explanation": "A background task updates the old rows in batches. It ran on several threads with backoff that depends on the database load. The team let it run until they knew it would finish in time."
+            "explanation": "A background task updates the old rows in batches. It ran on several threads with backoff that depends on the database load. The team let it run until they knew it was on track to finish in time."
           },
           {
             "step": "Prove the column is never empty",
@@ -323,7 +323,7 @@
           "rejected": "A type change in place. It locks and rewrites the tables and needs days to weeks of downtime.",
           "why": "The multi-step route needed more work and more migrations. But each step was short or ran beside live traffic, so the product stayed up."
         },
-        "failures": "One foreign-key table was too big for this method. It would take an unacceptably long time. The team found a more novel method, and the post leaves it to a second part. The team rewrote the smaller foreign-key tables in place with only a momentary pause.",
+        "failures": "One foreign-key table was too big for this method. The method takes an unacceptably long time on it. The team found a more novel method, and the post leaves it to a second part. The team rewrote the smaller foreign-key tables in place with only a momentary pause.",
         "takeaways": "Cut a slow, risky change into steps. Each step keeps old and new code working. Add beside, write both, backfill with a throttle, then swap quickly. Timeouts and concurrent index builds protect production at each step."
       }
     },
@@ -348,7 +348,7 @@
             "explanation": "A text diff of table definitions shows a dropped index badly. The open source tool skeema gives a correct list of statements that take one schema to another. A GitHub Action runs it on each pull request. The Action adds the result as a comment and adds a label."
           },
           {
-            "step": "Run the change without blocking",
+            "step": "Run the change, no write block",
             "explanation": "CREATE TABLE is instant. The automation turns a DROP TABLE into a RENAME to a dated name. It keeps the table for a few days, so the team can undo an application failure at once. An ALTER runs through gh-ost. The tool emulates the change on a copy and throttles itself. The team can control it while it runs."
           },
           {
@@ -382,7 +382,7 @@
         "tradeoffs": {
           "chosen": "A pull-request flow with a diff Action, a scheduler service and gh-ost. It runs one ALTER at a time on each cluster and turns DROP into RENAME.",
           "rejected": "Each step by hand, with engineers who track several migrations in their heads. Also, several migrations at once on a cluster.",
-          "why": "The manual flow could take hours of an engineer's day. One migration at a time is faster in total than several together. The queue also gives a visible state."
+          "why": "The manual flow can take hours of an engineer's day. One migration at a time is faster in total than several together. The queue also gives a visible state."
         },
         "failures": "The manual process made statements with some SQL syntax errors, and the team fixed them by hand. It left no formal record except the git log. Developers waited for the infrastructure team. The released code does not build outside GitHub, because it expects internal services.",
         "takeaways": "A shadow-table tool removes the lock. At scale, the process is harder. It needs one migration for each cluster, a queue, a visible status and a drop that the team can reverse. Automate the steps around the migration, not only the migration."
@@ -449,11 +449,11 @@
       }
     }
   ],
-  "comparison": "All three accounts avoid a change in place on a large live table. Each one builds the new shape beside the old one and switches with a short step. Buildkite writes both columns and swaps them with a momentary lock. GitHub copies into a shadow table with gh-ost. Shopify uses Vitess online DDL. Each account also states the cost of the alternative. The costs are downtime of days to weeks, tables that take hours or days, or migrations that took many weeks.\n\nThe costs fall in different places. Buildkite pays in hand-built steps for one hard case, a key that ran out of room. GitHub pays in process for many routine changes. The process has review, a queue and one ALTER on each cluster. Shopify cut the run time when it split the data over shards. It says the price was more complexity for developers.\n\nThe evidence is the own account of each team, and the scales differ. Buildkite gives a table size but no backfill time. GitHub gives ranges such as hours or days. Shopify says weeks became hours but gives no table sizes. So you cannot rank the three on speed.",
+  "comparison": "All three accounts avoid a change in place on a large live table. Each one builds the new shape beside the old one and switches with a short step. Buildkite writes both columns and swaps them with a momentary lock. GitHub copies into a shadow table with gh-ost. Shopify uses Vitess online DDL. The alternatives cost downtime of days to weeks, tables that take hours or days, or migrations that took many weeks.\n\nThe costs fall in different places. Buildkite pays in hand-built steps for one hard case, a key that ran out of room. GitHub pays in process for many routine changes. The process includes review, a queue and one ALTER on each cluster. Shopify cut the run time when it split the data over shards. It says the price was more complexity for developers.\n\nThe evidence is the own account of each team, and the scales differ. Buildkite gives a table size but no backfill time. GitHub gives ranges such as hours or days. Shopify says weeks became hours but gives no table sizes. So you cannot rank the three on speed.",
   "glossary": [
     {
       "term": "Online schema change",
-      "definition": "A change to the structure of a table that runs while the application keeps reading and writing the table. The change needs at most a short lock."
+      "definition": "A change to the structure of a table that runs while the application still reads and writes the table. The change needs at most a short lock."
     },
     {
       "term": "Expand and contract",
@@ -478,7 +478,7 @@
   ],
   "mistakes": [
     "A direct change to a column type, or a new constraint, on a huge table. The team expects it to be quick. It can lock the table and rewrite every row.",
-    "A drop of the old column or table in the same release that stops using it. A rollback then finds the data gone. The drop belongs in a later release.",
+    "A drop of the old column or table in the same release that ends its use. A rollback then finds the data gone. The drop belongs in a later release.",
     "A backfill as one huge update with no throttle, or several large migrations at once on one cluster. They hold long transactions and compete for the same resources."
   ]
 }

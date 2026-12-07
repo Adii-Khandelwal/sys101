@@ -2,14 +2,14 @@
   "slug": "idempotency-and-retries",
   "title": "Idempotency and Retries",
   "group": "Reliability",
-  "concept": "A retry sends a failed call or a call without an answer again. A lost reply then gets a second try. A retry is safe only when the work done twice has the same effect as the work done once. This property is idempotency. Retries also add load to a dependency that is already failing. So each client needs limits on how many retries it sends, how long each retry waits, and which layer sends them. Each client must apply these limits on its own.",
+  "concept": "A retry sends a failed call or a call without an answer again. A lost reply then gets a second try. A retry is safe only when the work done twice has the same effect as the work done once. This property is idempotency.\n\nRetries also add load to a dependency that already fails. So each client needs limits on how many retries it sends, how long each retry waits, and which layer sends them. Each client must apply these limits on its own.",
   "prerequisites": [
     "circuit-breakers"
   ],
   "summary": {
     "points": [
       "A retry is safe only when the work done twice has the same effect as the work done once. This is idempotency.",
-      "Retries add load to a dependency that is already failing. They need a wait that grows, some randomness, and a cap on the number of retries.",
+      "Retries add load to a dependency that already fails. They need a wait that grows, some randomness, and a cap on the number of retries.",
       "An example in the Builders' Library of Amazon has five layers that each retry three times. The database then gets 243 times the load.",
       "The SRE book of Google limits retries for each request and for each client. A backend can tell clients not to retry at all."
     ],
@@ -22,13 +22,13 @@
       {
         "postId": "google-sre-handling-overload-2017",
         "row": 3,
-        "label": "retry growth held to 1.1x by a 10% client retry budget"
+        "label": "retry growth held to 1.1x by a retry budget of 10% for each client"
       }
     ]
   },
-  "thirtySeconds": "After a timeout, a caller cannot tell if the call ran. A retry of a charge or an order can do the work twice. Idempotency fixes this. The client sends the same key on each retry, and the server returns the saved result for a key that it finished. Retries also need exponential backoff with jitter and a budget. Retries at every layer multiply the load: the 2019 Builders' Library post of Amazon Web Services shows 243x load on a database when five layers each retry three times.",
+  "thirtySeconds": "After a timeout, a caller cannot tell if the call ran. A retry of a charge or an order can do the work twice. Idempotency fixes this. The client sends the same key on each retry, and the server returns the saved result for a key that it finished. Retries also need exponential backoff with jitter and a budget. In the 2019 Builders' Library post of Amazon Web Services, five layers that each retry three times put 243x load on a database.",
   "prerequisiteReasons": {
-    "circuit-breakers": "Circuit breakers show that retries add load to a dependency that is already failing. Retry limits and backoff exist to solve this problem."
+    "circuit-breakers": "Circuit breakers show that retries add load to a dependency that already fails. Retry limits and backoff exist to solve this problem."
   },
   "posts": [
     {
@@ -38,9 +38,9 @@
       "company": "Amazon Web Services (Builders' Library)",
       "verifiedOn": "2026-10-15",
       "published": "2019-12-05",
-      "ageNote": "A 2019 account by one Amazon engineer. It is here for fundamentals that do not depend on a product version. These are: why retries need a limit, why backoff needs jitter, and why retries at every layer multiply load. The page says its opinions are the opinions of the author and may not reflect AWS. It does not say if Amazon still works this way. Read the practices as the view of one engineer in 2019. Read the SDK behaviour in the post as the behaviour of that time.",
+      "ageNote": "A 2019 account by one Amazon engineer. It is here for fundamentals that do not depend on a product version. These are why retries need a limit, why backoff needs jitter, and why retries at every layer multiply load. The page says its opinions are the opinions of the author and may not reflect AWS. It does not say if Amazon still works this way. Read the practices as the view of one engineer in 2019 and the SDK behaviour as the behaviour of that time.",
       "digest": {
-        "problem": "When one service calls another, the call can fail, hang or come back slow. A small share of failures can grow into a full outage. Marc Brooker describes how Amazon sets timeouts, limits retries, and adds backoff and jitter. This stops clients from making a small failure worse.",
+        "problem": "When one service calls another, the call can fail, hang or come back slow. A small share of failures can grow into a full outage. Marc Brooker describes how Amazon sets timeouts, limits retries, and adds backoff and jitter. These steps keep a small failure small.",
         "constraints": "Clients cannot coordinate with each other to agree on the right number of retries. A timeout is hard to choose. A value that is too high holds resources. A value that is too low causes extra retries. It can turn a small rise in latency into a complete outage. The page states that its opinions are those of the author and may not reflect AWS.",
         "walkthrough": [
           {
@@ -80,7 +80,7 @@
         "numbers": [
           {
             "value": "0.1%",
-            "meaning": "Acceptable rate of false timeouts that the author gives as an example when choosing a timeout"
+            "meaning": "Acceptable rate of false timeouts that the author gives as an example for the choice of a timeout"
           },
           {
             "value": "p99.9",
@@ -109,7 +109,7 @@
           "why": "Retries are selfish and clients cannot coordinate, so each client limits what it spends. The page gives this as the practice of Amazon and as the view of one engineer. It has no measurement that compares it with circuit breakers."
         },
         "failures": "The 20 millisecond timeout failed a few requests after each deployment, until servers opened their connections at startup. The author also warns that retries can delay recovery, because they keep the load high. Eventual consistency makes it unclear which errors are worth a retry. The post gives no incident data and no measured results for backoff, jitter or the token bucket.",
-        "takeaways": "A retry asks for more server time, so give every client limits. These are a timeout from the latency of the downstream service, a wait that grows with some randomness, one retrying layer, and a local budget. The post is the account of one engineer from 2019. It has worked arithmetic and no measured results.",
+        "takeaways": "A retry asks for more server time, so give every client limits. These are a timeout from the latency of the downstream service, a wait that grows with some randomness, one retrying layer, and a local budget. The post is the account of one engineer from 2019. It gives worked arithmetic and no measured results.",
         "figure": {
           "id": "retry-jitter",
           "rows": {
@@ -137,11 +137,11 @@
           },
           {
             "step": "Retries are ordinary requests",
-            "explanation": "The load balancer does not treat a retry differently. It does not force a retry onto another task. The chapter says this would add more complexity to the APIs than it is worth. A retry in other tasks works as a kind of organic load balancing."
+            "explanation": "The load balancer does not treat a retry differently. It does not force a retry onto another task. The chapter says this adds more complexity to the APIs than it is worth. A retry in other tasks works as a kind of organic load balancing."
           },
           {
             "step": "A budget per request",
-            "explanation": "The system attempts a request at most three times. After the third failure, the error goes back to the caller. If a request lands on overloaded tasks three times, the whole data centre is probably overloaded."
+            "explanation": "The system attempts a request at most three times. After the third failure, the error goes back to the caller. If a request reaches overloaded tasks three times, the whole data centre is probably overloaded."
           },
           {
             "step": "A budget per client",
@@ -149,7 +149,7 @@
           },
           {
             "step": "What the budgets do in the worst case",
-            "explanation": "A data centre can accept few requests and reject many. With only the budget for each request, request volume then goes to just below three times the attempted rate. The 10% budget for each client on top brings the growth to 1.1x in the general case."
+            "explanation": "A data centre can accept few requests and reject many. With only the budget for each request, request volume then goes to slightly below three times the attempted rate. The 10% budget for each client on top brings the growth to 1.1x in the general case."
           },
           {
             "step": "Backends tell clients not to retry",
@@ -157,7 +157,7 @@
           },
           {
             "step": "Only one layer retries",
-            "explanation": "In a stack of services, only the layer directly above the rejecting layer retries a request. If that layer gives up, it returns the don't-retry error or a degraded response. The layers above then do not retry too. This avoids a combinatorial retry explosion."
+            "explanation": "In a stack of services, only the layer directly above the layer that rejects the request retries it. If that layer gives up, it returns the don't-retry error or a degraded response. The layers above then do not retry too. This avoids a combinatorial retry explosion."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-ir-google-t\" class=\"dg\"><title id=\"dg-ir-google-t\">Google&#x27;s retry rules: a client retries an overload error at most three times per request, only while retries are under ten percent of its requests, and stops when the backend says not to retry.</title><defs><marker id=\"dg-ir-google-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">A CLIENT GETS &quot;TASK OVERLOADED&quot;</text><rect x=\"14\" y=\"34\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"74\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><text x=\"74\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sends request</text><rect x=\"426\" y=\"34\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"486\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backend task</text><text x=\"486\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">rejects it</text><path d=\"M134,52 L426,52\" class=\"dg-line\" marker-end=\"url(#dg-ir-google-a)\"/><text x=\"280\" y=\"44\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">request</text><path d=\"M426,72 L134,72\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-ir-google-a)\"/><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">overload error</text><path d=\"M14,108 L546,108\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"128\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">THREE CHECKS BEFORE A RETRY</text><rect x=\"14\" y=\"142\" width=\"160\" height=\"50\" class=\"dg-box\"/><text x=\"94\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Per request</text><text x=\"94\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">under 3 attempts</text><rect x=\"200\" y=\"142\" width=\"160\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Per client</text><text x=\"280\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">retries under 10%</text><rect x=\"386\" y=\"142\" width=\"160\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"466\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backend said</text><text x=\"466\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">overloaded; don&#x27;t retry</text><text x=\"280\" y=\"220\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">All three must allow it. The third is a hint the backend sends when other tasks are overloaded too.</text><text x=\"280\" y=\"240\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Only the layer directly above the rejection retries.</text></svg>",
@@ -181,10 +181,10 @@
         ],
         "tradeoffs": {
           "chosen": "A limit of three attempts for each request. A limit of 10% retries for each client. An overloaded; don't retry answer from the backend. Retries only one layer above the rejection.",
-          "rejected": "A forced retry onto a different task. The chapter says this would cost more in API complexity than it is worth. Also rejected: retries at every layer, which the chapter says cause a combinatorial explosion.",
-          "why": "The budgets cap how fast load grows. They use only what each client and backend can see locally. Clients do not need to coordinate. A worst case of just below three times is still significant when the rejection of a request costs nearly as much as service."
+          "rejected": "A forced retry onto a different task. The chapter says this costs more in API complexity than it is worth. Also rejected: retries at every layer, which the chapter says cause a combinatorial explosion.",
+          "why": "The budgets cap how fast load grows. They use only what each client and backend can see locally. Clients do not need to coordinate. A worst case of slightly below three times is still significant when a rejected request costs nearly as much as a served one."
         },
-        "failures": "With only the budget for each request, the worst-case growth is still just below three times. The chapter calls this significant. The 10% budget reaches 1.1x only in the general case. The chapter gives worked worst-case arithmetic, not production measurements. It says there is no magic bullet. Its retry guidance is about limits on the number of retries. It does not mention backoff or jitter.",
+        "failures": "With only the budget for each request, the worst-case growth is still slightly below three times. The chapter calls this significant. The 10% budget reaches 1.1x only in the general case.\n\nThe chapter gives worked worst-case arithmetic, not production measurements. It says there is no magic bullet. Its retry guidance is about limits on the number of retries. It does not mention backoff or jitter.",
         "takeaways": "Spend retries from a budget, for each request and for each client. Let the backend say when a retry will not help. Retry in one layer only. The chapter is a design from the SRE team of Google with arithmetic for the worst case. It shows no measured results."
       }
     }
@@ -238,17 +238,17 @@
     "Retries at every layer. Each layer multiplies the tries below it. A small failure at the bottom becomes a flood.",
     "The same wait between retries, or no wait at all. Clients that failed together retry together. They overload the dependency again."
   ],
-  "comparison": "Both sources say that a retry asks for more time from a server that is already stretched. So a retry needs a limit. Both say that only one layer of a stack must retry. Each gives arithmetic for what goes wrong without the limit. In the example of Amazon, five layers that retry three times each reach 243x on the database. The worst case of Google with three attempts for each request is just below three times the attempted volume.\n\nThe tools differ. The engineer of Amazon uses a timeout from downstream latency, capped exponential backoff with jitter, and a local token bucket. The engineer says circuit breakers add modal behaviour that is hard to test and can make recovery longer. This is the view of one engineer, with that reason. The Circuit Breakers topic shows what a breaker does in a real incident. The chapter of Google counts retries instead. It allows three attempts for each request, retries under 10% of the requests of a client, and a don't-retry answer from the backend. It does not mention backoff or jitter.\n\nThe evidence is similar and thin. The page of Amazon is from 2019. It has worked arithmetic and one small operational detail: a timeout of around 20 milliseconds that failed after deployments. The chapter of Google shows a 2017 copyright and gives worst-case arithmetic for 3X and 1.1x. Neither source reports measured results for its limits.",
+  "comparison": "Both sources say that a retry asks for more time from a server that is already under strain. So a retry needs a limit. Both say that only one layer of a stack must retry. Each gives arithmetic for what goes wrong without the limit. In the example of Amazon, five layers that retry three times each reach 243x on the database. The worst case of Google with three attempts for each request is slightly below three times the attempted volume.\n\nThe engineer of Amazon uses a timeout from downstream latency, capped exponential backoff with jitter, and a local token bucket. The engineer says circuit breakers add modal behaviour that is hard to test and can make recovery longer. This is the view of one engineer, with that reason. The chapter of Google counts retries instead. It allows three attempts for each request, retries under 10% of the requests of a client, and a don't-retry answer from the backend. It does not mention backoff or jitter.\n\nThe evidence is similar and thin. The page of Amazon is from 2019. It gives worked arithmetic and one small operational detail: a timeout of around 20 milliseconds that failed after deployments. The chapter of Google shows a 2017 copyright and gives worst-case arithmetic for 3X and 1.1x. Neither source reports measured results for its limits.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-iar-cmp-t\" class=\"dg\"><title id=\"dg-iar-cmp-t\">Two lanes limiting retries: Amazon Web Services uses a timeout, capped backoff with jitter and a token bucket; Google counts retries per request and per client.</title><defs><marker id=\"dg-iar-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">AMAZON WEB SERVICES: shape the retries</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Timeout taken from</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">downstream latency</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-iar-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Capped backoff</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with jitter</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-iar-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Local token bucket</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limits retries</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GOOGLE: count the retries</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Up to 3 attempts</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per request</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-iar-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries under 10%</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">of a client's calls</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-iar-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backend can answer</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">don't retry</text><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Both: only one layer of the stack should retry</text>",
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why a call that seems to have failed cannot simply be sent again, and what makes a retry safe.",
-      "body": "A call across a network can fail in ways that the caller cannot tell apart. The request may never have arrived. It may have arrived and run, and only the reply is lost. It may still run. After a timeout, the caller knows only that it heard nothing. A new call is a guess.\n\nFor a read, the guess is harmless. For a call that charges a card, creates an order or adds a message, a repeat can do the work twice. A queue has the same problem. It delivers a message again when the acknowledgement is lost. So a consumer must cope with the same message twice.\n\nTwo things make a retry safe and considerate. Idempotency makes a repeat harmless, so the work happens once however many times the client makes the call. Limits keep retries from loading something that already fails, as the Circuit Breakers topic showed. A good retry policy needs both.",
+      "outcome": "After this you can explain why you cannot send again a call that seems to fail, and what makes a retry safe.",
+      "body": "A call across a network can fail in ways that the caller cannot tell apart. Either the request never arrived, or it arrived and ran and the reply never came back. It may still run. After a timeout, the caller knows only that it heard nothing. A new call is a guess.\n\nFor a read, the guess is harmless. For a call that charges a card, creates an order or adds a message, a repeat can do the work twice. A queue has the same problem. It delivers a message again when the acknowledgement does not arrive. So a consumer must cope with the same message twice.\n\nTwo things make a retry safe and considerate. Idempotency makes a repeat harmless, so the work happens once however many times the client makes the call. Limits protect something that already fails from more retries, as the Circuit Breakers topic showed. A good retry policy needs both.",
       "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-idem-why-t\" class=\"dg\"><title id=\"dg-idem-why-t\">After a timeout the caller cannot tell the cases apart: the request may never have arrived, it may have run with the reply lost, or it may still be running, so sending it again is a guess.</title><defs><marker id=\"dg-idem-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"190\" y=\"12\" width=\"180\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"36.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Call times out</text><path d=\"M280,52 L280,72\" class=\"dg-line\"/><path d=\"M86,72 L474,72\" class=\"dg-line\"/><rect x=\"12\" y=\"92\" width=\"148\" height=\"46\" class=\"dg-box\"/><text x=\"86\" y=\"111.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Never</text><text x=\"86\" y=\"127.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">arrived</text><path d=\"M86,72 L86,92\" class=\"dg-line\" marker-end=\"url(#dg-idem-why-a)\"/><rect x=\"206\" y=\"92\" width=\"148\" height=\"46\" class=\"dg-box\"/><text x=\"280\" y=\"111.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Ran, reply</text><text x=\"280\" y=\"127.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lost</text><path d=\"M280,72 L280,92\" class=\"dg-line\" marker-end=\"url(#dg-idem-why-a)\"/><rect x=\"400\" y=\"92\" width=\"148\" height=\"46\" class=\"dg-box\"/><text x=\"474\" y=\"111.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Still</text><text x=\"474\" y=\"127.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">running</text><path d=\"M474,72 L474,92\" class=\"dg-line\" marker-end=\"url(#dg-idem-why-a)\"/><text x=\"280\" y=\"168\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The caller only knows it heard nothing.</text><text x=\"280\" y=\"186\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">For a card charge, a repeat can do the work twice.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a retry that carries a key and a client that holds back its own retries.",
-      "body": "Think of the call button of a lift. If you press it twice, you do not get two lifts. The second press changes nothing. This is what idempotent means. The addition of one to a counter is different, because every press changes the total. You can make an operation like that safe to repeat. Give each request a label that the server remembers.\n\nThat label is an idempotency key. The client makes a unique key for one intended action and sends it with the request. If it must retry, it sends the same key. The server stores the key with the result of the work. A repeat gets the saved result, and the work runs once.\n\nThe second half is restraint. Each retry uses some server time, and the clients cannot agree on how many retries are right. So each client limits itself. It waits longer each time, adds randomness to the wait, and stops when its budget is gone.",
+      "body": "Think of the call button of a lift. If you press it twice, you do not get two lifts. The second press changes nothing. This is what idempotent means. The addition of one to a counter is different, because every press changes the total. You can make an operation like that safe to repeat if you give each request a label that the server remembers.\n\nThat label is an idempotency key. The client makes a unique key for one intended action and sends it with the request. If it must retry, it sends the same key. The server stores the key with the result of the work. A repeat gets the saved result, and the work runs once.\n\nThe second half is restraint. Each retry uses some server time, and the clients cannot agree on how many retries are right. So each client limits itself. It waits longer each time, adds randomness to the wait, and stops when its budget is gone.",
       "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-ir-model-t\" class=\"dg\"><title id=\"dg-ir-model-t\">A client sends a request and times out. It cannot tell whether the request or the reply was lost, so the retry carries the same key and the server answers from its stored result.</title><defs><marker id=\"dg-ir-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">FIRST TRY</text><rect x=\"14\" y=\"34\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"74\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><text x=\"74\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sends a key</text><rect x=\"380\" y=\"34\" width=\"166\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"463\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><text x=\"463\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">remembers the key</text><path d=\"M134,52 L380,52\" class=\"dg-line\" marker-end=\"url(#dg-ir-model-a)\"/><text x=\"257\" y=\"44\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">request</text><path d=\"M380,72 L134,72\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-ir-model-a)\"/><text x=\"257\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">reply may be lost on the way back</text><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The client waits, times out, and cannot tell which message was lost.</text><path d=\"M14,132 L546,132\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"152\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SECOND TRY</text><rect x=\"14\" y=\"166\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"74\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><text x=\"74\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">same key</text><rect x=\"380\" y=\"166\" width=\"166\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"463\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><text x=\"463\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">key already seen</text><path d=\"M134,184 L380,184\" class=\"dg-line\" marker-end=\"url(#dg-ir-model-a)\"/><text x=\"257\" y=\"176\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">retry</text><path d=\"M380,204 L134,204\" class=\"dg-line\" marker-end=\"url(#dg-ir-model-a)\"/><text x=\"257\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">stored result, work not repeated</text><text x=\"280\" y=\"242\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A repeat with a known key gets the saved answer instead of a second run.</text></svg>"
     },
     "howItWorks": {
@@ -285,7 +285,7 @@
       "outcome": "After this you can trace how retries multiply across layers, and how budgets cap the growth.",
       "steps": [
         {
-          "step": "A database starts failing under load",
+          "step": "A database begins to fail under load",
           "explanation": "A call from a customer passes through a stack that is five calls deep. The last call is a query to a database."
         },
         {
@@ -298,7 +298,7 @@
         },
         {
           "step": "Cap the tries",
-          "explanation": "Google allows up to three attempts for a request. With only that rule, a data centre can reject most requests. Volume then still grows to just below three times the attempted rate."
+          "explanation": "Google allows up to three attempts for a request. With only that rule, a data centre can reject most requests. Volume then still grows to slightly below three times the attempted rate."
         },
         {
           "step": "Add a client budget",
@@ -319,15 +319,15 @@
         "question": "A client sends a request, waits, and gets no reply. What does the client know?",
         "options": [
           "The request failed, so a new request is safe and cannot cause a duplicate",
-          "Nothing for certain: the request or the reply may be lost",
-          "The request was lost, because replies on a healthy network are never lost"
+          "Nothing for certain: the request or the reply may not arrive",
+          "The request did not arrive, because replies on a healthy network always arrive"
         ],
         "correct": 1,
         "why": "A missing reply looks the same in three cases. The request never arrived. The server did the work and lost the reply. The work still runs.",
         "wrong": [
-          "A failed call does not mean failed work. The server may have finished it.",
+          "A failed call does not mean failed work. The server may already be done with it.",
           "",
-          "Replies can be lost on the way back like any other message."
+          "Replies can fail to arrive on the way back like any other message."
         ],
         "teaches": "why"
       },
@@ -390,7 +390,7 @@
         "why": "The tries at one layer multiply the tries below it: three, then nine, and so on. A small failure at the bottom becomes a flood.",
         "wrong": [
           "Retries multiply from layer to layer. They do not add.",
-          "Three for each layer added would give fifteen. But each layer multiplies the one below.",
+          "Three for each layer added gives fifteen. But each layer multiplies the one below.",
           ""
         ],
         "teaches": "example"
@@ -432,7 +432,7 @@
       {
         "level": "design",
         "prompt": "A client calls service A. Service A calls B. B calls C. C reads a database. Design the retry policy: where retries happen, how many, how long to wait, and what stops them.",
-        "answer": "Retry at one layer only. The layers below fail fast and report the error. Cap the tries for each request at a small number. Wait longer after each try and add some randomness. Keep a budget that stops retries when too large a share of the requests of the client are already retries. Make every retried call idempotent with a key. A lower layer must tell the layers above not to retry when the failure is not transient (temporary).",
+        "answer": "Retry at one layer only. The layers below fail fast and report the error. Cap the tries for each request at a small number. Wait longer after each try and add some randomness.\n\nKeep a budget that stops retries when too large a share of the requests of the client are already retries. Make every retried call idempotent with a key. A lower layer must tell the layers above not to retry when the failure is not transient (temporary).",
         "tradeoffs": "A retry at the top wastes the work that lower layers already did. A retry low in the stack saves that work, but the top cannot recover from some failures. A small budget protects the dependency, and the client gives up on more requests.",
         "wrongAnswers": [
           "Let every layer retry three times.",
@@ -445,8 +445,8 @@
       {
         "level": "scale",
         "prompt": "Ten thousand clients all fail together when a dependency restarts. Each client retries after the same fixed delay. What happens, and what do you change?",
-        "answer": "Every client retries at the same instant. The restarted dependency gets all of them at once and fails again. They all retry again together. Wait longer after each try and add randomness, so the retries spread over time. Cap the tries of each client. Give each client a retry budget, so the total load from retries stays small. To check it, restart the dependency in a test and watch the request rate over time.",
-        "tradeoffs": "Randomness makes behaviour harder to reproduce when you debug. A tight budget gives up on requests that might have succeeded.",
+        "answer": "Every client retries at the same instant. The restarted dependency gets all of them at once and fails again. They all retry again together.\n\nWait longer after each try and add randomness, so the retries spread over time. Cap the tries of each client. Give each client a retry budget, so the total load from retries stays small. To check it, restart the dependency in a test and watch the request rate over time.",
+        "tradeoffs": "Randomness makes behaviour harder to reproduce when you debug. A tight budget gives up on requests that can succeed.",
         "wrongAnswers": [
           "Shorten the fixed delay so clients recover sooner.",
           "Add more servers and keep the same retry schedule.",
@@ -458,7 +458,7 @@
     ],
     "next": {
       "outcome": "After this you can look back at the earlier topics that depend on retries.",
-      "body": "Next is API Design. There, a contract decides which calls are safe to repeat. Then look back at Message Queues, where a message that the queue delivers again is a retry. Look also at Circuit Breakers, where a retry is one more call to a dependency that is failing."
+      "body": "Next is API Design. There, a contract decides which calls are safe to repeat. Then look back at Message Queues, where a message that the queue delivers again is a retry. Look also at Circuit Breakers, where a retry is one more call to a dependency that already fails."
     }
   }
 }

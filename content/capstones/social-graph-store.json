@@ -1,7 +1,7 @@
 {
   "slug": "social-graph-store",
   "title": "Social graph store",
-  "summary": "Design the store that answers who is connected to what for a billion users. Almost all requests are reads, and the store must keep answering when cache machines fail. The page uses the TAO paper and the memcache paper from Facebook, both from 2013.",
+  "summary": "Design the store that answers who is connected to what for a billion users. Almost all requests are reads, and the store must keep replying when cache machines fail. The page uses the TAO paper and the memcache paper from Facebook, both from 2013.",
   "topics": [
     {
       "slug": "caching",
@@ -25,7 +25,7 @@
     }
   ],
   "brief": {
-    "text": "A social network stores people, posts, places and the links between them as a graph. Almost every page view reads dozens or hundreds of these links, filtered for the viewer. Writes are rare. Design the store behind this. It must serve a flood of reads from memory. It must keep working across several regions and when cache machines fail. It must also protect the database under it. This page covers only the graph and cache tier. The assembly of a feed from this tier is a separate system.",
+    "text": "A social network stores people, posts, places and the links between them as a graph. Almost every page view reads dozens or hundreds of these links, filtered for the viewer, and writes are rare. Design the store behind this. It must serve a flood of reads from memory and keep working across several regions and when cache machines fail. It must also protect the database under it. This page covers only the graph and cache tier, and the assembly of a feed from this tier is a separate system.",
     "requirements": [
       {
         "label": "1. Read volume",
@@ -74,13 +74,13 @@
         },
         {
           "label": "A cache that knows the graph: objects, edge lists and counts",
-          "why": "The cache can apply edge changes in place. It can also answer queries that it has not seen before."
+          "why": "The cache can apply edge changes in place. It can also answer queries that are new to it."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Facebook",
-        "text": "TAO replaced the lookaside cache for data that fits an objects-and-associations model. The team listed three problems with the old design. A key-value cache is a poor fit for edge lists. The control logic ran on clients that do not talk to each other. Read-after-write consistency was expensive. In the 2013 paper, TAO keeps MySQL for storage. But TAO handles all access and holds its own graph-aware cache.",
+        "text": "TAO replaced the lookaside cache for data that fits an objects-and-associations model. The team listed three problems with the old design. A key-value cache is a poor fit for edge lists. The control logic ran on clients that do not talk to each other. Read-after-write consistency was expensive. In the 2013 paper, TAO keeps MySQL for storage but handles all access and holds its own graph-aware cache.",
         "sourceId": "tao"
       }
     },
@@ -90,7 +90,7 @@
       "options": [
         {
           "label": "Two levels: followers serve clients, one leader per shard handles misses and writes",
-          "why": "One leader sees all requests for a shard. So it can serialise writes and avoid overlapping database queries."
+          "why": "One leader sees all requests for a shard. So it can serialise writes and avoid database queries that overlap."
         },
         {
           "label": "Every cache machine queries the database by itself every time that it has a miss",
@@ -104,7 +104,7 @@
       "answerIndex": 0,
       "realChoice": {
         "company": "Facebook",
-        "text": "TAO splits the cache into a leader tier and follower tiers. Clients talk to the nearest follower. The follower sends read misses and writes to the leader of the shard. The leader serialises writes and avoids overlapping queries to the database. It also limits the number of pending queries for each shard.",
+        "text": "TAO splits the cache into a leader tier and follower tiers. Clients talk to the nearest follower. The follower sends read misses and writes to the leader of the shard. The leader serialises writes and avoids queries to the database that overlap. It also limits the number of open queries for each shard.",
         "sourceId": "tao"
       }
     },
@@ -128,13 +128,13 @@
       "answerIndex": 1,
       "realChoice": {
         "company": "Facebook",
-        "text": "Follower misses are about 25 times as frequent as writes. So TAO uses a master and slave setup for each shard. A region satisfies reads inside the region. Writes go to the master region. A read can be stale. The team chose a few regions that are close enough that latency inside one region is typically less than 1 millisecond. So one complete copy for each region is enough.",
+        "text": "Follower misses are about 25 times as frequent as writes. So TAO uses a master and slave setup for each shard. A region satisfies reads inside the region, writes go to the master region, and a read can be stale. The team chose a few regions that are close enough that latency inside one region is usually less than 1 millisecond. So one complete copy for each region is enough.",
         "sourceId": "tao"
       }
     },
     {
       "id": "failed-server",
-      "question": "A cache machine stops answering. What do its clients do?",
+      "question": "A cache machine does not reply. What do its clients do?",
       "options": [
         {
           "label": "Send the request to a small pool of idle spare machines that fill from the database",
@@ -145,24 +145,24 @@
           "why": "It uses machines that already run. But the machine that gets a hot key can be overloaded in turn."
         },
         {
-          "label": "Go straight to the database for those keys until the machine is replaced",
+          "label": "Go straight to the database for those keys until a new machine takes its place",
           "why": "It is simple. But every request for those keys now hits the backing store."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Facebook",
-        "text": "The memcache team set aside a small pool called Gutter. It is about 1% of the servers in a cluster. A client that gets no reply tries Gutter. On a miss, the client reads the database and fills the entry in Gutter. Entries expire quickly and are not invalidated, so Gutter can serve slightly stale data. The team rejected rehashing because a single key can account for 20% of the requests to a server.",
+        "text": "The memcache team set aside a small pool called Gutter. It is about 1% of the servers in a cluster. A client that gets no reply tries Gutter. On a miss, the client reads the database and fills the entry in Gutter. Entries expire quickly and need no invalidation, so Gutter can serve slightly stale data. The team rejected rehashing because a single key can account for 20% of the requests to a server.",
         "sourceId": "memcache"
       }
     },
     {
       "id": "stampede",
-      "question": "A hot key is written often, and each write deletes the cached value. Many readers miss at the same time. How do you stop the pile-up?",
+      "question": "Clients write a hot key often, and each write deletes the cached value. Many readers miss at the same time. How do you stop the pile-up?",
       "options": [
         {
           "label": "Let every reader that misses query the database and then set the value back in the cache",
-          "why": "It is simple. But the database gets one query for each waiting reader, and slower readers can overwrite newer data."
+          "why": "It is simple. But the database gets one query for each reader that waits, and slower readers can overwrite newer data."
         },
         {
           "label": "Never delete on write, and let the cached values expire on a timer instead",
@@ -296,7 +296,7 @@
         "label": "Backup follower tier (TAO)",
         "topic": "caching",
         "company": "Facebook",
-        "tradeoff": "Each TAO client has a primary and a backup follower tier. When a server is marked down, requests move to the backup. They still reach a server that hosts the same shard, so they stay cacheable.",
+        "tradeoff": "Each TAO client has a primary and a backup follower tier. When a server is down, requests move to the backup. They still reach a server that hosts the same shard, so they stay cacheable.",
         "to": [
           "leader"
         ]
@@ -335,7 +335,7 @@
         "label": "Gutter pool (memcache paper)",
         "topic": "overload-and-cascading-failures",
         "company": "Facebook",
-        "tradeoff": "From the memcache paper, a separate path from TAO. About 1% of the servers in a cluster stand by for failed servers and fill from the database. Entries expire fast and are not invalidated, so answers can be a little stale.",
+        "tradeoff": "From the memcache paper, a separate path from TAO. About 1% of the servers in a cluster stand by for failed servers and fill from the database. Entries expire fast and need no invalidation, so answers can be a little stale.",
         "to": [
           "master"
         ]
@@ -344,7 +344,7 @@
     "failures": [
       {
         "id": "follower-lost",
-        "label": "A TAO follower cache machine fails",
+        "label": "A cache machine of a TAO follower fails",
         "effects": [
           {
             "nodeId": "follower",
@@ -386,7 +386,7 @@
       },
       {
         "id": "master-switch",
-        "label": "The master database fails and another region is promoted",
+        "label": "The master database fails and another region becomes master",
         "effects": [
           {
             "nodeId": "master",
@@ -418,12 +418,12 @@
       }
     ]
   },
-  "compare": "The two papers describe two layers of one stack. Memcache is a plain key-value cache that the web code manages. It adds leases, a Gutter pool and an invalidation stream to handle scale. TAO moves the graph semantics into the cache. So the service handles edge lists, counts and inverse edges, and each client does not. The TAO paper says TAO shares most of its client stack and its invalidation pipeline with memcache.\n\nBoth systems accept stale reads in return for availability and speed. TAO measured the lag. Replicas lagged the master by less than 1 second in 85% of the tracing window. They lagged by less than 3 seconds 99% of the time and by less than 10 seconds 99.8% of the time. The graph store gives up atomicity too. A write to an edge and its inverse can touch two shards. If one write fails, a repair job finds the hanging edge later. Gutter and leases protect the database in different ways. Gutter takes the load of a dead machine. A lease turns many misses for one key into a single query.\n\nRead the dates with care. Both papers are from 2013 and describe the systems of Facebook at that time. They say nothing about how the systems run now. This page makes no claim that they do.",
+  "compare": "The two papers describe two layers of one stack. Memcache is a plain key-value cache that the web code manages. It adds leases, a Gutter pool and an invalidation stream to handle scale. TAO moves the graph semantics into the cache. So the service handles edge lists, counts and inverse edges, and each client does not. The TAO paper says TAO shares most of its client stack and its invalidation pipeline with memcache.\n\nBoth systems accept stale reads in return for availability and speed. Replicas lagged the master by less than 1 second in 85% of the tracing window. They lagged by less than 3 seconds 99% of the time and by less than 10 seconds 99.8% of the time. The graph store gives up atomicity too, because a write to an edge and its inverse can touch two shards. If one write fails, a repair job finds the hanging edge later. Gutter takes the load of a dead machine, and a lease turns many misses for one key into a single query.\n\nRead the dates with care. Both papers are from 2013 and describe the systems of Facebook at that time. They say nothing about how the systems run now. This page makes no claim that they do.",
   "quiz": [
     {
       "question": "Why did the TAO team find a lookaside key-value cache a poor fit for the social graph?",
       "options": [
-        "Key-value caches cannot spread over many machines, so the graph could never fit in them",
+        "Key-value caches cannot spread over many machines, so the graph cannot fit in them",
         "The cache fetches edge lists whole, and clients run their own cache logic",
         "MySQL cannot sit behind a cache at all"
       ],
@@ -437,7 +437,7 @@
       "teaches": "caching"
     },
     {
-      "question": "A client is in a region far from the master database. It reads an edge that a client just wrote. What can it see?",
+      "question": "A client is in a region far from the master database. It reads an edge that a client wrote a moment ago. What can it see?",
       "options": [
         "Possibly the old value, because the replica lags",
         "Always the new value, because the system sends every read to the master region",
@@ -460,7 +460,7 @@
         "The database cannot tell Gutter when an entry changes"
       ],
       "correct": 0,
-      "why": "Quick expiry avoids invalidations in Gutter. The paper says Gutter limits the load on the backend at the cost of slightly stale data.",
+      "why": "Entries in Gutter expire quickly, so they need no invalidation. The paper says Gutter limits the load on the backend at the cost of slightly stale data.",
       "wrong": [
         "",
         "The paper does not give memory as the reason.",
@@ -471,7 +471,7 @@
     {
       "question": "Why did the memcache team not rehash the keys of a failed server onto the other servers?",
       "options": [
-        "Rehashing would lose the data of the failed server for good",
+        "A rehash loses the data of the failed server for good",
         "Clients cannot compute a new hash without a restart of every web server",
         "One hot key can be 20% of the load of a server"
       ],

@@ -44,7 +44,7 @@
       "verifiedOn": "2026-10-13",
       "published": "2022-09-14",
       "digest": {
-        "problem": "This post covers the link between a CDN and the origin servers behind it. Every cache miss takes this path. The post does not cover edge caching. Cloudflare built its proxy for this link on NGINX. In NGINX, each worker process keeps its own pool of open connections to origins. More workers handled more traffic but split the connections into more, smaller pools. Fewer requests found an open connection to reuse. Each new connection needed a TCP and TLS handshake before the first byte. A request also stayed on one worker, so slow work on one request held up other requests. The code was hard to extend.",
+        "problem": "This post covers the link between a CDN and the origin servers behind it. Every cache miss takes this path. The post does not cover edge caching. \n\nCloudflare built its proxy for this link on NGINX. In NGINX, each worker process keeps its own pool of open connections to origins. \n\nMore workers handled more traffic but split the connections into more, smaller pools. Fewer requests found an open connection to reuse. Each new connection needed a TCP and TLS handshake before the first byte. \n\nA request also stayed on one worker, so slow work on one request held up other requests. The code was hard to extend.",
         "constraints": "The proxy must handle millions of requests each second. It receives much malformed or non-standard HTTP from the internet, such as status codes outside the official range. It must pass these through and not reject them. Developers make memory bugs easily in C, the language of NGINX. Its script layer, Lua, is slower and has no type checks.",
         "walkthrough": [
           {
@@ -73,7 +73,7 @@
           },
           {
             "step": "Serve every trip to the origin",
-            "explanation": "Pingora handles almost every request that must reach an origin, including cache misses. It reuses pooled connections and skips handshakes."
+            "explanation": "Pingora handles almost every request that must reach an origin. That includes cache misses. It reuses pooled connections and skips handshakes."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 316\" role=\"img\" aria-labelledby=\"dg-cf-pingora-t\" class=\"dg\"><title id=\"dg-cf-pingora-t\">Cloudflare&#x27;s move from NGINX to Pingora: NGINX workers each keep their own pool of origin connections, while Pingora&#x27;s threads share one pool, so far more requests reuse an open connection.</title><defs><marker id=\"dg-cf-pingora-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"130\" y=\"24\" class=\"dg-label\" text-anchor=\"middle\">Before: a pool per worker</text><text x=\"420\" y=\"24\" class=\"dg-label\" text-anchor=\"middle\">After: one shared pool</text><rect x=\"470\" y=\"120\" width=\"80\" height=\"44\" class=\"dg-box\"/><text x=\"510\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Origin</text><rect x=\"180\" y=\"120\" width=\"80\" height=\"44\" class=\"dg-box\"/><text x=\"220\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Origin</text><rect x=\"14\" y=\"50\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"59\" y=\"75\" class=\"dg-label\" text-anchor=\"middle\">Worker 1</text><path d=\"M104,70 C140,70 150,142 176,142\" class=\"dg-line\"/><rect x=\"14\" y=\"110\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"59\" y=\"135\" class=\"dg-label\" text-anchor=\"middle\">Worker 2</text><path d=\"M104,130 C140,130 150,142 176,142\" class=\"dg-line\"/><rect x=\"14\" y=\"170\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"59\" y=\"195\" class=\"dg-label\" text-anchor=\"middle\">Worker 3</text><path d=\"M104,190 C140,190 150,142 176,142\" class=\"dg-line\"/><rect x=\"300\" y=\"50\" width=\"80\" height=\"40\" class=\"dg-box\"/><text x=\"340\" y=\"75\" class=\"dg-label\" text-anchor=\"middle\">Thread</text><path d=\"M380,70 L398,70\" class=\"dg-line\"/><rect x=\"300\" y=\"110\" width=\"80\" height=\"40\" class=\"dg-box\"/><text x=\"340\" y=\"135\" class=\"dg-label\" text-anchor=\"middle\">Thread</text><path d=\"M380,130 L398,130\" class=\"dg-line\"/><rect x=\"300\" y=\"170\" width=\"80\" height=\"40\" class=\"dg-box\"/><text x=\"340\" y=\"195\" class=\"dg-label\" text-anchor=\"middle\">Thread</text><path d=\"M380,190 L398,190\" class=\"dg-line\"/><rect x=\"400\" y=\"60\" width=\"50\" height=\"140\" class=\"dg-box dg-accent\"/><text x=\"425\" y=\"134\" class=\"dg-label\" text-anchor=\"middle\">pool</text><path d=\"M450,142 L466,142\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-cf-pingora-a)\"/><text x=\"140\" y=\"240\" class=\"dg-note\" text-anchor=\"middle\">reuse drops as workers are added</text><text x=\"425\" y=\"240\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">reuse 87.1% to 99.92%</text><text x=\"425\" y=\"256\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">160x fewer new connections</text><text x=\"280\" y=\"300\" class=\"dg-note\" text-anchor=\"middle\">every cache miss takes this path back to the origin</text></svg>",
@@ -112,7 +112,7 @@
           "rejected": "Fork NGINX, adopt a third-party proxy such as Envoy, write in C or Lua, and keep separate processes.",
           "why": "The limits came from the process model of NGINX, not from its code speed. The old service already handled requests in under a millisecond. The latency gains came from connection reuse. A fork needs a rebuild of that model. Another proxy can reach the same limits within a few years. A new build costs the most upfront but removes the limit."
         },
-        "failures": "Cloudflare must accept non-standard HTTP traffic, such as status codes above 599. It wrote its own HTTP library for this flexibility. The hyper library later accepted that change. Pingora has served a few hundred trillion requests. Cloudflare says that no crash came from the service code of Pingora. The rare crashes that did occur led to a Linux kernel bug. Hardware faults on a few machines made rare memory bugs in software almost impossible to rule out.",
+        "failures": "Cloudflare must accept non-standard HTTP traffic, such as status codes above 599. It wrote its own HTTP library for this flexibility. The hyper library later accepted that change. \n\nPingora served a few hundred trillion requests. Cloudflare says that no crash came from the service code of Pingora. The rare crashes that did occur led to a Linux kernel bug. \n\nHardware faults on a few machines made rare memory bugs in software almost impossible to rule out.",
         "takeaways": "For a CDN, the cost of a miss is the trip to the origin and also the setup of the connection. Cloudflare called poor connection reuse its most critical problem. Architecture gave more latency gain than faster code. Here, shared pools replaced per-process pools. Replace a foundation when the work to avoid its limits costs more than a rebuild.",
         "chart": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-cd-cp-chart-t\" class=\"dg\"><title id=\"dg-cd-cp-chart-t\">Share of requests reusing an open connection, for one major customer: 87.1% before and 99.92% after.</title><text x=\"14\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Old service</text><rect x=\"190\" y=\"12\" width=\"261.3\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"459.3\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">87.1%</text><text x=\"14\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Pingora</text><rect x=\"190\" y=\"42\" width=\"299.8\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"497.8\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">99.92%</text><text x=\"14\" y=\"98\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Share of requests reusing an open connection</text></svg>"
       }
@@ -124,7 +124,7 @@
       "company": "Netflix",
       "verifiedOn": "2026-10-13",
       "published": "2017-06-20",
-      "ageNote": "From 2017. The post teaches an idea that still applies: use predicted popularity to decide what each edge keeps, and push it there before users ask. Netflix still describes its CDN this way. Its 2025 post on cache misses points back to this post for content placement. Hardware figures such as 100 Gbps and 200 TB may have changed.",
+      "ageNote": "From 2017. The post teaches an idea that still applies: use predicted popularity to decide what each edge keeps, and push it there before users ask. Netflix still describes its CDN this way. Its 2025 post on cache misses points back to this post for content placement. Hardware figures such as 100 Gbps and 200 TB may differ today.",
       "stillCitedBy": {
         "title": "Driving Content Delivery Efficiency Through Classifying Cache Misses",
         "url": "https://netflixtechblog.com/driving-content-delivery-efficiency-through-classifying-cache-misses-ffcf08026b6c",
@@ -135,7 +135,7 @@
       ],
       "digest": {
         "problem": "This post covers edge placement: what each edge server keeps. The CDN of Netflix, Open Connect, puts its own servers inside the data centres of internet providers and exchange points. Many clusters near viewers do not have room for the whole catalogue. So Netflix uses predicted popularity to decide in advance which files each cluster holds. It does not cache whatever users happen to request.",
-        "constraints": "Each server has fixed disk space. Every title is many files. Each combination of encoding profile, bitrate and language is a separate file. One episode of The Crown has around 1,200 files. Servers download updates off-peak. Each changed file costs bandwidth for the providers and for Netflix. Servers fail, and popularity can spike without warning.",
+        "constraints": "The disk space of each server is fixed. Every title is many files. Each combination of encoding profile, bitrate and language is a separate file. \n\nOne episode of The Crown has around 1,200 files. \n\nServers download updates off-peak. Each changed file costs bandwidth for the providers and for Netflix. Servers fail, and popularity can spike with no sign first.",
         "walkthrough": [
           {
             "step": "Define popularity",
@@ -143,7 +143,7 @@
           },
           {
             "step": "Predict tomorrow from several days",
-            "explanation": "Netflix smooths the history of several days. A reaction to the changes of one day would move content without need. New titles start from forecasts and marketing plans. Sometimes a person pins them high."
+            "explanation": "Netflix smooths the history of several days. A reaction to the changes of one day moves content without need. New titles start from forecasts and marketing plans. Sometimes a person pins them high."
           },
           {
             "step": "Rank files, not titles",
@@ -159,7 +159,7 @@
           },
           {
             "step": "Copy popular files",
-            "explanation": "In a cluster, a file is on a number of servers roughly in proportion to its popularity. Consistent hashing assigns the servers. The load evens out, and the traffic of a failed server stays in the cluster."
+            "explanation": "In a cluster, a file is on a number of servers about in proportion to its popularity. Consistent hashing assigns the servers. The load evens out, and the traffic of a failed server stays in the cluster."
           },
           {
             "step": "Measure two things",
@@ -188,7 +188,7 @@
         "tradeoffs": {
           "chosen": "Push content before users ask, based on predicted and smoothed popularity. Rank for each file and each region. Keep several copies of popular files and spread them with consistent hashing.",
           "rejected": "Rank whole titles, predict from yesterday alone, and keep one copy of each file.",
-          "why": "Title ranking stores unpopular bitrates next to popular ones and wastes disk. One day of history reacts to noise and moves content without need. One copy of a very popular file can overload its server while other servers are idle. The post says that routing by network proximity and popular files in memory make this less pronounced for Netflix. Extra copies even out the traffic between servers. They also keep the traffic of a failed server in the cluster. The post compares the split of big files into several copies to the balance of pebbles and not rocks."
+          "why": "Title ranking stores unpopular bitrates next to popular ones and wastes disk. One day of history reacts to noise and moves content without need. \n\nOne copy of a very popular file can overload its server while other servers are idle. The post says that routing by network proximity and popular files in memory make this less pronounced for Netflix. \n\nExtra copies even out the traffic between servers. They also keep the traffic of a failed server in the cluster. The post compares the split of big files into several copies to the balance of pebbles and not rocks."
         },
         "failures": "The post describes no incident. It designs against three risks. A popular file on one server causes uneven load. A server failure sends its traffic to more distant sites. Popularity can spike suddenly. For this reason, some mid-popularity content gets extra copies as insurance.",
         "takeaways": "Netflix owns the catalogue and can predict demand, so it fills caches before users ask and does not wait for requests. Choose with care the unit that you rank and store. Finer units saved half the storage here. Consistent hashing places the copies in a cluster. This links the post to the Consistent Hashing topic."
@@ -245,7 +245,7 @@
   "lesson": {
     "why": {
       "outcome": "After this you can explain why content from one place is slow for most users, and what a CDN changes.",
-      "body": "A server in one data centre is far from most of its users. Every request crosses the internet. Every new connection pays for handshakes before the first byte arrives. For a global audience, distance alone makes the site slow. Every request also goes to the same origin servers.\n\nA content delivery network keeps copies of content on servers close to users, so most requests get an answer nearby. It is caching on the scale of the internet, and it has the same costs. Each location has limited room. Misses still go back to the origin.",
+      "body": "A server in one data centre is far from most of its users. Every request crosses the internet. Every new connection needs handshakes before the first byte arrives. For a global audience, distance alone makes the site slow. Every request also goes to the same origin servers.\n\nA content delivery network keeps copies of content on servers close to users, so most requests get an answer nearby. It is caching on the scale of the internet, and it has the same costs. Room at each location is limited. Misses still go back to the origin.",
       "diagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-cdn-why-t\" class=\"dg\"><title id=\"dg-cdn-why-t\">With one origin every request from far away crosses the internet to the same servers; with copies on servers close to users most requests are answered nearby and only misses go back to the origin.</title><defs><marker id=\"dg-cdn-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"22\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">one origin</text><text x=\"292\" y=\"22\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">copies close to users</text><rect x=\"12\" y=\"40\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"40\" y=\"59.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M68,55 L190,55\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"292\" y=\"40\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"320\" y=\"59.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M348,55 L376,55\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"376\" y=\"40\" width=\"60\" height=\"30\" class=\"dg-box\"/><text x=\"406\" y=\"59.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Edge</text><path d=\"M436,55 L470,55\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"12\" y=\"80\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"40\" y=\"99.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M68,95 L190,95\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"292\" y=\"80\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"320\" y=\"99.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M348,95 L376,95\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"376\" y=\"80\" width=\"60\" height=\"30\" class=\"dg-box\"/><text x=\"406\" y=\"99.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Edge</text><path d=\"M436,95 L470,95\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"12\" y=\"120\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"40\" y=\"139.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M68,135 L190,135\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"292\" y=\"120\" width=\"56\" height=\"30\" class=\"dg-box\"/><text x=\"320\" y=\"139.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">User</text><path d=\"M348,135 L376,135\" class=\"dg-line\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"376\" y=\"120\" width=\"60\" height=\"30\" class=\"dg-box\"/><text x=\"406\" y=\"139.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Edge</text><path d=\"M436,135 L470,135\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cdn-why-a)\"/><rect x=\"190\" y=\"40\" width=\"80\" height=\"110\" class=\"dg-box dg-accent\"/><text x=\"230\" y=\"99.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Origin</text><rect x=\"470\" y=\"40\" width=\"78\" height=\"110\" class=\"dg-box\"/><text x=\"509\" y=\"99.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Origin</text><text x=\"12\" y=\"182\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">every request crosses the</text><text x=\"12\" y=\"198\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">internet to the same origin</text><text x=\"292\" y=\"182\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">most requests are answered nearby;</text><text x=\"292\" y=\"198\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">misses go back to the origin</text></svg>"
     },
     "mentalModel": {
@@ -258,7 +258,7 @@
       "steps": [
         {
           "step": "Route to a nearby edge",
-          "explanation": "Commonly the DNS lookup of the user returns the address of a close edge. Some CDNs use anycast routing or their own control system. With anycast, several servers share one address and the network sends the user to a close one."
+          "explanation": "Commonly the DNS lookup of the user returns the address of a close edge. Some CDNs use routing by anycast or a control system of their own. With anycast, several servers share one address and the network sends the user to a close one."
         },
         {
           "step": "Check the edge cache",
@@ -274,7 +274,7 @@
         },
         {
           "step": "Decide what stays",
-          "explanation": "The disk is small. The edge keeps recent requests, or it receives files that are predicted to be popular."
+          "explanation": "The disk is small. The edge keeps recent requests, or it receives files that are likely to be popular."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-cdns-how-t\" class=\"dg\"><title id=\"dg-cdns-how-t\">A CDN request: DNS routes the user to a nearby edge, which serves a cached hit or fetches from the origin on a miss, stores it, and keeps it per its Cache-Control.</title><defs><marker id=\"dg-cdns-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Route to</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">edge</text><text x=\"55\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">via DNS</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Check</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">edge</text><text x=\"167\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">cache</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Fetch on</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">miss</text><text x=\"279\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">from origin</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Store and</text><text x=\"391\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">serve</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Keep per</text><text x=\"503\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">headers</text><text x=\"503\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Cache-Control</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-cdns-how-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-cdns-how-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-cdns-how-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-cdns-how-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A hit is served nearby; only a miss travels back to the origin.</text></svg>"
@@ -313,7 +313,7 @@
         "options": [
           "A faster origin server that can answer every distant request in less time",
           "Copies of content on servers close to them",
-          "Compressing every file twice so each response is smaller on the wire"
+          "It compresses every file twice so each response is smaller on the wire"
         ],
         "correct": 1,
         "why": "Most requests get an answer nearby and do not cross the internet to the origin.",
@@ -327,12 +327,12 @@
       {
         "question": "What are the two jobs of a CDN?",
         "options": [
-          "Encrypting traffic and storing passwords for the sites it serves, so origins do not have to",
-          "Replacing DNS and the origin, so that sites no longer need servers of their own",
-          "Deciding what each edge keeps, and making misses to the origin cheap"
+          "It encrypts traffic and stores passwords for the sites it serves, so origins do not have to",
+          "It replaces DNS and the origin, so that sites no longer need servers of their own",
+          "It decides what each edge keeps, and makes misses to the origin cheap"
         ],
         "correct": 2,
-        "why": "Edges have limited room. They must fetch from the origin what they do not hold.",
+        "why": "Room at an edge is limited. They must fetch from the origin what they do not hold.",
         "wrong": [
           "A CDN is not for these tasks.",
           "A CDN uses DNS and sits in front of the origin.",
@@ -341,7 +341,7 @@
         "teaches": "model"
       },
       {
-        "question": "On a miss, why does reusing an open connection to the origin matter?",
+        "question": "On a miss, why does it help to reuse an open connection to the origin?",
         "options": [
           "It skips TCP and TLS handshakes before the first byte",
           "It makes the file smaller because the connection compresses what it carries",
@@ -359,12 +359,12 @@
       {
         "question": "Each worker process keeps its own origin connection pool. You add workers. What happens to connection reuse?",
         "options": [
-          "It falls, because the pool is split into smaller pools",
+          "It falls, because the pool breaks into smaller pools",
           "It rises, because more workers means more open connections to reuse",
           "Nothing changes, because every worker already reuses connections the same way"
         ],
         "correct": 0,
-        "why": "Smaller pools mean that fewer requests find an open connection, just when traffic grows.",
+        "why": "Smaller pools mean that fewer requests find an open connection, exactly when traffic grows.",
         "wrong": [
           "",
           "Split pools work against reuse.",
@@ -375,7 +375,7 @@
       {
         "question": "Why can a CDN rank and store single files and not whole titles?",
         "options": [
-          "Because titles cannot be cached",
+          "Because a CDN cannot cache titles",
           "So unpopular versions of a popular title do not take up scarce disk",
           "To make files load in order"
         ],
@@ -398,7 +398,7 @@
         "correct": 2,
         "why": "A common way is that the CDN uses the DNS lookup to return the address of a nearby edge. Some CDNs use their own control system.",
         "wrong": [
-          "Every first request would still go to the origin.",
+          "Every first request still goes to the origin.",
           "Browsers use the address that DNS returns.",
           ""
         ],
@@ -412,7 +412,7 @@
       {
         "level": "apply",
         "prompt": "Your CDN reports a 95% hit rate, but users on uncached pages see slow first bytes. Where do you look?",
-        "answer": "Look at the miss path. Check how often a miss finds an open connection to the origin. Check how many new TCP and TLS handshakes it pays for. Share connection pools, so reuse stays high when traffic grows.",
+        "answer": "Look at the miss path. Check how often a miss finds an open connection to the origin. Check how many new TCP and TLS handshakes it needs. Share connection pools, so reuse stays high when traffic grows.",
         "tradeoffs": "Larger shared pools keep more connections open to origins. The proxy also has more shared state.",
         "wrongAnswers": [
           "Judge the CDN on hit rate alone.",

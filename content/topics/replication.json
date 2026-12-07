@@ -56,7 +56,7 @@
           },
           {
             "step": "Elect across regions",
-            "explanation": "A variant called FlexiRaft keeps the commit quorum small and local. The election of a new leader must overlap the region of the previous leader, so no committed data is lost."
+            "explanation": "A variant called FlexiRaft keeps the commit quorum small and local. An election of a new leader must overlap the region of the previous leader. So the new leader has every committed write."
           },
           {
             "step": "Put control actions in the log",
@@ -64,7 +64,7 @@
           },
           {
             "step": "Guard against bad states",
-            "explanation": "Mock elections run before planned leader transfers, so leaders do not get stuck. Members of a conflicting ring send messages that the system refuses."
+            "explanation": "Mock elections run before planned leader transfers, so leaders do not get stuck. Members of a ring that conflicts send messages that the system refuses."
           },
           {
             "step": "Test with failures",
@@ -99,7 +99,7 @@
           },
           {
             "value": "millions",
-            "meaning": "Shards in the MySQL fleet, holding petabytes"
+            "meaning": "Shards in the MySQL fleet, which hold petabytes"
           }
         ],
         "tradeoffs": {
@@ -107,7 +107,7 @@
           "rejected": "Stock Raft with one global quorum, and automatic repair of a lost quorum. Kudu's Raft had no joint consensus. Meta lists leaderless protocols only as an idea to explore.",
           "why": "A global quorum puts a cross-region round trip on every commit. Kudu's Raft did not support joint consensus, so membership changes happen one at a time. Manual repair of a lost quorum forces a person to find the cause."
         },
-        "failures": "Raft made the system correct, but it did not make the system more available alone. If two members in one region fail, the 2-of-3 quorum breaks, so the team must replace failed members quickly. Kudu's Raft had no automatic step-down, so leaders could get stuck until Meta added mock elections. Races at provisioning could create overlapping rings. The work to adapt the automation took several years. Turning on Raft caused a short outage for each ring.",
+        "failures": "Raft made the system correct, but it did not make the system more available alone. If two members in one region fail, the 2-of-3 quorum breaks, so the team must replace failed members quickly. Kudu's Raft had no automatic step-down, so leaders can get stuck until Meta added mock elections. Races at provisioning can create overlapping rings. The work to adapt the automation took several years. When the team turned on Raft, each ring had a short outage.",
         "takeaways": "Meta found that promotions and membership changes caused most issues. Meta put them into the replication log, and says this gave provable safety across them. A small local quorum with a wider election quorum gives fast commits and fast failover. Availability still depends on operations. The tooling and the tests cost as much as the server work."
       }
     },
@@ -120,8 +120,8 @@
       "published": "2018-06-20",
       "ageNote": "This is a 2018 account, updated in 2020, of an older approach: orchestrator runs failover from outside the database. This page cites no newer GitHub post on MySQL failover, so the current setup may differ. The GitHub 2023 MySQL 8.0 post, on the Databases topic, still describes orchestrator in a planned failover. It is here as a contrast to the consensus design of Meta.",
       "digest": {
-        "problem": "GitHub applications found each MySQL primary through a DNS name that pointed to a virtual IP held by the primary. To move that IP, the old primary had to cooperate. A dead or unreachable primary could delay failover, or two hosts could claim the same address. A move to another data centre needed a DNS change that clients had cached.",
-        "constraints": "GitHub ran several data centres. It wanted to survive the loss of one and keep outages short. It wanted to avoid data loss where possible, and to limit split brain, where two servers accept writes at once. Failover could not depend on the failed primary.",
+        "problem": "GitHub applications found each MySQL primary through a DNS name that pointed to a virtual IP held by the primary. To move that IP, the old primary had to cooperate. If the primary is dead or unreachable, failover can be late, or two hosts can claim the same address. A move to another data centre needed a DNS change that clients cached.",
+        "constraints": "GitHub ran several data centres. It wanted to survive the loss of one and keep outages short. It wanted to avoid data loss where possible, and to limit split brain, where two servers accept writes at once. Failover must not depend on the failed primary.",
         "walkthrough": [
           {
             "step": "Send writes through proxies",
@@ -180,7 +180,7 @@
           "rejected": "Virtual IPs and DNS to find the primary, guaranteed lossless failover when a whole data centre fails, and full prevention of split brain.",
           "why": "Virtual IPs needed the failed host to cooperate. DNS changes waited for client caches. GitHub judged lossless failover after total data centre loss, and full split-brain prevention, too expensive. A short semi-synchronous timeout trades a little safety for availability. The post lists one cost: the proxies hide which client sent a query."
         },
-        "failures": "If the data centre of the primary is cut off, applications there can keep writing to it, and the data can diverge. GitHub was still working on a way to shut it down from inside the isolated data centre. Old connections stay for a while after failover, so a short split-brain window exists. The design did not handle a Consul outage during failover or partial isolation of a data centre. The heartbeat tool needed patches for servers that switch between read-only and writable.",
+        "failures": "If a network fault cuts off the data centre of the primary, applications there can still write to it, and the data can diverge. GitHub was still working on a way to shut it down from inside the isolated data centre. Old connections stay for a while after failover, so a short split-brain window exists. The design did not handle a Consul outage during failover or partial isolation of a data centre. The heartbeat tool needed patches for servers that switch between read-only and writable.",
         "takeaways": "Give each part one job: one part decides, one part stores the identity of the primary, and one part routes traffic. Never depend on the failed node. Decide by quorum across data centres. Choose short timeouts with care, because they set how much data safety you trade for availability."
       }
     }
@@ -203,7 +203,7 @@
     },
     {
       "term": "Split brain",
-      "definition": "Two servers both accepting writes for the same data, so their copies diverge.",
+      "definition": "Two servers both take writes for the same data, so their copies diverge.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-rep-gl-sb-t\" class=\"dg\"><title id=\"dg-rep-gl-sb-t\">Two servers both accept writes for the same data, so their copies diverge.</title><defs><marker id=\"dg-rep-gl-sb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"89\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 1</text><text x=\"89\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">takes writes</text><rect x=\"396\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 2</text><text x=\"471\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">takes writes</text><path d=\"M164,39 L396,39\" class=\"dg-line dg-dashed\"/><text x=\"280\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">same data</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">their copies diverge</text></svg>"
     },
     {
@@ -216,19 +216,19 @@
     }
   ],
   "mistakes": [
-    "Assuming that failover is as fast as detection. Clients can need longer to learn the new primary. GitHub found this with DNS changes that waited for client caches.",
+    "The belief that failover is as fast as detection is a mistake. Clients can need longer to learn the new primary. GitHub found this with DNS changes that waited for client caches.",
     "Building failover that needs the failed primary to cooperate, for example to release a shared IP address. A dead or cut-off host cannot help.",
-    "Expecting consensus alone to improve availability. Meta found that Raft made failover correct and fast, but availability still depended on fast replacement of failed members."
+    "The belief that consensus alone improves availability is a mistake. Meta found that Raft made failover correct and fast, but availability still depended on fast replacement of failed members."
   ],
   "lesson": {
     "why": {
       "outcome": "After this you can explain why one copy of a database is not enough.",
-      "body": "A single database machine is a single point of failure. If it dies, writes stop, and data that is not on another machine can be lost. It also has a limit on the number of reads it can serve.\n\nReplication keeps copies on several machines. Reads can spread out, and a replica can replace a failed primary. To copy the data is the easy part. Two parts are hard. One part is when a write counts as safe. The other part is how to switch to a new primary so that two machines never accept writes at once.",
+      "body": "A single database machine is a single point of failure. If it dies, writes stop, and data that is not on another machine can disappear. It also has a limit on the number of reads it can serve.\n\nReplication keeps copies on several machines. Reads can spread out, and a replica can replace a failed primary. To copy the data is the easy part. Two parts are hard. One part is when a write counts as safe. The other part is how to switch to a new primary so that two machines never accept writes at once.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-re-why-t\" class=\"dg\"><title id=\"dg-re-why-t\">One database against replicas: a single database is a single point of failure, while a primary with replicas spreads reads and lets a failed primary be replaced.</title><defs><marker id=\"dg-re-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"16\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">One copy: if the machine dies, writes stop</text><rect x=\"12\" y=\"26\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"67\" y=\"55.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients</text><rect x=\"200\" y=\"26\" width=\"160\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One database</text><path d=\"M122,51 L200,51\" class=\"dg-line\" marker-end=\"url(#dg-re-why-a)\"/><text x=\"12\" y=\"114\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Copies on several machines: reads spread out, a failed primary can be replaced</text><rect x=\"12\" y=\"124\" width=\"110\" height=\"150\" class=\"dg-box\"/><text x=\"67\" y=\"203.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients</text><rect x=\"180\" y=\"124\" width=\"110\" height=\"150\" class=\"dg-box dg-accent\"/><text x=\"235\" y=\"203.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary</text><path d=\"M122,199 L180,199\" class=\"dg-line\" marker-end=\"url(#dg-re-why-a)\"/><text x=\"151\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">writes</text><rect x=\"370\" y=\"124\" width=\"178\" height=\"70\" class=\"dg-box\"/><text x=\"459\" y=\"146.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><text x=\"459\" y=\"163.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">copies the writes</text><text x=\"459\" y=\"180.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">serves reads</text><path d=\"M290,159 L370,159\" class=\"dg-line\" marker-end=\"url(#dg-re-why-a)\"/><rect x=\"370\" y=\"204\" width=\"178\" height=\"70\" class=\"dg-box\"/><text x=\"459\" y=\"226.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><text x=\"459\" y=\"243.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">copies the writes</text><text x=\"459\" y=\"260.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">serves reads</text><path d=\"M290,239 L370,239\" class=\"dg-line\" marker-end=\"url(#dg-re-why-a)\"/></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a primary, its replicas, and what happens when the primary fails.",
-      "body": "One machine, the primary, accepts writes and sends its log to replicas. A commit can count when the primary has it. This is fast, but a failover can lose data. A commit can also count when some replicas confirm it. This is safer, but slower.\n\nWhen the primary fails, three things must happen. Something must notice the failure. Something must decide which replica becomes the new primary. Every client must learn where to send writes. If two machines both think they are primary (split brain), they accept conflicting writes.",
+      "body": "One machine, the primary, accepts writes and sends its log to replicas. A commit can count when the primary has it. This is fast, but a failover can lose data. A commit can also count when some replicas confirm it. This is safer, but slower.\n\nWhen the primary fails, three things must happen. Something must notice the failure. Something must decide which replica becomes the new primary. Every client must learn where to send writes. If two machines both think they are primary (split brain), they accept writes that conflict.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-repl-t\" class=\"dg\"><title id=\"dg-c-repl-t\">Replication: writes go to the primary, which ships its log to replicas; a commit can wait for some replicas to confirm; if the primary fails, a replica is promoted and clients are pointed at it.</title><defs><marker id=\"dg-c-repl-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"120\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"69\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Clients</text><rect x=\"190\" y=\"110\" width=\"140\" height=\"64\" class=\"dg-box dg-accent\"/><text x=\"260\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Primary</text><path d=\"M124,142 L186,142\" class=\"dg-line\" marker-end=\"url(#dg-c-repl-a)\"/><text x=\"155\" y=\"134\" class=\"dg-note\" text-anchor=\"middle\">writes</text><rect x=\"420\" y=\"20\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"480\" y=\"47\" class=\"dg-label\" text-anchor=\"middle\">Replica 1</text><rect x=\"420\" y=\"120\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"480\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Replica 2</text><rect x=\"420\" y=\"220\" width=\"120\" height=\"44\" class=\"dg-box dg-dashed\"/><text x=\"480\" y=\"247\" class=\"dg-label\" text-anchor=\"middle\">Replica 3</text><path d=\"M330,128 C370,110 390,50 416,42\" class=\"dg-line\" marker-end=\"url(#dg-c-repl-a)\"/><path d=\"M330,142 L416,142\" class=\"dg-line\" marker-end=\"url(#dg-c-repl-a)\"/><text x=\"392\" y=\"108\" class=\"dg-note\" text-anchor=\"start\">log</text><text x=\"372\" y=\"160\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">ack?</text><path d=\"M480,220 L480,168\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-repl-a)\"/><text x=\"470\" y=\"196\" class=\"dg-note\" text-anchor=\"end\">promoted if</text><text x=\"470\" y=\"210\" class=\"dg-note\" text-anchor=\"end\">the primary fails</text><text x=\"260\" y=\"290\" class=\"dg-note\" text-anchor=\"middle\">how many copies must confirm before a commit counts?</text></svg>"
     },
     "howItWorks": {
@@ -256,7 +256,7 @@
         },
         {
           "step": "Redirect clients",
-          "explanation": "Clients learn the new primary through service discovery (a lookup of where a service runs) or proxies. Until then, writes fail. The system must stop a reachable old primary from accepting writes."
+          "explanation": "Clients learn the new primary through service discovery (a lookup of where a service runs) or proxies. Until then, writes fail. The system must stop a reachable old primary so that it cannot take writes."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 238\" role=\"img\" aria-labelledby=\"dg-repl-how-t\" class=\"dg\"><title id=\"dg-repl-how-t\">A replicated write and failover: write to the primary, ship the log, decide when it is safe, detect a failure, elect a new primary, and redirect clients.</title><defs><marker id=\"dg-repl-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"161\" height=\"44\" class=\"dg-box\"/><text x=\"92.5\" y=\"62.666666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Write to primary</text><rect x=\"199\" y=\"36\" width=\"161\" height=\"44\" class=\"dg-box\"/><text x=\"279.5\" y=\"62.666666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Ship the log</text><rect x=\"386\" y=\"36\" width=\"161\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"466.5\" y=\"62.666666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Decide when safe</text><text x=\"466.5\" y=\"95\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">sync vs async</text><rect x=\"386\" y=\"142\" width=\"161\" height=\"44\" class=\"dg-box\"/><text x=\"466.5\" y=\"168.66666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Redirect clients</text><rect x=\"199\" y=\"142\" width=\"161\" height=\"44\" class=\"dg-box\"/><text x=\"279.5\" y=\"168.66666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Elect new primary</text><rect x=\"12\" y=\"142\" width=\"161\" height=\"44\" class=\"dg-box\"/><text x=\"92.5\" y=\"168.66666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Detect failure</text><path d=\"M173,58 L199,58\" class=\"dg-line\" marker-end=\"url(#dg-repl-how-a)\"/><path d=\"M360,58 L386,58\" class=\"dg-line\" marker-end=\"url(#dg-repl-how-a)\"/><path d=\"M466.5,80 L466.5,142\" class=\"dg-line\" marker-end=\"url(#dg-repl-how-a)\"/><path d=\"M386,164 L360,164\" class=\"dg-line\" marker-end=\"url(#dg-repl-how-a)\"/><path d=\"M199,164 L173,164\" class=\"dg-line\" marker-end=\"url(#dg-repl-how-a)\"/><text x=\"280\" y=\"228\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Writes flow to one primary; failover promotes a replica and moves clients.</text></svg>",
@@ -283,7 +283,7 @@
             "diagram": "<svg viewBox=\"0 0 560 196\" role=\"img\" aria-labelledby=\"dg-rp-st5-t\" class=\"dg\"><title id=\"dg-rp-st5-t\">Replication: a replica with the latest data is elected.</title><defs><marker id=\"dg-rp-st5-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"82\" width=\"100\" height=\"44\" class=\"dg-box\"/><text x=\"62.0\" y=\"108.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"190\" y=\"44\" width=\"110\" height=\"106\" class=\"dg-box dg-dashed\"/><text x=\"245.0\" y=\"101.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary down</text><rect x=\"420\" y=\"44\" width=\"128\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"484.0\" y=\"70.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New primary</text><rect x=\"420\" y=\"106\" width=\"128\" height=\"44\" class=\"dg-box\"/><text x=\"484.0\" y=\"132.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica 2</text><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: replica 1 promoted</text></svg>"
           },
           {
-            "caption": "Clients learn the new primary through discovery or proxies. The system must stop a reachable old primary from accepting writes.",
+            "caption": "Clients learn the new primary through discovery or proxies. The system must stop a reachable old primary so that it cannot take writes.",
             "diagram": "<svg viewBox=\"0 0 560 196\" role=\"img\" aria-labelledby=\"dg-rp-st6-t\" class=\"dg\"><title id=\"dg-rp-st6-t\">Replication: clients are sent to the new primary.</title><defs><marker id=\"dg-rp-st6-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"82\" width=\"100\" height=\"44\" class=\"dg-box\"/><text x=\"62.0\" y=\"108.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"190\" y=\"44\" width=\"110\" height=\"106\" class=\"dg-box dg-dashed\"/><text x=\"245.0\" y=\"101.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Old primary</text><rect x=\"420\" y=\"44\" width=\"128\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"484.0\" y=\"70.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New primary</text><rect x=\"420\" y=\"106\" width=\"128\" height=\"44\" class=\"dg-box\"/><text x=\"484.0\" y=\"132.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica 2</text><path d=\"M62,82 L62,24 L484,24 L484,44\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-rp-st6-a)\"/><circle cx=\"270\" cy=\"24\" r=\"4\" class=\"dg-dot-accent\"/><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: clients redirected; old primary must stop taking writes</text></svg>"
           }
         ]
@@ -310,7 +310,7 @@
         },
         {
           "step": "Keep commits local",
-          "explanation": "A commit waits for 2 of 3 votes in the region of the leader. An election must overlap the region of the old leader, so no committed data is lost. Failover fell from 20 to 40 seconds to about 2."
+          "explanation": "A commit waits for 2 of 3 votes in the region of the leader. An election must overlap the region of the old leader, so the new leader has every committed write. Failover fell from 20 to 40 seconds to about 2."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 141\" role=\"img\" aria-labelledby=\"dg-repl-ex-t\" class=\"dg\"><title id=\"dg-repl-ex-t\">Where failover seconds go: detect from outside, announce through proxies, wait but not forever, or move election into the log to keep commits local and fast.</title><defs><marker id=\"dg-repl-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Detect</text><text x=\"55\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">from</text><text x=\"55\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">outside</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Announce</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">via</text><text x=\"167\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">proxies</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Wait, not</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">forever</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Move into</text><text x=\"391\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">the log</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Keep</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">commits</text><text x=\"503\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">local</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-repl-ex-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-repl-ex-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-repl-ex-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-repl-ex-a)\"/><text x=\"280\" y=\"131\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Total outage time is detecting the failure, running the failover and advertising the new primary.</text></svg>"
@@ -320,14 +320,14 @@
     "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "What is split brain?",
+        "question": "What does split brain mean?",
         "options": [
           "A replica that is behind the primary, so its reads show older data than the primary",
-          "A query that is split across replicas, and each replica answers a different part",
-          "Two machines both accepting writes as primary"
+          "A query that divides across replicas, and each replica answers a different part",
+          "Two machines that both take writes as primary"
         ],
         "correct": 2,
-        "why": "Conflicting writes on two primaries can diverge, and they are hard to reconcile.",
+        "why": "Writes on two primaries conflict and can diverge, and they are hard to reconcile.",
         "wrong": [
           "That is replication lag.",
           "That is not a failure mode.",
@@ -338,14 +338,14 @@
       {
         "question": "With asynchronous replication, the primary dies right after a commit. What can happen?",
         "options": [
-          "Nothing can be lost",
-          "The commit may be lost if no replica received it",
+          "Nothing can disappear",
+          "The commit may disappear if no replica received it",
           "The replica rejects all writes forever"
         ],
         "correct": 1,
         "why": "The primary did not wait for any copy, so the newest commits can exist only on the dead machine.",
         "wrong": [
-          "Only waiting for confirmation protects recent commits.",
+          "Only confirmation from a replica protects recent commits.",
           "",
           "The system can promote a replica, and it accepts writes."
         ],
@@ -375,7 +375,7 @@
           "Because one vote is always wrong"
         ],
         "correct": 0,
-        "why": "A majority decision stops a cut-off side from creating a second primary.",
+        "why": "A majority decision stops a cut-off side from making a second primary.",
         "wrong": [
           "",
           "Quorums are for safety, not for read speed.",
@@ -423,7 +423,7 @@
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-rep-ex1-sk-t\" class=\"dg\"><title id=\"dg-rep-ex1-sk-t\">Model answer: clients write through proxies that read the current primary from a store the failover updates, and the old primary is fenced or set read-only.</title><defs><marker id=\"dg-rep-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"24\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients</text><rect x=\"205\" y=\"24\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Proxies</text><rect x=\"396\" y=\"24\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New primary</text><path d=\"M164,49 L205,49\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex1-sk-a)\"/><path d=\"M355,49 L396,49\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex1-sk-a)\"/><rect x=\"14\" y=\"140\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Failover step</text><rect x=\"205\" y=\"140\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Store holds the</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">current primary</text><rect x=\"396\" y=\"140\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Old primary:</text><text x=\"471\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fenced or read-only</text><path d=\"M164,165 L205,165\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex1-sk-a)\"/><path d=\"M280,140 L280,74\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex1-sk-a)\"/><text x=\"292\" y=\"112\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">proxies read it</text><path d=\"M471,74 L471,140\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-rep-ex1-sk-a)\"/><text x=\"480\" y=\"112\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">fenced</text><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">cached DNS is no longer relied on</text></svg>",
-        "prompt": "After a failover, clients kept writing to the old primary for one minute, because they found it through a DNS name. What do you change?",
+        "prompt": "After a failover, clients still wrote to the old primary for one minute, because they found it through a DNS name. What do you change?",
         "answer": "Do not rely on cached DNS for the primary. Route writes through proxies that read the current primary from a store that the failover updates. Fence the old primary or set it read-only.",
         "tradeoffs": "Proxies add a hop and a component to run. Fencing needs reliable access to the old host or its network.",
         "wrongAnswers": [
@@ -451,7 +451,7 @@
         "diagram": "<svg viewBox=\"0 0 560 290\" role=\"img\" aria-labelledby=\"dg-rep-ex3-sk-t\" class=\"dg\"><title id=\"dg-rep-ex3-sk-t\">Model answer: commits, elections and membership changes live in the replicated log; a small local quorum commits, a wider one elects, failures are injected in testing and failed members are replaced quickly.</title><defs><marker id=\"dg-rep-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"205\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Inject failures</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in testing</text><rect x=\"205\" y=\"100\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"121.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replicated log:</text><text x=\"280\" y=\"137.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">commits, elections,</text><text x=\"280\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">membership</text><rect x=\"14\" y=\"100\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Commit: small</text><text x=\"89\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">local quorum</text><rect x=\"396\" y=\"100\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Election: wider</text><text x=\"471\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">quorum</text><rect x=\"205\" y=\"200\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"221.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replace failed</text><text x=\"280\" y=\"237.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">members quickly</text><path d=\"M280,70 L280,100\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-rep-ex3-sk-a)\"/><path d=\"M164,133 L205,133\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex3-sk-a)\"/><path d=\"M396,133 L355,133\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex3-sk-a)\"/><path d=\"M280,166 L280,200\" class=\"dg-line\" marker-end=\"url(#dg-rep-ex3-sk-a)\"/></svg>",
         "prompt": "You now run millions of shards (separate slices of the data, each with its own primary) across continents. What makes failover fast and correct at that size?",
         "answer": "Put commits, elections and membership changes in the replicated log. Use a small local quorum for commits and a wider quorum for elections. Inject failures in tests, and replace failed members quickly.",
-        "tradeoffs": "Years of tooling work, and a local quorum that two failed members can break.",
+        "tradeoffs": "Years of work on tools, and a local quorum that two failed members can break.",
         "wrongAnswers": [
           "One global quorum, which adds a cross-region round trip to every commit.",
           "Expect consensus alone to raise availability.",
