@@ -4,16 +4,16 @@
   "shortTitle": "Circuit Breakers",
   "group": "Reliability",
   "interviewRelevance": "niche",
-  "concept": "A circuit breaker stops a client from calling a failing dependency for a while, so calls fail fast instead of piling up, and load shedding makes an overloaded server reject some requests, lowest priority first, so the rest are served in time. One protects the caller and the other protects the server, and both depend on when they act and on what their probes or limits can actually see.",
+  "concept": "A circuit breaker stops a client from calls to a failing dependency for a while, so calls fail fast and do not pile up. Load shedding makes an overloaded server reject some requests, lowest priority first, so it serves the rest in time. The breaker protects the caller. The shedder protects the server. Both depend on when they act and on what their probes or limits can see.",
   "prerequisites": [
     "rate-limiting"
   ],
   "summary": {
     "points": [
-      "A circuit breaker stops a client calling a failing dependency for a while, so calls fail fast instead of piling up.",
-      "Load shedding makes an overloaded server reject some requests, lowest priority first, so the rest are served in time.",
-      "Zalando's analysis of one incident found that a breaker's probes test the service at a trickle, not under the load that returns when it closes.",
-      "Uber's Cinnamon lets a server protect itself, without help from callers, by ranking requests and shedding the lowest first."
+      "A circuit breaker stops a client from calls to a failing dependency for a while, so calls fail fast and do not pile up.",
+      "Load shedding makes an overloaded server reject some requests, lowest priority first, so the server answers the rest in time.",
+      "Zalando analysed one incident. The probes of a breaker test the service at a trickle, not under the load that returns when the breaker closes.",
+      "Cinnamon from Uber lets a server protect itself without help from callers. It ranks requests and sheds the lowest first."
     ],
     "figures": [
       {
@@ -28,107 +28,107 @@
       }
     ]
   },
-  "thirtySeconds": "A slow dependency can tie up every thread of its callers, and plain retries make it worse. A circuit breaker counts recent failures and, past a threshold, opens and rejects calls at once, so the dependency can recover. After a pause it lets a few probes through before it closes. The catch is that a trickle of probes says little about how the service copes with full load. In Zalando's 2026 post, the breaker closed with the service at its minimum of three pods, so each pod faced 10x the traffic and nearly every request timed out.",
+  "thirtySeconds": "A slow dependency can tie up every thread of its callers, and plain retries make it worse. A circuit breaker counts recent failures. Past a threshold, it opens and rejects calls at once, so the dependency can recover. After a pause it lets a few probes through before it closes. A trickle of probes does not show how the service copes with full load. In the 2026 post from Zalando, the breaker closed while the service had its minimum of three pods, so each pod faced 10x the traffic.",
   "prerequisiteReasons": {
-    "rate-limiting": "Circuit breakers take from rate limiting the idea of refusing some calls on purpose to protect a system that has limited capacity."
+    "rate-limiting": "Rate limiting gives circuit breakers the idea to refuse some calls on purpose. This protects a system that has limited capacity."
   },
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a slow or overloaded service needs protection on both sides of a call.",
-      "body": "Rate limiting caps how much one client can send. It does not help when the trouble is not a noisy client but a dependency that has become slow or a server that has more work than it can finish. Two things go wrong. A caller keeps sending requests to a dependency (another service or database it relies on) that is failing, and each call ties up a thread, a connection or a queue slot while it waits. And a server that accepts more work than it can handle gets slower for everyone, so even the requests it could have served in time arrive too late.\n\nTimeouts and retries are the first line of defence, and they can make things worse. A timeout is how long a caller waits before giving up on a call. A retry is trying a failed call again. Waiting for every timeout still costs time, and retries add load to a dependency that is already struggling.\n\nA circuit breaker protects the caller: after enough failures it stops calling the dependency for a while, so calls fail at once instead of waiting. Load shedding protects the server: when it is overloaded, it rejects some requests, usually the least important first, so the rest are served in time. They are two answers to two different problems.",
+      "body": "Rate limiting caps how much one client can send. It does not help when a dependency is slow or a server has more work than it can finish. Two problems occur. First, a caller keeps sending requests to a failing dependency, which is another service or database that it uses. Each call holds a thread, a connection or a queue slot while it waits. Second, a server that accepts more work than it can handle gets slower for all callers. Even the requests that it could answer in time arrive too late.\n\nTimeouts and retries are the first line of defence, and they can make the problem worse. A timeout is the time that a caller waits before it gives up on a call. A retry is a new try of a failed call. Each timeout still costs time. Retries add load to a dependency that already struggles.\n\nA circuit breaker protects the caller. After enough failures, it stops calls to the dependency for a while, so calls fail at once and do not wait. Load shedding protects the server. When the server is overloaded, it rejects some requests, usually the least important first, so it serves the rest in time. They are two answers to two different problems.",
       "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-cb-why-t\" class=\"dg\"><title id=\"dg-cb-why-t\">Two problems: a caller that keeps sending requests to a failing dependency ties up a thread, connection or queue slot on every call, and a server that accepts more work than it can handle gets slower for everyone. A circuit breaker protects the caller; load shedding protects the server.</title><defs><marker id=\"dg-cb-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"22\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">the caller</text><text x=\"292\" y=\"22\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">the server</text><rect x=\"12\" y=\"40\" width=\"80\" height=\"40\" class=\"dg-box\"/><text x=\"52\" y=\"64.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Caller</text><path d=\"M92,60 L170,60\" class=\"dg-line\" marker-end=\"url(#dg-cb-why-a)\"/><rect x=\"170\" y=\"40\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"220\" y=\"56\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Failing</text><text x=\"220\" y=\"73\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">dependency</text><rect x=\"292\" y=\"40\" width=\"80\" height=\"40\" class=\"dg-box\"/><text x=\"332\" y=\"64.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests</text><path d=\"M372,60 L440,60\" class=\"dg-line\" marker-end=\"url(#dg-cb-why-a)\"/><rect x=\"440\" y=\"40\" width=\"108\" height=\"40\" class=\"dg-box\"/><text x=\"494\" y=\"56\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Overloaded</text><text x=\"494\" y=\"73\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">server</text><text x=\"12\" y=\"112\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">each call ties up a thread,</text><text x=\"12\" y=\"127\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">a connection or a queue slot</text><text x=\"12\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">while it waits</text><text x=\"292\" y=\"112\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">it accepts more work than it can</text><text x=\"292\" y=\"127\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">handle: slower for everyone, so even</text><text x=\"292\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">requests it could serve in time</text><text x=\"292\" y=\"157\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">arrive too late</text><rect x=\"12\" y=\"195\" width=\"260\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"142\" y=\"219.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Circuit breaker protects the caller</text><rect x=\"292\" y=\"195\" width=\"256\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"219.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load shedding protects the server</text></svg>"
     },
     "mentalModel": {
-      "outcome": "After this you can picture a breaker's three states and a shedder's priorities.",
-      "body": "A circuit breaker works like the one in a building's electrical panel. While things are fine it is closed and calls flow, and it counts failures. When failures pile up it trips open: calls are rejected immediately, with no waiting, often with a fallback answer. After a pause it goes half-open and lets a few probe calls through. If they succeed it closes again. If they fail it opens again.\n\nA load shedder is more like a bouncer at a door. When the queue inside is not draining, it decides who is let in. Every request carries a priority, so a batch job is turned away before a customer tapping a button, and the server spends its limited capacity on the requests that matter most.\n\nThe breaker sits in the caller and looks at the health of what it calls. The shedder sits in the server and looks at its own load. One protects a client from a failing dependency, the other protects a server from overload.",
+      "outcome": "After this you can picture the three states of a breaker and the priorities of a shedder.",
+      "body": "A circuit breaker works like the breaker in the electrical panel of a building. When all is well, it is closed and calls flow. It counts failures. When failures pile up, it trips open. It rejects calls at once with no wait, often with a fallback answer. After a pause it goes half-open and lets a few probe calls through. If the probes succeed, the breaker closes. If they fail, it opens again.\n\nA load shedder is like a guard at a door. When the queue inside does not drain, the guard decides who enters. Every request has a priority. A batch job waits outside before a customer who taps a button. The server uses its limited capacity for the requests that matter most.\n\nThe breaker sits in the caller and watches the health of what the caller uses. The shedder sits in the server and watches its own load. The breaker protects a client from a failing dependency. The shedder protects a server from overload.",
       "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-cb-model-t\" class=\"dg\"><title id=\"dg-cb-model-t\">A circuit breaker on the client moves between closed, open and half-open; a load shedder on the server turns away low-priority requests when the server is overloaded.</title><defs><marker id=\"dg-cb-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLIENT SIDE: circuit breaker</text><rect x=\"14\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Closed</text><text x=\"73\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">calls flow</text><rect x=\"222\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"281\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Open</text><text x=\"281\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">calls fail fast</text><rect x=\"430\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Half-open</text><text x=\"489\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a few probes</text><path d=\"M132,59 L222,59\" class=\"dg-line\" marker-end=\"url(#dg-cb-model-a)\"/><path d=\"M340,59 L430,59\" class=\"dg-line\" marker-end=\"url(#dg-cb-model-a)\"/><text x=\"177\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">failures</text><text x=\"385\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">pause</text><path d=\"M489,84 L489,106\" class=\"dg-line dg-dashed\"/><path d=\"M489,106 L73,106\" class=\"dg-line dg-dashed\"/><path d=\"M73,106 L73,84\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-model-a)\"/><text x=\"280\" y=\"124\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">probes succeed: close again. Probes fail: open again.</text><path d=\"M14,138 L546,138\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"160\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SERVER SIDE: load shedder</text><rect x=\"14\" y=\"174\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests</text><text x=\"73\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with priorities</text><rect x=\"222\" y=\"174\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"281\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shedder</text><text x=\"281\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">queue and limit</text><rect x=\"430\" y=\"174\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service</text><text x=\"489\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">serves the rest</text><path d=\"M132,199 L222,199\" class=\"dg-line\" marker-end=\"url(#dg-cb-model-a)\"/><path d=\"M340,199 L430,199\" class=\"dg-line\" marker-end=\"url(#dg-cb-model-a)\"/><text x=\"385\" y=\"190\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">the rest</text><text x=\"281\" y=\"242\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">lowest priority is turned away first when overloaded</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through what a breaker and a shedder do when things go wrong.",
+      "outcome": "After this you can walk through what a breaker and a shedder do when a failure occurs.",
       "steps": [
         {
           "step": "Call with a timeout",
-          "explanation": "The client sets how long it will wait for each call, so one slow dependency cannot hold it forever."
+          "explanation": "The client sets the time that it waits for each call. One slow dependency cannot hold the client forever."
         },
         {
           "step": "Count failures",
-          "explanation": "While closed, the breaker counts failed and timed-out calls over a recent period."
+          "explanation": "While the breaker is closed, it counts failed and timed-out calls over a recent period."
         },
         {
           "step": "Open and fail fast",
-          "explanation": "Past a threshold, the breaker opens. Calls are rejected at once, which frees the caller and gives the dependency room to recover. A fallback can supply a default answer."
+          "explanation": "Past a threshold, the breaker opens and rejects calls at once. This frees the caller and gives the dependency room to recover. A fallback can supply a default answer."
         },
         {
           "step": "Probe",
-          "explanation": "After a pause, a few calls are let through. If they meet the success criteria (for example, fast replies without errors) the breaker closes; if not, it opens again."
+          "explanation": "After a pause, the breaker lets a few calls through. If they meet the success criteria, such as fast replies without errors, the breaker closes. If not, it opens again."
         },
         {
           "step": "Notice overload on the server",
-          "explanation": "A server can tell it is overloaded when its request queue stops draining or when latency climbs while work piles up."
+          "explanation": "A server is overloaded when its request queue does not drain, or when latency rises and work piles up."
         },
         {
           "step": "Shed by priority",
-          "explanation": "The server rejects some requests, the lowest priority first, and caps how many it works on at once, so accepted requests finish in time."
+          "explanation": "The server rejects some requests, lowest priority first. It also caps the number of requests that it works on at one time. Accepted requests finish in time."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-cb-how-t\" class=\"dg\"><title id=\"dg-cb-how-t\">Steps of a circuit breaker and a load shedder: call with a timeout and count failures, open and fail fast, probe, close or re-open; on the server, notice overload, rank by priority, reject the lowest first.</title><defs><marker id=\"dg-cb-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"30\" width=\"96\" height=\"50\" class=\"dg-box\"/><text x=\"60\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Call with</text><text x=\"60\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a timeout</text><rect x=\"120\" y=\"30\" width=\"96\" height=\"50\" class=\"dg-box\"/><text x=\"168\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Count</text><text x=\"168\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">failures</text><rect x=\"228\" y=\"30\" width=\"96\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"276\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Open: fail</text><text x=\"276\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fast</text><rect x=\"336\" y=\"30\" width=\"96\" height=\"50\" class=\"dg-box\"/><text x=\"384\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Probe a</text><text x=\"384\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">few calls</text><rect x=\"444\" y=\"30\" width=\"96\" height=\"50\" class=\"dg-box\"/><text x=\"492\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Close or</text><text x=\"492\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">re-open</text><path d=\"M108,55 L120,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><path d=\"M216,55 L228,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><path d=\"M324,55 L336,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><path d=\"M432,55 L444,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><text x=\"280\" y=\"100\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The client protects itself from a failing dependency.</text><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><rect x=\"12\" y=\"134\" width=\"124\" height=\"46\" class=\"dg-box\"/><text x=\"74\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Notice</text><text x=\"74\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">overload</text><rect x=\"152\" y=\"134\" width=\"124\" height=\"46\" class=\"dg-box\"/><text x=\"214\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Rank by</text><text x=\"214\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">priority</text><rect x=\"292\" y=\"134\" width=\"124\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"354\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Reject the</text><text x=\"354\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lowest first</text><rect x=\"432\" y=\"134\" width=\"124\" height=\"46\" class=\"dg-box\"/><text x=\"494\" y=\"153.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Serve the</text><text x=\"494\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">rest in time</text><path d=\"M136,157 L152,157\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><path d=\"M276,157 L292,157\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><path d=\"M416,157 L432,157\" class=\"dg-line\" marker-end=\"url(#dg-cb-how-a)\"/><text x=\"280\" y=\"196\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The server protects itself from too much work.</text></svg>",
       "stepper": {
         "frames": [
           {
-            "caption": "The breaker starts closed, so every call passes through to the dependency with a timeout.",
+            "caption": "The breaker starts closed, so every call passes to the dependency with a timeout.",
             "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-cb-st1-t\" class=\"dg\"><title id=\"dg-cb-st1-t\">Caller, circuit breaker and dependency in a row, with a strip of recent call results under the breaker. Breaker is closed and calls flow.</title><defs><marker id=\"dg-cb-st1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"80.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Caller</text><text x=\"80.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">with timeout</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"280.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Closed</text><text x=\"280.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">calls flow</text><rect x=\"420\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"480.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Dependency</text><text x=\"480.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">answering</text><path d=\"M140,65 L220,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st1-a)\"/><path d=\"M340,65 L420,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st1-a)\"/><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\">recent calls counted by the breaker</text><rect x=\"139\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"164.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"197\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"222.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"255\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"280.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"313\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"338.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"371\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"396.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><circle cx=\"180\" cy=\"65\" r=\"5\" class=\"dg-dot\"/><circle cx=\"380\" cy=\"65\" r=\"5\" class=\"dg-dot\"/><text x=\"280\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\">closed: calls flow</text></svg>"
           },
           {
-            "caption": "Calls to the slow dependency fail or time out, and the closed breaker counts them over a recent period.",
+            "caption": "Calls to the slow dependency fail or time out. The closed breaker counts them over a recent period.",
             "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-cb-st2-t\" class=\"dg\"><title id=\"dg-cb-st2-t\">Caller, circuit breaker and dependency in a row, with a strip of recent call results under the breaker. Failures are counted while the breaker is still closed.</title><defs><marker id=\"dg-cb-st2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"80.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Caller</text><text x=\"80.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">with timeout</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Closed</text><text x=\"280.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">counting</text><rect x=\"420\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"480.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Dependency</text><text x=\"480.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">timing out</text><path d=\"M140,65 L220,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st2-a)\"/><path d=\"M340,65 L420,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st2-a)\"/><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\">recent calls counted by the breaker</text><rect x=\"139\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"164.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"197\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"222.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"255\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"280.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"313\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"338.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"371\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"396.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><circle cx=\"380\" cy=\"65\" r=\"5\" class=\"dg-dot\"/><text x=\"280\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\">closed: failures are being counted</text></svg>"
           },
           {
-            "caption": "Past the threshold the breaker opens and rejects calls at once, giving the dependency room to recover.",
+            "caption": "Past the threshold, the breaker opens and rejects calls at once. The dependency has room to recover.",
             "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-cb-st3-t\" class=\"dg\"><title id=\"dg-cb-st3-t\">Caller, circuit breaker and dependency in a row, with a strip of recent call results under the breaker. Breaker is open and the link to the dependency is dashed.</title><defs><marker id=\"dg-cb-st3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"80.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Caller</text><text x=\"80.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">with timeout</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Open</text><text x=\"280.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">fail fast</text><rect x=\"420\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"480.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Dependency</text><text x=\"480.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">left alone</text><path d=\"M140,65 L220,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st3-a)\"/><path d=\"M340,65 L420,65\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-st3-a)\"/><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\">recent calls counted by the breaker</text><rect x=\"139\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"164.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"197\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"222.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"255\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"280.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"313\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"338.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"371\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"396.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><circle cx=\"180\" cy=\"65\" r=\"5\" class=\"dg-dot-accent\"/><text x=\"280\" y=\"192\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">open: calls rejected, dependency untouched</text></svg>"
           },
           {
-            "caption": "After a pause the breaker lets a few probe calls through to the dependency.",
+            "caption": "After a pause, the breaker lets a few probe calls through to the dependency.",
             "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-cb-st4-t\" class=\"dg\"><title id=\"dg-cb-st4-t\">Caller, circuit breaker and dependency in a row, with a strip of recent call results under the breaker. Breaker is half-open and probes reach the dependency.</title><defs><marker id=\"dg-cb-st4-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"80.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Caller</text><text x=\"80.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">with timeout</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Half-open</text><text x=\"280.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">a few probes</text><rect x=\"420\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"480.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Dependency</text><text x=\"480.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">probed</text><path d=\"M140,65 L220,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st4-a)\"/><path d=\"M340,65 L420,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st4-a)\"/><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\">recent calls counted by the breaker</text><rect x=\"139\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"164.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"197\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"222.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"255\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"280.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"313\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"338.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><rect x=\"371\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"396.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">fail</text><circle cx=\"380\" cy=\"65\" r=\"5\" class=\"dg-dot-accent\"/><text x=\"280\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\">half-open: probing</text></svg>"
           },
           {
-            "caption": "The probes meet the success criteria, so the breaker closes and normal calls resume.",
+            "caption": "The probes meet the success criteria, so the breaker closes and normal calls continue.",
             "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-cb-st5-t\" class=\"dg\"><title id=\"dg-cb-st5-t\">Caller, circuit breaker and dependency in a row, with a strip of recent call results under the breaker. Breaker is closed again.</title><defs><marker id=\"dg-cb-st5-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"80.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Caller</text><text x=\"80.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">with timeout</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"280.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Closed</text><text x=\"280.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">calls flow</text><rect x=\"420\" y=\"40\" width=\"120\" height=\"50\" class=\"dg-box\"/><text x=\"480.0\" y=\"61.0\" class=\"dg-label\" text-anchor=\"middle\">Dependency</text><text x=\"480.0\" y=\"78.0\" class=\"dg-label\" text-anchor=\"middle\">answering</text><path d=\"M140,65 L220,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st5-a)\"/><path d=\"M340,65 L420,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-st5-a)\"/><text x=\"280\" y=\"118\" class=\"dg-note\" text-anchor=\"middle\">calls after closing</text><rect x=\"139\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"164.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"197\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"222.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"255\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"280.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"313\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"338.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><rect x=\"371\" y=\"128\" width=\"50\" height=\"30\" class=\"dg-box\"/><text x=\"396.0\" y=\"147.5\" class=\"dg-label\" text-anchor=\"middle\">ok</text><circle cx=\"180\" cy=\"65\" r=\"5\" class=\"dg-dot\"/><circle cx=\"380\" cy=\"65\" r=\"5\" class=\"dg-dot\"/><text x=\"280\" y=\"192\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">probes succeeded: closed again</text></svg>"
           }
         ]
       }
     },
     "workedExample": {
-      "outcome": "After this you can trace how a breaker, an autoscaler and a quiet service can trap each other, and where a shedder fits.",
+      "outcome": "After this you can trace how a breaker, an autoscaler and a quiet service trap each other, and where a shedder fits.",
       "steps": [
         {
           "step": "The breaker opens",
-          "explanation": "At Zalando, a client's breaker stayed open for hours and blocked roughly 95% of its requests. The service it protected showed no errors and no restarts."
+          "explanation": "At Zalando, the breaker of a client stayed open for hours and blocked roughly 95% of its requests. The protected service showed no errors and no restarts."
         },
         {
           "step": "The service shrinks",
-          "explanation": "With little traffic getting through, the service's autoscaler scaled it down to its minimum, three pods (running copies of the service)."
+          "explanation": "Little traffic reached the service, so its autoscaler reduced it to the minimum of three pods. A pod is a running copy of the service."
         },
         {
           "step": "Probes pass",
-          "explanation": "In the half-open phase a handful of probe requests were fast: 15 ms at the client, 10 ms at the reverse proxy, 2 ms in the service. They met the breaker's success criteria."
+          "explanation": "In the half-open phase, a few probe requests were fast. Latency was 15 ms at the client, 10 ms at the reverse proxy and 2 ms in the service. They met the success criteria of the breaker."
         },
         {
           "step": "The breaker closes",
-          "explanation": "All the traffic it had been holding back arrived at once. Each pod faced about 10x its traffic, requests queued for over 100 ms although serving took 3 ms, and nearly all of them timed out."
+          "explanation": "All the held-back traffic arrived at once. Each pod faced about 10x its traffic. Requests waited over 100 ms in the queue, although service time was 3 ms. Nearly all requests timed out."
         },
         {
           "step": "It opens again",
-          "explanation": "The breaker re-opened after about three seconds. An autoscaler that averages CPU over minutes barely noticed, so the cycle repeated."
+          "explanation": "The breaker opened again after about three seconds. An autoscaler that averages CPU over minutes barely noticed, so the cycle repeated."
         },
         {
           "step": "Where a shedder fits",
-          "explanation": "Zalando lists backpressure or load shedding at the service boundary among the ideas that could break the cycle. Uber's Cinnamon is a shedder, built to reject the lowest-priority requests when a queue stops draining instead of letting every request queue and time out."
+          "explanation": "Zalando lists backpressure or load shedding at the service boundary among the ideas that can stop the cycle. Cinnamon from Uber is a shedder. When a queue does not drain, it rejects the lowest-priority requests. Without it, every request queues and times out."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-cb-example-t\" class=\"dg\"><title id=\"dg-cb-example-t\">The loop in Zalando's incident: the open breaker cuts traffic, the autoscaler shrinks the service to its minimum, fast probes close the breaker, the full load arrives at once, requests time out, and the breaker opens again.</title><defs><marker id=\"dg-cb-example-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"89\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Breaker open</text><text x=\"89\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">traffic drops</text><rect x=\"204\" y=\"30\" width=\"160\" height=\"50\" class=\"dg-box\"/><text x=\"284\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Autoscaler scales</text><text x=\"284\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">down to the minimum</text><rect x=\"394\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"469\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Probes arrive,</text><text x=\"469\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">all fast</text><path d=\"M164,55 L204,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><path d=\"M364,55 L394,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><rect x=\"394\" y=\"190\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"469\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Breaker closes,</text><text x=\"469\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">full load returns</text><path d=\"M469,80 L469,190\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><rect x=\"204\" y=\"190\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"279\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queues build,</text><text x=\"279\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">requests time out</text><path d=\"M394,215 L354,215\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><path d=\"M204,215 L164,215\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><rect x=\"14\" y=\"190\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"89\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Breaker opens</text><text x=\"89\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">again</text><path d=\"M89,190 L89,80\" class=\"dg-line\" marker-end=\"url(#dg-cb-example-a)\"/><text x=\"280\" y=\"275\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A burst lasts about three seconds; averaged CPU barely shows it.</text><text x=\"280\" y=\"138\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"12\">the loop repeats</text></svg>"
     },
-    "mistakesOutcome": "After this you can spot three ways these protections go wrong.",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "mistakesOutcome": "After this you can see three ways that these protections fail.",
+    "checkOutcome": "After this you can tell if you understand the concept before you read the posts.",
     "quiz": [
       {
         "question": "A dependency starts answering very slowly. What does a circuit breaker on the client do?",
@@ -138,11 +138,11 @@
           "Retries every call until one succeeds"
         ],
         "correct": 0,
-        "why": "The breaker trips open after enough failures, which frees the caller's threads and connections and gives the dependency room to recover.",
+        "why": "The breaker trips open after enough failures. This frees the threads and connections of the caller and gives the dependency room to recover.",
         "wrong": [
           "",
-          "A breaker only controls the caller; it cannot speed up a dependency.",
-          "Retrying every call adds load to a dependency that is already struggling."
+          "A breaker controls only the caller. It cannot make a dependency faster.",
+          "A retry of every call adds load to a dependency that already struggles."
         ],
         "teaches": "why"
       },
@@ -154,10 +154,10 @@
           "A small number of probe calls, to see whether the dependency has recovered"
         ],
         "correct": 2,
-        "why": "Probes test the dependency cheaply: if they succeed the breaker closes, and if they fail it opens again.",
+        "why": "Probes test the dependency at low cost. If they succeed, the breaker closes. If they fail, it opens again.",
         "wrong": [
-          "Letting everything through with no counting would be the closed state without protection.",
-          "That describes the open state; half-open exists so recovery can be detected automatically.",
+          "A breaker that lets all calls through with no count is a closed breaker without protection.",
+          "This is the open state. The half-open state lets the breaker find recovery automatically.",
           ""
         ],
         "teaches": "model"
@@ -170,27 +170,27 @@
           "Retrying rejected requests on the client until the server has room for them again"
         ],
         "correct": 1,
-        "why": "When a server cannot do everything, it is better to serve the important requests well than to serve all of them late.",
+        "why": "If a server cannot do all the work, it is better to serve the important requests well than to serve all requests late.",
         "wrong": [
-          "Slowing everything equally makes more requests miss their timeouts.",
+          "If the server slows all requests equally, more requests miss their timeouts.",
           "",
-          "Retrying adds load; shedding is about taking load off the server."
+          "A retry adds load. Shedding takes load off the server."
         ],
         "teaches": "how"
       },
       {
-        "question": "In Zalando's incident, why did the service handle the half-open probes well but fail once the breaker closed?",
+        "question": "In the incident at Zalando, why did the service handle the half-open probes well but fail after the breaker closed?",
         "options": [
           "The probes were slow, so the breaker closed by mistake before the service had recovered",
           "The probes were few and the service had scaled down, then full load hit too few pods",
           "The probes went to a different service from the one that later received the full traffic"
         ],
         "correct": 1,
-        "why": "A handful of probes cannot show how the service copes with its real load, so a quick, healthy probe phase said nothing about the avalanche that followed.",
+        "why": "A few probes do not show how the service copes with its real load. The fast probe phase said nothing about the avalanche that followed.",
         "wrong": [
           "The probes were fast: 15, 10 and 2 milliseconds in the post.",
           "",
-          "The probes reached the same service; the difference was how much traffic arrived."
+          "The probes reached the same service. The difference was the amount of traffic."
         ],
         "teaches": "example"
       },
@@ -202,53 +202,53 @@
           "Retries always return stale data, which hides how badly the dependency is doing"
         ],
         "correct": 0,
-        "why": "Retried calls come on top of the normal traffic, so a dependency that is failing from load receives even more of it.",
+        "why": "Retried calls add to the normal traffic. A dependency that fails from load receives even more load.",
         "wrong": [
           "",
-          "Failures are still counted and noticed; the problem is the extra load.",
-          "A retry repeats the call; whether data is stale depends on the dependency, not on retrying."
+          "The system still counts and notices failures. The problem is the extra load.",
+          "A retry repeats the call. Stale data depends on the dependency, not on the retry."
         ],
         "teaches": "mistakes"
       },
       {
-        "question": "What is the difference in what a circuit breaker and a load shedder protect?",
+        "question": "What does a circuit breaker protect, and what does a load shedder protect?",
         "options": [
           "A breaker protects a server from overload, and a shedder protects a caller from a failing dependency",
           "Both protect only the database",
           "A breaker protects a caller from a failing dependency, and a shedder protects a server from overload"
         ],
         "correct": 2,
-        "why": "The breaker lives in the caller and reacts to the health of what it calls; the shedder lives in the server and reacts to its own load.",
+        "why": "The breaker lives in the caller and reacts to the health of what the caller uses. The shedder lives in the server and reacts to its own load.",
         "wrong": [
-          "That swaps them: the shedder sits in the server and the breaker in the caller.",
-          "Neither is specific to databases; they protect any dependency or any server.",
+          "This swaps them. The shedder is in the server and the breaker is in the caller.",
+          "Neither is specific to databases. They protect any dependency or any server.",
           ""
         ],
         "teaches": "model"
       }
     ],
-    "postsOutcome": "After this you can describe how one company analysed a breaker that trapped itself and another built a load shedder for its services.",
-    "differOutcome": "After this you can explain how protecting a client differs from protecting a server.",
-    "exercisesOutcome": "After this you can diagnose a breaker that will not close, design overload protection, and plan for ten times the services.",
+    "postsOutcome": "After this you can describe two posts. One company analysed a breaker that trapped itself. Another company built a load shedder for its services.",
+    "differOutcome": "After this you can explain how the protection of a client differs from the protection of a server.",
+    "exercisesOutcome": "After this you can diagnose a breaker that does not close, design overload protection, and plan for ten times the services.",
     "exercises": [
       {
         "level": "apply",
-        "prompt": "A client's circuit breaker keeps opening after a slow period and will not stay closed. The service it calls shows no errors, and it scales automatically with traffic. What is a likely cause, and what could you change?",
-        "answer": "While the breaker is open, little traffic reaches the service, so the autoscaler shrinks it. The probes then succeed on a small, quiet service, the breaker closes, the full load arrives at once, requests queue and time out, and the breaker opens again. Size the service before the breaker closes, scale on queue depth or concurrency instead of averaged CPU, make probes heavier or longer, and shed load at the service so queues cannot run away.",
-        "tradeoffs": "Pre-scaling and longer probes cost capacity and slow recovery; load shedding rejects some requests that might have succeeded.",
+        "prompt": "The circuit breaker of a client keeps opening after a slow period and does not stay closed. The service that it calls shows no errors and scales automatically with traffic. What is a likely cause, and what can you change?",
+        "answer": "While the breaker is open, little traffic reaches the service, so the autoscaler reduces the service. The probes then succeed on a small, quiet service and the breaker closes. The full load arrives at once, requests queue and time out, and the breaker opens again. Scale the service before the breaker closes. Scale on queue depth or concurrency, not on averaged CPU. Use heavier or longer probes. Shed load at the service, so queues cannot grow without limit.",
+        "tradeoffs": "Early scaling and longer probes cost capacity and slow the recovery. Load shedding rejects some requests that can succeed.",
         "wrongAnswers": [
-          "Lower the failure threshold so the breaker opens sooner.",
+          "Lower the failure threshold, so the breaker opens sooner.",
           "Add more retries on the client.",
-          "Remove the timeout so slow calls finish."
+          "Remove the timeout, so slow calls finish."
         ],
         "teaches": "example",
         "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-cb-ex1-t\" class=\"dg\"><title id=\"dg-cb-ex1-t\">The model answer: scale on queue depth or concurrency instead of averaged CPU, use heavier or longer probes, size the service before the breaker closes, and shed load at the service so queues cannot run away.</title><defs><marker id=\"dg-cb-ex1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"160\" height=\"50\" class=\"dg-box\"/><text x=\"94\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Scale on queue depth</text><text x=\"94\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">not averaged CPU</text><rect x=\"199\" y=\"20\" width=\"160\" height=\"50\" class=\"dg-box\"/><text x=\"279\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Heavier or longer</text><text x=\"279\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">probes</text><path d=\"M174,45 L199,45\" class=\"dg-line\" marker-end=\"url(#dg-cb-ex1-a)\"/><rect x=\"384\" y=\"20\" width=\"160\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"464\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Size the service,</text><text x=\"464\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">then close breaker</text><path d=\"M359,45 L384,45\" class=\"dg-line\" marker-end=\"url(#dg-cb-ex1-a)\"/><rect x=\"376\" y=\"125\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"461\" y=\"146.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service sheds load,</text><text x=\"461\" y=\"162.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">queues cannot run away</text><path d=\"M466,70 L466,125\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-ex1-a)\"/><text x=\"14\" y=\"150\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">cost: spare capacity, slower recovery</text></svg>"
       },
       {
         "level": "design",
-        "prompt": "Design overload protection for a service that gets online customer requests and batch jobs. Which requests are rejected first, how does the server decide it is overloaded, and what should you avoid configuring by hand?",
-        "answer": "Tag each request with a priority at the edge and carry it down the call chain, so the batch jobs rank below customer requests everywhere. Treat the server as overloaded when its request queue stops draining, and shed a ratio of the lowest-priority requests, adjusting it gradually. Limit how many requests run at once, with a limit that adapts to latency instead of being set by hand, and time out requests that wait too long in the queue.",
-        "tradeoffs": "Shedding spends some work on rejecting, so capacity falls under heavy load; a limit that adapts needs time to settle after a change.",
+        "prompt": "Design overload protection for a service that gets online customer requests and batch jobs. Which requests does it reject first? How does the server find overload? What must you not set by hand?",
+        "answer": "Tag each request with a priority at the edge and carry it down the call chain. Batch jobs then rank below customer requests everywhere. The server is overloaded when its request queue does not drain. Then it sheds a ratio of the lowest-priority requests and changes the ratio slowly. Limit the number of requests that run at one time. The limit adapts to latency and is not set by hand. Time out requests that wait too long in the queue.",
+        "tradeoffs": "Shedding uses some work to reject requests, so capacity falls under heavy load. An adaptive limit needs time to settle after a change.",
         "wrongAnswers": [
           "Reject at random so no caller is favoured.",
           "Give every service its own hand-set concurrency limit.",
@@ -259,13 +259,13 @@
       },
       {
         "level": "scale",
-        "prompt": "You now run hundreds of services, and the hand-set limits and priorities for each have gone stale. How do you change the approach, and how do you check it works?",
-        "answer": "Make protection automatic: a shared library or middleware that reads propagated priorities, finds the shed ratio and the concurrency limit itself, and needs no per-service settings. Check it by overloading a real service and measuring how many requests succeed in time, and how latency for the high-priority requests behaves, as load climbs well past capacity.",
-        "tradeoffs": "Automatic controllers can oscillate or take time to find the right limit, so test them under changing load. A shared library changes every service at once, so roll it out gradually.",
+        "prompt": "You now run hundreds of services, and the hand-set limits and priorities of each service are out of date. How do you change the approach, and how do you check that it works?",
+        "answer": "Make the protection automatic. Use a shared library or middleware that reads the propagated priorities. It finds the shed ratio and the concurrency limit itself, so no service needs its own settings. To check it, overload a real service. Measure how many requests succeed in time. Measure the latency of the high-priority requests when load rises far past capacity.",
+        "tradeoffs": "Automatic controllers can oscillate or need time to find the right limit, so test them under changing load. A shared library changes every service at once, so release it in steps.",
         "wrongAnswers": [
-          "Review every service's limits each quarter.",
-          "Turn off shedding and rely on autoscaling alone.",
-          "Rely on circuit breakers in clients to protect servers."
+          "Review the limits of every service each quarter.",
+          "Turn off shedding and use only autoscaling.",
+          "Use circuit breakers in clients to protect servers."
         ],
         "teaches": "mistakes",
         "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-cb-ex3-t\" class=\"dg\"><title id=\"dg-cb-ex3-t\">The model answer: a shared library reads propagated priorities and finds the shed ratio and concurrency limit itself, and the check is to overload a real service and measure requests that succeed in time and high-priority latency.</title><defs><marker id=\"dg-cb-ex3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request with</text><text x=\"89\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">propagated priority</text><rect x=\"194\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"269\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shared library or</text><text x=\"269\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">middleware</text><path d=\"M164,45 L194,45\" class=\"dg-line\" marker-end=\"url(#dg-cb-ex3-a)\"/><rect x=\"374\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"449\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service needs</text><text x=\"449\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no settings</text><path d=\"M344,45 L374,45\" class=\"dg-line\" marker-end=\"url(#dg-cb-ex3-a)\"/><rect x=\"205\" y=\"125\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"146.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Overload a real</text><text x=\"280\" y=\"162.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">service</text><rect x=\"396\" y=\"125\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"146.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Measure successes</text><text x=\"471\" y=\"162.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and latency</text><path d=\"M280,70 L280,125\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-ex3-a)\"/><path d=\"M355,150 L396,150\" class=\"dg-line\" marker-end=\"url(#dg-cb-ex3-a)\"/><text x=\"14\" y=\"150\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">roll out gradually</text></svg>"
@@ -273,7 +273,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Breakers and shedders keep a failing or overloaded part from taking everything down. The next topic, Failover, covers switching to a healthy copy. Idempotency and Retries covers the other half of surviving a failing dependency: making a call safe to repeat, and keeping retries from adding to the overload. Overload and Cascading Failures picks up from there: how one overloaded part drags down the next, and how recovery itself can overload a service."
+      "body": "Breakers and shedders stop a failing or overloaded part from taking down everything. The next topic, Failover, covers the switch to a healthy copy. Idempotency and Retries covers the other half of how to survive a failing dependency. It shows how to make a call safe to repeat and how to stop retries from adding to the overload. Overload and Cascading Failures continues from there. It shows how one overloaded part drags down the next part, and how recovery can overload a service."
     },
     "mistakesDiagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-cb-mist-t\" class=\"dg\"><title id=\"dg-cb-mist-t\">Three circuit breaker mistakes: trusting half-open probes, retrying without limits, and setting one concurrency limit by hand, each with what to do instead.</title><defs><marker id=\"dg-cb-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MISTAKE</text><text x=\"188\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">WHAT HAPPENS</text><text x=\"382\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">INSTEAD</text><rect x=\"14\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Trust the probes</text><text x=\"89\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in half-open</text><rect x=\"188\" y=\"30\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Probes say nothing</text><text x=\"273\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">about the full load</text><rect x=\"382\" y=\"30\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Make probes heavier</text><text x=\"464\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">or longer</text><path d=\"M164,55 L188,55\" class=\"dg-line\" marker-end=\"url(#dg-cb-mist-a)\"/><path d=\"M358,55 L382,55\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-mist-a)\"/><rect x=\"14\" y=\"96\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retry without</text><text x=\"89\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limits</text><rect x=\"188\" y=\"96\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries load a service</text><text x=\"273\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">already struggling</text><rect x=\"382\" y=\"96\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Limit the</text><text x=\"464\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">retries</text><path d=\"M164,121 L188,121\" class=\"dg-line\" marker-end=\"url(#dg-cb-mist-a)\"/><path d=\"M358,121 L382,121\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-mist-a)\"/><rect x=\"14\" y=\"162\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Set one limit by</text><text x=\"89\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hand and forget it</text><rect x=\"188\" y=\"162\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hand-set limits</text><text x=\"273\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">go stale</text><rect x=\"382\" y=\"162\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A limit that adapts</text><text x=\"464\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to latency</text><path d=\"M164,187 L188,187\" class=\"dg-line\" marker-end=\"url(#dg-cb-mist-a)\"/><path d=\"M358,187 L382,187\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-mist-a)\"/></svg>"
   },
@@ -286,47 +286,47 @@
       "verifiedOn": "2026-10-13",
       "published": "2026-10-08",
       "digest": {
-        "problem": "A client-side circuit breaker at Zalando stayed open for hours, blocking roughly 95% of requests, while the service it protected looked healthy. The post is an incident analysis by two Zalando engineers, built from OpenTelemetry trace data.",
-        "constraints": "The client carried organic customer traffic at about 5 requests per second per pod, so aggregate percentiles were hard to read, and the dashboards did not show the recovery cycle. The service also took heavy morning load from a scheduled pipeline, and it scaled with a Horizontal Pod Autoscaler (HPA) driven by CPU.",
+        "problem": "At Zalando, the circuit breaker of a client stayed open for hours and blocked roughly 95% of requests, while the protected service looked healthy. Two Zalando engineers wrote this incident analysis from OpenTelemetry trace data.",
+        "constraints": "The client carried organic customer traffic of about 5 requests per second for each pod, so aggregate percentiles were hard to read. The dashboards did not show the recovery cycle. A scheduled pipeline also put heavy load on the service in the morning. The service scaled with a Horizontal Pod Autoscaler (HPA) that used CPU.",
         "walkthrough": [
           {
             "step": "A normal morning",
-            "explanation": "Latency spikes around 05:00 to 06:00 when a batch pipeline hits, then settles. The client sees some timeouts and may open and close its breaker, then recovers."
+            "explanation": "Latency spikes around 05:00 to 06:00 when a batch pipeline hits, then settles. The client sees some timeouts and can open and close its breaker. Then it recovers."
           },
           {
             "step": "The anomalous morning",
-            "explanation": "The breaker stays open for hours and blocks roughly 95% of requests, and the request rate falls to near zero for long stretches. The service shows no errors and no restarts."
+            "explanation": "The breaker stays open for hours and blocks roughly 95% of requests. The request rate falls to near zero for long periods. The service shows no errors and no restarts."
           },
           {
             "step": "Two mitigations that worked for unclear reasons",
-            "explanation": "Force-closing the breaker lets traffic flood back, the pods scale out, and after a brief error spike things settle. Weeks later, pre-scaling the service first leaves the breaker already closed."
+            "explanation": "If an engineer closes the breaker by force, traffic floods back and the pods scale out. After a brief error spike, the system settles. Weeks later, an engineer scales the service first, and the breaker is already closed."
           },
           {
             "step": "Look at many traces at once",
-            "explanation": "Dashboards and one-trace-at-a-time views did not show the cause, so the team exported raw OpenTelemetry trace data and built a purpose-made visualiser to see many requests together."
+            "explanation": "Dashboards and views of one trace did not show the cause. The team exported raw OpenTelemetry trace data and built a visualiser to see many requests together."
           },
           {
             "step": "Watch a failed close",
-            "explanation": "In the half-open phase a handful of probes are fast, with span latencies of 15 ms at the client, 10 ms at the reverse proxy and 2 ms in the service. They meet the breaker's success criteria, so it closes."
+            "explanation": "In the half-open phase, a few probes are fast. Span latencies are 15 ms at the client, 10 ms at the reverse proxy and 2 ms in the service. They meet the success criteria of the breaker, so it closes."
           },
           {
             "step": "The avalanche",
-            "explanation": "All the withheld traffic arrives at once. Service processing stays at 3 ms, but requests queue for over 100 ms. The HPA had scaled the service to a minimum of three pods, each now taking about 10x the traffic, so nearly all requests time out and the breaker re-opens. The burst lasts about three seconds."
+            "explanation": "All the withheld traffic arrives at once. Service processing stays at 3 ms, but requests wait over 100 ms in the queue. The HPA scaled the service to a minimum of three pods. Each pod now takes about 10x the traffic, so nearly all requests time out and the breaker opens again. The burst lasts about three seconds."
           },
           {
             "step": "Why it repeats",
-            "explanation": "CPU averaged over minutes shows only a small blip, so the autoscaler does not react and the service stays at three pods. Force-closing restores real volume so the HPA scales out, and pre-scaling sizes the service before the breaker closes."
+            "explanation": "CPU averaged over minutes shows only a small blip, so the autoscaler does not react and the service stays at three pods. A forced close brings back real volume, so the HPA scales out. A scale before the close gives the service the right size before the breaker closes."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 260\" role=\"img\" aria-labelledby=\"dg-cb-zalando-t\" class=\"dg\"><title id=\"dg-cb-zalando-t\">Zalando's probe versus its load: during half-open probes the client, reverse proxy and service spans take 15, 10 and 2 milliseconds; once the breaker closes, requests queue for over 100 milliseconds at a service scaled to three pods.</title><defs><marker id=\"dg-cb-zalando-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">HALF-OPEN: a handful of probes</text><rect x=\"14\" y=\"34\" width=\"100\" height=\"46\" class=\"dg-box\"/><text x=\"64\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><text x=\"64\" y=\"69.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">15 ms</text><rect x=\"230\" y=\"34\" width=\"100\" height=\"46\" class=\"dg-box\"/><text x=\"280\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Reverse proxy</text><text x=\"280\" y=\"69.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">10 ms</text><rect x=\"446\" y=\"34\" width=\"100\" height=\"46\" class=\"dg-box\"/><text x=\"496\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service</text><text x=\"496\" y=\"69.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">2 ms</text><path d=\"M114,57 L230,57\" class=\"dg-line\" marker-end=\"url(#dg-cb-zalando-a)\"/><path d=\"M330,57 L446,57\" class=\"dg-line\" marker-end=\"url(#dg-cb-zalando-a)\"/><text x=\"280\" y=\"100\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">all healthy, so the breaker's success criteria are met</text><path d=\"M14,120 L546,120\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLOSED: the withheld traffic arrives at once</text><rect x=\"14\" y=\"156\" width=\"100\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"64\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><text x=\"64\" y=\"191.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">full load</text><rect x=\"230\" y=\"156\" width=\"100\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280\" y=\"191.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">over 100 ms</text><rect x=\"446\" y=\"156\" width=\"100\" height=\"46\" class=\"dg-box\"/><text x=\"496\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">3 pods</text><text x=\"496\" y=\"191.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">3 ms to serve</text><path d=\"M114,179 L230,179\" class=\"dg-line\" marker-end=\"url(#dg-cb-zalando-a)\"/><path d=\"M330,179 L446,179\" class=\"dg-line\" marker-end=\"url(#dg-cb-zalando-a)\"/><text x=\"280\" y=\"224\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">each pod takes about 10x the traffic; nearly all requests time out</text><text x=\"280\" y=\"246\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">the breaker re-opens after about three seconds</text></svg>",
         "numbers": [
           {
             "value": "roughly 95%",
-            "meaning": "Share of requests the open breaker blocked, for hours"
+            "meaning": "Share of requests that the open breaker blocked for hours"
           },
           {
             "value": "about 5 RPS per pod",
-            "meaning": "Request rate the client sent, low enough that percentiles were hard to read"
+            "meaning": "Request rate of the client, so low that percentiles were hard to read"
           },
           {
             "value": "15 ms, 10 ms and 2 ms",
@@ -334,24 +334,24 @@
           },
           {
             "value": "3 ms vs over 100 ms",
-            "meaning": "Service processing time versus time requests queued during the avalanche"
+            "meaning": "Service processing time against the time that requests waited in the queue during the avalanche"
           },
           {
             "value": "10x",
-            "meaning": "Traffic each pod faced once the breaker closed, at a minimum of three pods"
+            "meaning": "Traffic that each pod faced when the breaker closed, at a minimum of three pods"
           },
           {
             "value": "about three seconds",
-            "meaning": "How long one close, avalanche and re-open burst lasted"
+            "meaning": "Duration of one burst of close, avalanche and new open"
           }
         ],
         "tradeoffs": {
-          "chosen": "Force-closing the breaker so real traffic returns and the autoscaler scales out, or pre-scaling the service before the breaker closes.",
-          "rejected": "The post does not weigh alternatives. It lists ideas without reporting a test: autoscaling on queue depth or concurrency, longer or heavier probes, backpressure or load shedding at the service, and propagating cancellations.",
-          "why": "Probes cannot detect autoscaling capacity: the breaker checks the service as it is while probing, not as it will be under full traffic."
+          "chosen": "Close the breaker by force, so real traffic returns and the autoscaler scales out. Or scale the service before the breaker closes.",
+          "rejected": "The post does not compare alternatives. It lists ideas without a reported test. These are autoscaling on queue depth or concurrency, longer or heavier probes, backpressure or load shedding at the service, and propagation of cancellations.",
+          "why": "Probes cannot detect the autoscaling capacity. When the breaker probes, it checks the service as it is, not as it will be under full traffic."
         },
-        "failures": "The breaker, the autoscaler and the probes each did what they were built to do, and together they trapped the system. The post does not give the breaker's threshold or timeout values, and no fix is measured; only the two manual mitigations are described. The service also keeps working on requests the client has already cancelled, which makes the queues worse.",
-        "takeaways": "A breaker's probes test the service at a trickle, not under the load that returns when it closes. Autoscale on signals that move in seconds, and protect the service at its own boundary instead of relying on the caller's breaker alone. The post is an analysis of one incident, not a measured fix.",
+        "failures": "The breaker, the autoscaler and the probes each did what the designers built them to do. Together they trapped the system. The post does not give the threshold or timeout values of the breaker. It measures no fix and describes only the two manual mitigations. The service also keeps work on requests that the client already cancelled, which makes the queues worse.",
+        "takeaways": "The probes of a breaker test the service at a trickle, not under the load that returns when the breaker closes. Autoscale on signals that move in seconds. Protect the service at its own boundary, not only with the breaker of the caller. The post is an analysis of one incident and not a measured fix.",
         "figure": {
           "id": "breaker-gate",
           "rows": {
@@ -372,47 +372,47 @@
       "verifiedOn": "2026-10-13",
       "published": "2023-11-22",
       "digest": {
-        "problem": "Uber runs thousands of microservices serving about 130 million monthly customers, with millions of requests per second in total. Services get overloaded by traffic spikes, such as a too-aggressive batch job, or by slowness, such as a slow database. Uber wanted graceful degradation, shedding lower-priority requests before online customer requests, with no per-service configuration. This post is about load shedding and never mentions circuit breakers.",
-        "constraints": "Even one setting per service would cost too many engineering hours across so many services, and such values go stale. The earlier shedder, QALM, which is based on CoDel, needed callers' priorities and a maximum concurrency configured, and its Go channels were costly points of synchronisation.",
+        "problem": "Uber has thousands of microservices that serve about 130 million monthly customers. Together they receive millions of requests per second. Traffic spikes overload services, for example a batch job that is too aggressive. Slowness also overloads them, for example a slow database. Uber wanted graceful degradation. A service sheds lower-priority requests before online customer requests, with no setting for each service. This post is about load shedding and does not mention circuit breakers.",
+        "constraints": "Even one setting for each service costs too many engineering hours across so many services, and such values become out of date. The earlier shedder, QALM, is based on CoDel. It needed the priorities of callers and a maximum concurrency. Its Go channels were costly points of synchronisation.",
         "walkthrough": [
           {
             "step": "Tag each request with a priority",
-            "explanation": "The edge tags the request and the priority is propagated down the call chain via Jaeger, so every service knows how important the request is. A priority has a tier, 0 to 5, and a cohort, one of 128."
+            "explanation": "The edge tags the request. Jaeger carries the priority down the call chain, so every service knows how important the request is. A priority has a tier, 0 to 5, and a cohort, one of 128."
           },
           {
             "step": "Shed the same users everywhere",
-            "explanation": "Cohorts are based on the user in the request, so when a service sheds 5% of its tier 1 requests it is the same users everywhere, and hashing with timing information shifts which users are shed, so the same ones are not always shed first. Six tiers and 128 cohorts make 768 priorities."
+            "explanation": "Cohorts come from the user in the request. When a service sheds 5% of its tier 1 requests, the shed users are the same everywhere. A hash with timing information changes which users the service sheds, so it does not always shed the same users first. Six tiers and 128 cohorts make 768 priorities."
           },
           {
-            "step": "Decide a service is overloaded",
-            "explanation": "Cinnamon records when the request queue was last empty. If it has not emptied in the last, say, 10 seconds, the endpoint counts as overloaded."
+            "step": "Decide that a service is overloaded",
+            "explanation": "Cinnamon records when the request queue was last empty. If the queue was not empty in the last 10 seconds, for example, the endpoint is overloaded."
           },
           {
             "step": "Shed a ratio",
-            "explanation": "A PID controller watches the inflow and outflow of the priority queue and sets what share of requests to reject. Once the queue has drained it lowers the ratio only slowly, to avoid oscillating rates that worsen latency."
+            "explanation": "A PID controller watches the inflow and outflow of the priority queue. It sets the share of requests to reject. After the queue drains, it lowers the ratio only slowly. This stops oscillating rates that make latency worse."
           },
           {
             "step": "Limit concurrent work",
-            "explanation": "A scheduler lets only a set number of requests run at once, the inflight limit. An auto-tuner built on a modified TCP Vegas algorithm lowers the limit when latency rises and raises it when latency is stable or falling."
+            "explanation": "A scheduler lets only a set number of requests run at one time. This is the inflight limit. An auto-tuner based on a modified TCP Vegas algorithm lowers the limit when latency rises. It raises the limit when latency is stable or falls."
           },
           {
             "step": "Queue by priority, time out the rest",
-            "explanation": "Accepted requests wait in a priority queue with a bucket per priority, highest first. Requests that wait too long time out of the queue, typically at 33% of the normal request timeout."
+            "explanation": "Accepted requests wait in a priority queue with a bucket for each priority, highest first. Requests that wait too long time out of the queue, typically at 33% of the normal request timeout."
           },
           {
             "step": "Compare with QALM",
-            "explanation": "Five-minute runs at a fixed request rate, half tier 1 and half tier 5, against a test service that takes about 120 ms unloaded, with a 1 second timeout. It ran on two backend instances in production, each good for about 650 requests per second."
+            "explanation": "The tests ran for five minutes at a fixed request rate. Half of the traffic was tier 1 and half was tier 5. The test service takes about 120 ms unloaded and has a 1 second timeout. It ran on two backend instances in production. Each instance handles about 650 requests per second."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 270\" role=\"img\" aria-labelledby=\"dg-cb-uber-t\" class=\"dg\"><title id=\"dg-cb-uber-t\">Cinnamon at Uber: a request gets a priority, passes a rejector, waits in a priority queue, and is scheduled up to an inflight limit; a PID controller sets the shed ratio and an auto-tuner sets the inflight limit.</title><defs><marker id=\"dg-cb-uber-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"10\" y=\"40\" width=\"98\" height=\"50\" class=\"dg-box\"/><text x=\"59\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Priority</text><text x=\"59\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">tier, cohort</text><rect x=\"118\" y=\"40\" width=\"98\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Rejector</text><text x=\"167\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sheds a ratio</text><rect x=\"226\" y=\"40\" width=\"98\" height=\"50\" class=\"dg-box\"/><text x=\"275\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Priority</text><text x=\"275\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">queue</text><rect x=\"334\" y=\"40\" width=\"98\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"383\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Scheduler</text><text x=\"383\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">inflight limit</text><rect x=\"442\" y=\"40\" width=\"98\" height=\"50\" class=\"dg-box\"/><text x=\"491\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Business</text><text x=\"491\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">logic</text><path d=\"M108,65 L118,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-uber-a)\"/><path d=\"M216,65 L226,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-uber-a)\"/><path d=\"M324,65 L334,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-uber-a)\"/><path d=\"M432,65 L442,65\" class=\"dg-line\" marker-end=\"url(#dg-cb-uber-a)\"/><text x=\"280\" y=\"28\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">life of one request</text><rect x=\"118\" y=\"160\" width=\"140\" height=\"50\" class=\"dg-box\"/><text x=\"188\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">PID controller</text><text x=\"188\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sets the shed ratio</text><rect x=\"302\" y=\"160\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"377\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Auto-tuner</text><text x=\"377\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sets the inflight limit</text><path d=\"M188,160 L172,90\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-uber-a)\"/><path d=\"M377,160 L388,90\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-uber-a)\"/><text x=\"280\" y=\"132\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">two background loops</text><text x=\"280\" y=\"244\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">6 tiers x 128 cohorts = 768 priorities; shed the lowest first</text></svg>",
         "numbers": [
           {
             "value": "P50 up 50% at 300% overload",
-            "meaning": "Median latency under heavy overload, the post's headline for Cinnamon"
+            "meaning": "Median latency under heavy overload, the main result of the post for Cinnamon"
           },
           {
             "value": "about 1 microsecond",
-            "meaning": "Overhead Cinnamon adds per request"
+            "meaning": "Overhead that Cinnamon adds to each request"
           },
           {
             "value": "768",
@@ -424,7 +424,7 @@
           },
           {
             "value": "under 500 ms vs near 1 s",
-            "meaning": "Tier 1 latency above capacity for Cinnamon versus QALM, which approaches the 1 second timeout"
+            "meaning": "Tier 1 latency above capacity for Cinnamon against QALM, which comes close to the 1 second timeout"
           },
           {
             "value": "about 140 ms to 190 ms",
@@ -432,7 +432,7 @@
           },
           {
             "value": "about 240, then 60, then 110",
-            "meaning": "Inflight limit at 1,500 requests per second as the auto-tuner settles, which takes a few minutes"
+            "meaning": "Inflight limit at 1,500 requests per second while the auto-tuner settles, which takes a few minutes"
           },
           {
             "value": "about 30%",
@@ -440,64 +440,64 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Priorities propagated from the edge, a PID controller for the shed ratio, and an auto-tuned inflight limit, with no configuration.",
-          "rejected": "Priority by caller, a hand-set maximum concurrency, Go channels for shedding, and CoDel alone, which the post says tends to oscillate between rejecting everything and nothing.",
-          "why": "Callers' priorities miss cases such as a test system calling a service, hand-set limits go stale as traffic and hardware change, and a single threshold or limit handles only part of the problem, hence two background controllers."
+          "chosen": "Priorities from the edge, a PID controller for the shed ratio, and an auto-tuned inflight limit, with no configuration.",
+          "rejected": "Priority by caller, a hand-set maximum concurrency, Go channels for shedding, and CoDel alone. The post says that CoDel tends to oscillate between rejection of everything and rejection of nothing.",
+          "why": "Priorities of callers miss cases such as a test system that calls a service. Hand-set limits become out of date when traffic and hardware change. A single threshold or limit handles only part of the problem, so Cinnamon has two background controllers."
         },
-        "failures": "At 1,500 requests per second the older QALM kept about 2% more goodput, which the post attributes to the auto-tuner still finding the right inflight limit plus noise in production. At high load the service spends more of its resources rejecting requests, so its capacity falls. The tests use a synthetic service on two instances, and the post gives no count of services using Cinnamon, only that it is being rapidly adopted.",
-        "takeaways": "A server can protect itself, without help from callers, by ranking requests, shedding the lowest first and adapting its own limits. The post compares a shedder with another shedder, not with a circuit breaker, so read it as the server side of the picture. It is the first of three posts on Cinnamon."
+        "failures": "At 1,500 requests per second, the older QALM kept about 2% more goodput. The post says the cause is the auto-tuner, which still looks for the right inflight limit, and noise in production. At high load, the service uses more of its resources to reject requests, so its capacity falls. The tests use a synthetic service on two instances. The post gives no count of services that use Cinnamon. It says only that adoption is rapid.",
+        "takeaways": "A server can protect itself without help from callers. It ranks requests, sheds the lowest first and adapts its own limits. The post compares a shedder with another shedder and not with a circuit breaker, so it shows the server side only. It is the first of three posts on Cinnamon."
       }
     }
   ],
-  "comparison": "Both posts are about a service getting more work than it can finish, and both show that the obvious protection can fail in a way its owner does not expect. They protect opposite ends of the same call. Zalando's circuit breaker sits in a client and protects it from a failing dependency. Uber's Cinnamon sits in the server and protects it from overload, and its post is about load shedding and never mentions circuit breakers.\n\nZalando's is an incident analysis: a breaker stayed open for hours and blocked roughly 95% of requests, healthy-looking probes closed it, the full load came back at once on a service scaled to its minimum, and it opened again within about three seconds. The post does not give the breaker's thresholds, and no fix is measured. Its own ideas, among them autoscaling on queue depth and load shedding at the service, are listed without a reported test. Uber's is a design with a comparison: priorities carried from the edge, a PID controller for the shed ratio, and an auto-tuned inflight limit, with no configuration.\n\nThe evidence differs. Zalando gives observations from one incident, with no measurement after a fix. Uber measured against its older shedder in production on a synthetic service with two instances, and reports latency and goodput at several request rates, plus a headline of median latency up 50% at 300% overload. Zalando's post is from 2026 and Uber's from 2023, and Uber's is the first of three on Cinnamon.",
+  "comparison": "Both posts are about a service that gets more work than it can finish. Both show that the obvious protection can fail in a way that the owner does not expect. The two protections guard opposite ends of the same call. The circuit breaker of Zalando sits in a client and protects it from a failing dependency. Cinnamon from Uber sits in the server and protects it from overload. The Uber post is about load shedding and does not mention circuit breakers.\n\nThe Zalando post is an incident analysis. A breaker stayed open for hours and blocked roughly 95% of requests. Healthy-looking probes closed it. The full load came back at once on a service scaled to its minimum. The breaker opened again within about three seconds. The post does not give the thresholds of the breaker, and it measures no fix. It lists its own ideas without a reported test, among them autoscaling on queue depth and load shedding at the service. The Uber post is a design with a comparison. It uses priorities from the edge, a PID controller for the shed ratio and an auto-tuned inflight limit, with no configuration.\n\nThe evidence differs. Zalando gives observations from one incident and no measurement after a fix. Uber measured against its older shedder in production on a synthetic service with two instances. It reports latency and goodput at several request rates. Its main result is that median latency rises 50% at 300% overload. The Zalando post is from 2026 and the Uber post is from 2023.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 278\" role=\"img\" aria-labelledby=\"dg-cb-cmp-t\" class=\"dg\"><title id=\"dg-cb-cmp-t\">Zalando analyses a client-side circuit breaker that stayed open; Uber designs a server-side load shedder.</title><defs><marker id=\"dg-cb-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">ZALANDO: client side</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER: server side</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Circuit breaker in a client</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">protects it from a dependency</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cinnamon in the server</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">protects it from overload</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-cb-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-cb-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Incident: breaker stayed open</text><text x=\"140\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">for hours and blocked roughly</text><text x=\"140\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">95% of requests</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load shedding: priorities from</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the edge, a PID controller,</text><text x=\"420\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">an auto-tuned inflight limit</text><path d=\"M140,174 L140,198\" class=\"dg-line\" marker-end=\"url(#dg-cb-cmp-a)\"/><path d=\"M420,174 L420,198\" class=\"dg-line\" marker-end=\"url(#dg-cb-cmp-a)\"/><rect x=\"14\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"140\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Observations from one incident,</text><text x=\"140\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no measurement after a fix</text><rect x=\"294\" y=\"198\" width=\"252\" height=\"66\" class=\"dg-box\"/><text x=\"420\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Measured against its older</text><text x=\"420\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shedder; headline: median</text><text x=\"420\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">latency up 50% at 300% overload</text><path d=\"M280,34 L280,264\" class=\"dg-line dg-dashed\"/></svg>",
   "glossary": [
     {
       "term": "Circuit breaker",
-      "definition": "A guard in a caller that stops calling a failing dependency for a while, so calls fail at once instead of waiting."
+      "definition": "A guard in a caller. It stops calls to a failing dependency for a while, so calls fail at once and do not wait."
     },
     {
       "term": "Closed, open, half-open",
-      "definition": "The breaker's three states: calls flow and failures are counted, calls are rejected immediately, and a few probe calls test whether the dependency has recovered."
+      "definition": "The three states of the breaker. Closed: calls flow and the breaker counts failures. Open: the breaker rejects calls at once. Half-open: a few probe calls test if the dependency recovered."
     },
     {
       "term": "Probe",
-      "definition": "One of the few calls a half-open breaker lets through to test the dependency."
+      "definition": "One of the few calls that a half-open breaker lets through to test the dependency."
     },
     {
       "term": "Timeout",
-      "definition": "How long a caller waits for a call before giving up."
+      "definition": "The time that a caller waits for a call before it gives up."
     },
     {
       "term": "Retry",
-      "definition": "Trying a failed call again. Retries add load, so they need limits."
+      "definition": "A new try of a failed call. Retries add load, so they need limits."
     },
     {
       "term": "Load shedding",
-      "definition": "Rejecting some requests when a server is overloaded, usually the least important first, so the rest are served in time."
+      "definition": "The rejection of some requests when a server is overloaded, usually the least important first, so the server serves the rest in time."
     },
     {
       "term": "Goodput",
-      "definition": "The requests that actually succeed, as opposed to all requests sent to a server."
+      "definition": "The requests that succeed, not all requests that callers send to a server."
     },
     {
       "term": "Autoscaler",
-      "definition": "A controller that adds or removes copies of a service as load changes. The post's Horizontal Pod Autoscaler (HPA) works on CPU."
+      "definition": "A controller that adds or removes copies of a service when load changes. The Horizontal Pod Autoscaler (HPA) in the post uses CPU."
     },
     {
       "term": "Queue depth",
-      "definition": "How many requests are waiting. A queue that stops draining is a sign of overload.",
+      "definition": "The number of requests that wait. A queue that does not drain is a sign of overload.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-cb-gl-qd-t\" class=\"dg\"><title id=\"dg-cb-gl-qd-t\">Queue depth: requests wait in a queue before the server takes them, and the number waiting is the depth.</title><defs><marker id=\"dg-cb-gl-qd-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"69\" y=\"40.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests</text><path d=\"M124,36 L170,36\" class=\"dg-line\" marker-end=\"url(#dg-cb-gl-qd-a)\"/><rect x=\"170\" y=\"14\" width=\"44\" height=\"44\" class=\"dg-box\"/><rect x=\"214\" y=\"14\" width=\"44\" height=\"44\" class=\"dg-box\"/><rect x=\"258\" y=\"14\" width=\"44\" height=\"44\" class=\"dg-box\"/><rect x=\"302\" y=\"14\" width=\"44\" height=\"44\" class=\"dg-box\"/><path d=\"M346,36 L440,36\" class=\"dg-line\" marker-end=\"url(#dg-cb-gl-qd-a)\"/><rect x=\"440\" y=\"14\" width=\"106\" height=\"44\" class=\"dg-box\"/><text x=\"493\" y=\"40.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><path d=\"M170,68 L170,74 L346,74 L346,68\" class=\"dg-line\"/><text x=\"280\" y=\"94\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">queue depth: how many are waiting</text></svg>"
     },
     {
       "term": "Backpressure",
-      "definition": "Pushing back on senders when a server cannot keep up, instead of letting work pile up.",
+      "definition": "A push back on senders when a server cannot keep up, so work does not pile up.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-cb-gl-bp-t\" class=\"dg\"><title id=\"dg-cb-gl-bp-t\">Backpressure: requests flow from a sender to a server, and the server pushes back on the sender when it cannot keep up.</title><defs><marker id=\"dg-cb-gl-bp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"120\" height=\"56\" class=\"dg-box\"/><text x=\"74\" y=\"52.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sender</text><rect x=\"426\" y=\"20\" width=\"120\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"486\" y=\"52.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><path d=\"M134,38 L426,38\" class=\"dg-line\" marker-end=\"url(#dg-cb-gl-bp-a)\"/><text x=\"280\" y=\"30\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">requests</text><path d=\"M426,58 L134,58\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cb-gl-bp-a)\"/><text x=\"280\" y=\"80\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">push back: slow down</text></svg>"
     }
   ],
   "mistakes": [
-    "Trusting the probes. A half-open breaker tests the service at a trickle, so quick, healthy probes say nothing about how it will cope when the full load returns.",
-    "Retrying without limits. Each retry adds load to a dependency that is already struggling, so unbounded retries can turn a slowdown into an outage.",
-    "Setting one limit by hand and forgetting it. The right concurrency limit moves with traffic and hardware, so hand-set limits go stale, especially across many services."
+    "Trust in the probes. A half-open breaker tests the service at a trickle. Fast, healthy probes do not show how the service copes when the full load returns.",
+    "Retries without limits. Each retry adds load to a dependency that already struggles, so unbounded retries can turn a slowdown into an outage.",
+    "One limit that you set by hand and forget. The right concurrency limit changes with traffic and hardware. Hand-set limits become out of date, especially across many services."
   ]
 }

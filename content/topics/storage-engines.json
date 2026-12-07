@@ -4,17 +4,17 @@
   "shortTitle": "Storage Engines",
   "group": "Data",
   "interviewRelevance": "core",
-  "concept": "A storage engine is the layer of a database that decides how data is laid out on disk and how it is found, changed and removed. B-tree engines keep sorted pages and update them in place; LSM-tree engines collect writes in memory, write them out as immutable sorted files and merge the files in the background. The choice moves cost between reads, writes, disk space and background work.",
+  "concept": "A storage engine is the layer of a database that decides how data is laid out on disk. It also decides how the database finds, changes and removes data. A B-tree engine keeps sorted pages and updates them in place. An LSM-tree engine collects writes in memory, writes them as immutable sorted files and merges the files in the background. The choice moves cost between reads, writes, disk space and background work.",
   "prerequisites": [
     "databases",
     "transactions-and-mvcc"
   ],
   "summary": {
     "points": [
-      "A storage engine decides how a database lays rows out on disk, and B-trees and LSM-trees move cost between reads, writes and space.",
-      "Meta found InnoDB wasted 25% to 30% of each block, and its LSM-tree engine made instances 62.3% smaller for the same data.",
-      "Discord's Cassandra nodes fell behind on compaction, and moving to ScyllaDB cut 177 nodes to 72.",
-      "An LSM-tree buffers writes in memory, flushes sorted files and merges them later, trading cheap writes for extra read checks and background work."
+      "A storage engine decides how a database lays rows out on disk. B-trees and LSM-trees move cost between reads, writes and space.",
+      "Meta found that InnoDB wasted 25% to 30% of each block. Its LSM-tree engine made instances 62.3% smaller for the same data.",
+      "Discord's Cassandra nodes could not keep up with compaction. A move to ScyllaDB cut the cluster from 177 nodes to 72.",
+      "An LSM-tree holds writes in memory, flushes sorted files and merges them later. Writes are cheap, but reads check more files and the merges use resources."
     ],
     "figures": [
       {
@@ -29,20 +29,20 @@
       }
     ]
   },
-  "thirtySeconds": "A storage engine decides how data is laid out on disk and how it is found and changed. A B-tree updates sorted pages in place. An LSM-tree writes to a log and a memtable, flushes immutable sorted files, and merges them in the background, so a write is an append but a read may check several files. A delete is only a marker until compaction reaches it. Discord's 2023 post says moving messages from Cassandra to ScyllaDB cut the cluster from 177 nodes to 72 nodes.",
+  "thirtySeconds": "A storage engine decides how data is laid out on disk and how the database finds and changes it. A B-tree updates sorted pages in place. An LSM-tree writes to a log and a memtable, flushes immutable sorted files and merges them in the background. A write is an append, but a read can check several files. A delete is only a marker until compaction reaches it. Discord's 2023 post says that the move from Cassandra to ScyllaDB cut the cluster from 177 nodes to 72 nodes.",
   "prerequisiteReasons": {
-    "databases": "Storage Engines takes from databases the tables and rows that a database stores, since an engine decides how that data reaches the disk.",
-    "transactions-and-mvcc": "Engines are tested on how they keep many versions of a row and honour isolation levels, which is the transaction and MVCC machinery they must support."
+    "databases": "A storage engine decides how the tables and rows of a database reach the disk. Learn the databases topic first to know what the engine stores.",
+    "transactions-and-mvcc": "An engine must keep many versions of a row and support isolation levels. The transactions and MVCC topic explains this work."
   },
   "lesson": {
     "why": {
       "outcome": "After this you can explain why databases offer more than one storage engine and what each one costs.",
-      "body": "Every database has to answer two questions about its data: where does a row live on disk, and what happens on disk when it changes. The part that answers them is the storage engine. Two designs cover most of the field. A B-tree engine keeps data in sorted pages and changes a page where it lives. An LSM-tree engine never edits a file: it collects writes in memory, writes them out as sorted files and merges the files in the background.\n\nThe choice stops being academic when hardware or workload changes. Meta ran its main user database on InnoDB, a B-tree engine, and when it moved from spinning disks to flash, the limit changed from operations per second to storage capacity. 25% to 30% of each block was wasted, and changing one row rewrote a whole 8 KB page. Discord ran its messages on Cassandra, an LSM-tree database, and spent more and more on-call time keeping up with background merging and with the garbage collector of the language it was written in (the runtime's cleaner of unused memory). Both teams changed engines and both got better results, after they understood what the new design would charge them.",
+      "body": "A database must answer two questions about its data. Where does a row live on disk? What happens on disk when the row changes? The storage engine answers both. Two designs cover most engines. A B-tree engine keeps data in sorted pages and changes a page where it is. An LSM-tree engine never edits a file. It collects writes in memory, writes them as sorted files and merges the files in the background.\n\nThe choice matters when the hardware or the workload changes. Meta ran its main user database on InnoDB, a B-tree engine. When the servers moved from spinning disks to flash, the limit changed from operations per second to storage capacity. InnoDB wasted 25% to 30% of each block. Discord stored messages in Cassandra, an LSM-tree database. Its engineers spent more and more on-call time on background merges. They also spent time on the garbage collector, the part of the Java runtime that frees unused memory. Both teams changed engines and both got better results. First they learned what the new design charges.",
       "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-se-why-t\" class=\"dg\"><title id=\"dg-se-why-t\">Two storage engine designs: a B-tree engine changes a sorted page where it lives, while an LSM-tree engine collects writes in memory, writes sorted files and merges them in the background.</title><defs><marker id=\"dg-se-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"16\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">B-tree engine</text><rect x=\"12\" y=\"26\" width=\"160\" height=\"56\" class=\"dg-box\"/><text x=\"92\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Change one row</text><rect x=\"190\" y=\"26\" width=\"170\" height=\"56\" class=\"dg-box\"/><text x=\"275\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Rewrite its whole</text><text x=\"275\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">page in place</text><rect x=\"378\" y=\"26\" width=\"170\" height=\"56\" class=\"dg-box\"/><text x=\"463\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Pages stay</text><text x=\"463\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sorted</text><path d=\"M172,54 L190,54\" class=\"dg-line\" marker-end=\"url(#dg-se-why-a)\"/><path d=\"M360,54 L378,54\" class=\"dg-line\" marker-end=\"url(#dg-se-why-a)\"/><text x=\"12\" y=\"122\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">LSM-tree engine</text><rect x=\"12\" y=\"132\" width=\"160\" height=\"56\" class=\"dg-box\"/><text x=\"92\" y=\"156\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Collect writes</text><text x=\"92\" y=\"173\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in memory</text><rect x=\"190\" y=\"132\" width=\"170\" height=\"56\" class=\"dg-box\"/><text x=\"275\" y=\"156\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Write sorted files,</text><text x=\"275\" y=\"173\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">never edit one</text><rect x=\"378\" y=\"132\" width=\"170\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"463\" y=\"156\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Merge the files</text><text x=\"463\" y=\"173\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in the background</text><path d=\"M172,160 L190,160\" class=\"dg-line\" marker-end=\"url(#dg-se-why-a)\"/><path d=\"M360,160 L378,160\" class=\"dg-line\" marker-end=\"url(#dg-se-why-a)\"/></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can describe a B-tree and an LSM-tree in one picture each and say where each one pays.",
-      "body": "Think of two ways to keep an address book. A B-tree is a bound book with a page for each part of the alphabet. To change an entry you open its page and rewrite it in place. Finding anything is quick, but a small change still touches a whole page, and pages fill unevenly, so some are left half empty.\n\nAn LSM-tree is a stack of notebooks. New entries go on a scratch pad, and a log beside it records them so a crash loses nothing. When the pad is full you copy it neatly into a new sorted notebook and put it on the pile. Nothing is ever erased in place. To look something up you check the scratch pad and then each notebook from newest to oldest, and now and then you merge notebooks into bigger ones so the pile stays short and old, overwritten entries finally disappear.\n\nThat difference explains the trade-offs in this topic. The B-tree pays when it writes (edit pages in place, leave gaps for later inserts) but reads cheaply. The LSM-tree writes cheaply and sequentially and pays later: reads may check several files, and the merging uses disk and CPU in the background.",
+      "body": "Think of two ways to keep an address book. A B-tree is a bound book with one page for each part of the alphabet. To change an entry, you open its page and rewrite it in place. A search is fast. A small change touches a whole page. Pages fill unevenly, so some pages stay half empty.\n\nAn LSM-tree is a stack of notebooks. You write new entries on a scratch pad. A log beside the pad records them, so a crash loses nothing. When the pad is full, you copy it in order into a new sorted notebook and put it on the pile. You never erase an entry in place. To look up an entry, you check the scratch pad and then each notebook from newest to oldest. From time to time you merge notebooks into bigger ones. The pile stays short and old entries finally disappear.\n\nThis difference explains the trade-offs in this topic. The B-tree pays when it writes, because it edits pages in place and leaves gaps for later inserts. Its reads are cheap. The LSM-tree writes cheaply and in sequence. It pays later. A read can check several files, and the merges use disk and CPU in the background.",
       "diagram": "<svg viewBox=\"0 0 560 296\" role=\"img\" aria-labelledby=\"dg-se-model-t\" class=\"dg\"><title id=\"dg-se-model-t\">Two storage engines side by side. A B-tree keeps data in pages and rewrites a page where it lives, so a read is one walk down the tree but a small change rewrites a whole page. An LSM-tree writes to a memory buffer and a log, flushes sorted files, and merges them into larger levels in the background, so writes are cheap and reads look in several places.</title><defs><marker id=\"dg-se-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"135\" y=\"22\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">B-tree: edit pages in place</text><rect x=\"80\" y=\"38\" width=\"110\" height=\"32\" class=\"dg-box\"/><text x=\"135\" y=\"56.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">root page</text><rect x=\"10\" y=\"110\" width=\"78\" height=\"38\" class=\"dg-box\"/><text x=\"49\" y=\"131.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">page</text><rect x=\"97\" y=\"110\" width=\"78\" height=\"38\" class=\"dg-box\"/><text x=\"136\" y=\"131.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">page</text><rect x=\"184\" y=\"110\" width=\"78\" height=\"38\" class=\"dg-box\"/><text x=\"223\" y=\"131.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">page</text><rect x=\"97\" y=\"110\" width=\"78\" height=\"38\" class=\"dg-box dg-accent\"/><text x=\"136\" y=\"123\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">page</text><text x=\"136\" y=\"139\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">rewritten</text><path d=\"M110,70 L50,108\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><path d=\"M135,70 L136,108\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><path d=\"M160,70 L222,108\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><text x=\"135\" y=\"178\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">write: change the page where it lives</text><text x=\"135\" y=\"196\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">read: one walk down the tree</text><text x=\"135\" y=\"214\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">cost: half-empty pages, whole-page writes</text><path d=\"M280,16 L280,290\" class=\"dg-line dg-dashed\"/><text x=\"420\" y=\"22\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">LSM-tree: append, then merge</text><rect x=\"296\" y=\"38\" width=\"110\" height=\"32\" class=\"dg-box dg-accent\"/><text x=\"351\" y=\"56.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">memtable</text><rect x=\"424\" y=\"38\" width=\"126\" height=\"32\" class=\"dg-box\"/><text x=\"487\" y=\"56.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">write-ahead log</text><rect x=\"296\" y=\"98\" width=\"254\" height=\"30\" class=\"dg-box\"/><text x=\"423\" y=\"115.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">level 0: newly flushed files</text><rect x=\"296\" y=\"144\" width=\"254\" height=\"30\" class=\"dg-box\"/><text x=\"423\" y=\"161.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">level 1: merged, larger</text><rect x=\"296\" y=\"190\" width=\"254\" height=\"30\" class=\"dg-box\"/><text x=\"423\" y=\"207.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">level 2: merged, larger still</text><path d=\"M351,70 L351,96\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><path d=\"M423,128 L423,142\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><path d=\"M423,174 L423,188\" class=\"dg-line\" marker-end=\"url(#dg-se-model-a)\"/><text x=\"480\" y=\"140\" class=\"dg-note\" text-anchor=\"start\" font-size=\"10\">merge</text><text x=\"420\" y=\"244\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">write: append to the log and to memory</text><text x=\"420\" y=\"262\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">read: look in the newest data first</text><text x=\"420\" y=\"280\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">cost: merging in the background</text></svg>"
     },
     "howItWorks": {
@@ -50,90 +50,90 @@
       "steps": [
         {
           "step": "A write goes to a log and to memory",
-          "explanation": "The engine appends the change to a write-ahead log on disk, so a crash cannot lose it, and inserts it into the memtable, a sorted structure in memory. Neither step edits an existing file."
+          "explanation": "The engine appends the change to a write-ahead log on disk, so a crash cannot lose it. It also inserts the change into the memtable, a sorted structure in memory. Neither step edits an existing file."
         },
         {
           "step": "A full memtable becomes a sorted file",
-          "explanation": "When the memtable reaches its size limit it is frozen and written out as a sorted, immutable file, often called an SSTable. The part of the log it covered can then be deleted. Files are never edited afterwards."
+          "explanation": "When the memtable reaches its size limit, the engine freezes it and writes it as a sorted, immutable file. Many people call this file an SSTable. The engine can then delete the part of the log that the file covers. Nobody edits the file later."
         },
         {
           "step": "A read looks in the newest data first",
-          "explanation": "The engine checks the memtable, then the files from newest to oldest, because newer data wins. A Bloom filter beside each file is a small summary that says a key is definitely absent or maybe present, so most files are skipped. A B-tree does one walk from root to leaf."
+          "explanation": "The engine checks the memtable, then the files from newest to oldest, because newer data wins. A Bloom filter beside each file says that a key is absent or maybe present. The engine skips most files. A B-tree does one walk from root to leaf."
         },
         {
           "step": "Compaction merges files",
-          "explanation": "Files are grouped into levels that grow in size. The engine picks files from one level and merges them with the overlapping files in the next, keeping the result sorted and dropping overwritten values and deleted keys. This keeps reads short but rewrites the same data several times."
+          "explanation": "Files form levels that grow in size. The engine merges files from one level with the overlapping files in the next level. The result stays sorted. The merge drops overwritten values and deleted keys. Reads stay short, but the engine rewrites the same data several times."
         },
         {
           "step": "A delete is a write",
-          "explanation": "Because files are never edited, a delete writes a marker, called a tombstone, that hides older versions of the key. Only compaction, once it reaches the oldest data, removes the marker and the values under it. Many tombstones slow range scans."
+          "explanation": "Files are never edited, so a delete writes a marker called a tombstone. The tombstone hides older versions of the key. Compaction removes the tombstone and the values under it when it reaches the oldest data. Many tombstones slow range scans."
         },
         {
           "step": "Count the three amplifications",
-          "explanation": "Write amplification is the bytes written to disk for each byte the application writes; read amplification is how many places a read must look; space amplification is the disk used for each byte of live data. A B-tree rewrites a whole page for a small change and wastes space in half-empty pages. An LSM-tree rewrites data during compaction and keeps stale data until it is merged. No engine wins all three."
+          "explanation": "Write amplification is the bytes written to disk for each byte that the application writes. Read amplification is the number of places that a read must check. Space amplification is the disk used for each byte of live data. A B-tree wastes space in half-empty pages. An LSM-tree rewrites data during compaction and keeps stale data until the merge. No engine wins all three."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 206\" role=\"img\" aria-labelledby=\"dg-se-how-t\" class=\"dg\"><title id=\"dg-se-how-t\">The life of a write in an LSM-tree: it is logged and put in the memtable, flushed to a sorted file when the memtable fills, and later merged into deeper levels by compaction. A read checks the memtable and then the files from newest to oldest, skipping files with a Bloom filter. A delete writes a marker that compaction later removes.</title><defs><marker id=\"dg-se-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"10\" y=\"34\" width=\"150\" height=\"58\" class=\"dg-box dg-accent\"/><text x=\"85\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">1. Write</text><text x=\"85\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">log + memtable</text><rect x=\"205\" y=\"34\" width=\"150\" height=\"58\" class=\"dg-box\"/><text x=\"280\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">2. Flush</text><text x=\"280\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sorted file, level 0</text><rect x=\"400\" y=\"34\" width=\"150\" height=\"58\" class=\"dg-box\"/><text x=\"475\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">3. Compact</text><text x=\"475\" y=\"73\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">merge into levels</text><path d=\"M160,63 L203,63\" class=\"dg-line\" marker-end=\"url(#dg-se-how-a)\"/><path d=\"M355,63 L398,63\" class=\"dg-line\" marker-end=\"url(#dg-se-how-a)\"/><text x=\"85\" y=\"110\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">append, then insert in memory</text><text x=\"280\" y=\"110\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">when the memtable is full</text><text x=\"475\" y=\"110\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">drops old and deleted entries</text><rect x=\"10\" y=\"130\" width=\"540\" height=\"40\" class=\"dg-box\"/><text x=\"280\" y=\"152\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">Read: memtable, then files newest to oldest; Bloom filters skip files</text><text x=\"280\" y=\"194\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A delete is a write: a marker hides older values until compaction removes both</text></svg>"
     },
     "workedExample": {
-      "outcome": "After this you can walk through a real engine decision, the measurements it needs and the checks to run before switching.",
+      "outcome": "After this you can walk through a real engine decision, the measurements it needs and the checks to run before a switch.",
       "steps": [
         {
           "step": "Find the real bottleneck",
-          "explanation": "Meta's UDB servers (its main user database) moved to flash, where the limit was no longer operations per second but capacity. Turning on InnoDB compression had saved about half the space, which was not enough, and 25% to 30% of each block was lost to fragmentation."
+          "explanation": "The UDB servers of Meta, its main user database, moved to flash. The limit changed from operations per second to capacity. InnoDB compression saved about 50% of the space, which was not enough. Fragmentation wasted 25% to 30% of each block."
         },
         {
           "step": "Set a goal you can measure",
-          "explanation": "Meta aimed to halve the number of UDB servers. That meant the new engine had to use no more than half the space of compressed InnoDB while keeping CPU and I/O comparable."
+          "explanation": "Meta wanted to cut the number of UDB servers by 50%. The new engine therefore needed no more than 50% of the space of compressed InnoDB. CPU and I/O had to stay comparable."
         },
         {
           "step": "Check the read path honestly",
-          "explanation": "LSM-tree reads were expected to use more CPU, and Meta expected matching InnoDB's CPU, not I/O, to be the hardest part. Range queries were slower than InnoDB's at first. Meta added prefix Bloom filters so range scans skip files, bytewise-comparable keys, and a reverse key order that made common descending scans about 15% faster."
+          "explanation": "Meta expected that an LSM-tree needs more CPU for reads. Matching the CPU use of InnoDB was the hardest part. At first, range queries were slower than in InnoDB. Meta added prefix Bloom filters so that range scans skip files. It also used bytewise-comparable keys and a reverse key order. The reverse order made descending scans about 15% faster."
         },
         {
-          "step": "Replay real traffic before switching",
-          "explanation": "Meta captured production queries from an InnoDB replica and replayed them against a test MyRocks replica (MyRocks is MySQL running on an LSM-tree engine), and ran a tool that compared the data each engine returned. Behaviour differences showed up here, such as repeatable read being implemented as snapshot isolation (isolation levels are rules for what one transaction can see of another's changes), which raised errors until queries were reviewed."
+          "step": "Replay real traffic before the switch",
+          "explanation": "Meta captured production queries from an InnoDB replica and replayed them on a test MyRocks replica. MyRocks is MySQL on an LSM-tree engine. A second tool compared the data that the two engines returned. The tests showed a difference in isolation. MyRocks runs repeatable read as snapshot isolation, so some queries returned errors until Meta reviewed them."
         },
         {
           "step": "Measure, then keep watching",
-          "explanation": "MyRocks instances ended up at 37.7% of the InnoDB size and were nearly 40% more CPU efficient on replicas that only applied writes. The watching never stops: Discord's migration stalled on tombstones that had never been compacted, and compacting that range finished it."
+          "explanation": "MyRocks instances were 37.7% of the size of InnoDB instances. On replicas that only applied writes, MyRocks was nearly 40% more CPU efficient. The watch never stops. The Discord migration stalled on tombstones that Cassandra never compacted. Compaction of that range finished the migration."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 130\" role=\"img\" aria-labelledby=\"dg-se-ex-t\" class=\"dg\"><title id=\"dg-se-ex-t\">Five steps for moving an engine: find the real bottleneck, set a size goal, check the read path, run shadow traffic through both engines, then measure and keep watching compaction and deletes.</title><defs><marker id=\"dg-se-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"8\" y=\"36\" width=\"104\" height=\"54\" class=\"dg-box\"/><text x=\"60\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Find the</text><text x=\"60\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">bottleneck</text><text x=\"60\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">capacity, not IOPS</text><path d=\"M112,63 L116,63\" class=\"dg-line\" marker-end=\"url(#dg-se-ex-a)\"/><rect x=\"118\" y=\"36\" width=\"104\" height=\"54\" class=\"dg-box\"/><text x=\"170\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Set a</text><text x=\"170\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">size goal</text><text x=\"170\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">half the space</text><path d=\"M222,63 L226,63\" class=\"dg-line\" marker-end=\"url(#dg-se-ex-a)\"/><rect x=\"228\" y=\"36\" width=\"104\" height=\"54\" class=\"dg-box\"/><text x=\"280\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Check the</text><text x=\"280\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">read path</text><text x=\"280\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">Bloom filters, CPU</text><path d=\"M332,63 L336,63\" class=\"dg-line\" marker-end=\"url(#dg-se-ex-a)\"/><rect x=\"338\" y=\"36\" width=\"104\" height=\"54\" class=\"dg-box\"/><text x=\"390\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shadow</text><text x=\"390\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">real traffic</text><text x=\"390\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">same queries, both engines</text><path d=\"M442,63 L446,63\" class=\"dg-line\" marker-end=\"url(#dg-se-ex-a)\"/><rect x=\"448\" y=\"36\" width=\"104\" height=\"54\" class=\"dg-box dg-accent\"/><text x=\"500\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Measure,</text><text x=\"500\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">then watch</text><text x=\"500\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">compaction, deletes</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three common storage-engine mistakes.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-se-mist-t\" class=\"dg\"><title id=\"dg-se-mist-t\">Three storage engine mistakes: assuming a B-tree is always the safe default, treating compaction as free, and forgetting that a delete is a write.</title><defs><marker id=\"dg-se-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B-tree assumed always safe</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">25% to 30% of each block wasted;</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a row change rewrote 8 KB</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-se-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Compaction treated as</text><text x=\"134\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">free housekeeping</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Nodes fell behind, reads got</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">costlier, nodes cycled out</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-se-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Forgot a delete is a write</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Marker stays until compaction:</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">migration stalled at 99.9999%</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-se-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can check you understand how B-trees and LSM-trees trade reads, writes and space.",
+    "checkOutcome": "After this you can check that you understand how B-trees and LSM-trees trade reads, writes and space.",
     "quiz": [
       {
-        "question": "A team moves its database to flash drives and finds that storage space, not drive speed, is now the limit. Which B-tree weakness do they look at first?",
+        "question": "A team moves its database to flash drives. Storage space, not drive speed, is now the limit. Which B-tree weakness does the team check first?",
         "options": [
           "The cost of merging files in the background",
           "Pages left partly empty by random writes and page splits",
           "Pauses from the garbage collector of the engine's language"
         ],
         "correct": 1,
-        "why": "Pages that split and refill unevenly leave gaps, and Meta measured 25% to 30% of each InnoDB block wasted this way, which matters most when capacity is the limit.",
+        "why": "Pages that split and refill unevenly leave gaps. Meta measured that InnoDB wasted 25% to 30% of each block. This matters most when capacity is the limit.",
         "wrong": [
-          "Merging files is a cost of an LSM-tree, and the engine in this question is a B-tree.",
+          "Merging files is a cost of an LSM-tree. The engine in this question is a B-tree.",
           "",
-          "A garbage collector is a runtime cost of engines written in languages such as Java; it does not explain empty space inside B-tree pages."
+          "A garbage collector is a runtime cost of engines in languages such as Java. It does not explain empty space inside B-tree pages."
         ],
         "teaches": "why"
       },
       {
-        "question": "In the stack-of-notebooks picture of an LSM-tree, what plays the part of the scratch pad where new entries land first?",
+        "question": "In the stack-of-notebooks picture of an LSM-tree, what is the scratch pad where new entries land first?",
         "options": [
           "The newest level of sorted files, written to disk at the last flush",
           "The memtable, a sorted buffer in memory",
-          "A Bloom filter that is kept beside every sorted file"
+          "A Bloom filter that the engine keeps beside every sorted file"
         ],
         "correct": 1,
-        "why": "New writes go into the memtable and are also appended to a write-ahead log, so a crash cannot lose them. The memtable later becomes a sorted file.",
+        "why": "New writes go into the memtable. The engine also appends them to a write-ahead log, so a crash cannot lose them. Later the memtable becomes a sorted file.",
         "wrong": [
-          "The newest files are the first notebook on the pile, but they only exist after the scratch pad has been flushed.",
+          "The newest files are the first notebook on the pile. They exist only after the engine flushes the scratch pad.",
           "",
-          "A Bloom filter is a small summary that helps a read skip a file; it holds no entries of its own."
+          "A Bloom filter is a small summary that helps a read skip a file. It holds no entries."
         ],
         "teaches": "model"
       },
@@ -141,63 +141,63 @@
         "question": "Why does a read from an LSM-tree usually cost more than a read from a B-tree?",
         "options": [
           "It can need a look in the memtable and in several files",
-          "Its files are stored in no particular order, so it must scan them all",
-          "Each read has to wait until the background compaction finishes"
+          "Its files have no order, so it must scan them all",
+          "Each read must wait until the background compaction ends"
         ],
         "correct": 0,
-        "why": "The key may be in the memtable or in any of several sorted files, so the engine checks the newest data first and uses Bloom filters to skip files. A B-tree walks one path from root to leaf.",
+        "why": "The key can be in the memtable or in any of several sorted files. The engine checks the newest data first and uses Bloom filters to skip files. A B-tree walks one path from root to leaf.",
         "wrong": [
           "",
-          "The files are sorted, which is what makes binary search and merging possible.",
-          "Compaction runs in the background and reads do not wait for it, although a backlog makes reads slower."
+          "The files have an order. This makes binary search and merges possible.",
+          "Compaction runs in the background and reads do not wait for it. A backlog of compaction makes reads slower."
         ],
         "teaches": "how"
       },
       {
-        "question": "What does deleting a key actually do inside an LSM-tree?",
+        "question": "What does a delete of a key do inside an LSM-tree?",
         "options": [
-          "It erases the entry from the sorted file that holds it, in place",
-          "It rewrites the whole level so the key disappears at once, everywhere",
+          "It erases the entry from the sorted file that holds it",
+          "It rewrites the whole level so the key disappears everywhere at once",
           "It writes a marker that hides older values until compaction"
         ],
         "correct": 2,
-        "why": "Files are never edited, so a delete is a new write: a tombstone that hides older values. Compaction removes the tombstone and the values it hides when it reaches them.",
+        "why": "Files are never edited, so a delete is a new write. The tombstone hides older values. Compaction removes the tombstone and the values under it when it reaches them.",
         "wrong": [
-          "Sorted files are immutable, so an entry cannot be erased in place.",
-          "Rewriting a level for every delete would make deletes far more expensive than writes.",
+          "Sorted files are immutable, so the engine cannot erase an entry in place.",
+          "A rewrite of a level for every delete would make deletes much more expensive than writes.",
           ""
         ],
         "teaches": "how"
       },
       {
-        "question": "Meta wanted to cut the number of UDB database servers in half. What did that require of the new engine?",
+        "question": "Meta wanted to cut the number of UDB database servers by 50%. What did this need from the new engine?",
         "options": [
-          "Writes faster than InnoDB, whatever the CPU cost",
-          "Using no more than half the space of compressed InnoDB, with CPU and I/O about the same",
+          "Writes faster than InnoDB at any CPU cost",
+          "No more than half the space of compressed InnoDB, with about the same CPU and I/O",
           "A new query language for the applications"
         ],
         "correct": 1,
-        "why": "The goal was to halve the fleet, so the engine had to fit the same data in half the space while keeping CPU and I/O comparable. Meta measured instances at 37.7% of the InnoDB size.",
+        "why": "The goal was to halve the number of servers. The engine had to fit the same data in half the space and keep CPU and I/O comparable. Meta measured instances at 37.7% of the InnoDB size.",
         "wrong": [
-          "Write speed was not the target, and extra CPU would have cancelled the saving in servers.",
+          "Write speed was not the target. Extra CPU use would cancel the saving in servers.",
           "",
-          "The point of a pluggable engine was to keep SQL and the client protocol unchanged."
+          "A pluggable engine keeps SQL and the client protocol unchanged. This was the purpose of the design."
         ],
         "teaches": "example"
       },
       {
-        "question": "Discord's migration to ScyllaDB stuck at 99.9999% complete. What was holding up the last ranges?",
+        "question": "The Discord migration to ScyllaDB stopped at 99.9999% complete. What held up the last ranges?",
         "options": [
-          "Large ranges of tombstones that had never been compacted away",
-          "Hot partitions that could not be read at all",
+          "Large ranges of tombstones that nobody had compacted",
+          "Hot partitions that nothing could read",
           "A garbage collection pause in the new cluster"
         ],
         "correct": 0,
-        "why": "Deletion markers stay until compaction reaches them, and the migrator timed out reading ranges full of them. Compacting that range finished the migration within seconds.",
+        "why": "Deletion markers stay until compaction reaches them. The migrator timed out when it read ranges full of tombstones. Compaction of that range finished the migration within seconds.",
         "wrong": [
           "",
-          "A hot partition slows reads but was not what stopped the migrator in the last ranges.",
-          "ScyllaDB has no garbage collector; the old Cassandra cluster was the one with garbage collection pauses."
+          "A hot partition slows reads. It did not stop the migrator in the last ranges.",
+          "ScyllaDB has no garbage collector. The old Cassandra cluster had garbage collection pauses."
         ],
         "teaches": "mistakes"
       }
@@ -209,37 +209,37 @@
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 225\" role=\"img\" aria-labelledby=\"dg-se-ex1-sk-t\" class=\"dg\"><title id=\"dg-se-ex1-sk-t\">Model answer: run the same traffic through both a B-tree and an LSM-tree engine and compare instance size, CPU time, tail read latency and bytes written before deciding.</title><defs><marker id=\"dg-se-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"84\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"105.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Same production</text><text x=\"89\" y=\"121.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">traffic</text><rect x=\"210\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"285\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B-tree engine</text><rect x=\"210\" y=\"138\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"285\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">LSM-tree engine</text><rect x=\"396\" y=\"66\" width=\"150\" height=\"82\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Compare: instance</text><text x=\"471\" y=\"103.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">size, CPU time,</text><text x=\"471\" y=\"119.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">tail read latency,</text><text x=\"471\" y=\"135.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">bytes written</text><path d=\"M164,99 L187,99 L187,55 L210,55\" class=\"dg-line\" marker-end=\"url(#dg-se-ex1-sk-a)\"/><path d=\"M164,119 L187,119 L187,163 L210,163\" class=\"dg-line\" marker-end=\"url(#dg-se-ex1-sk-a)\"/><path d=\"M360,55 L378,55 L378,82 L396,82\" class=\"dg-line\" marker-end=\"url(#dg-se-ex1-sk-a)\"/><path d=\"M360,163 L378,163 L378,132 L396,132\" class=\"dg-line\" marker-end=\"url(#dg-se-ex1-sk-a)\"/><text x=\"280\" y=\"215\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">decide with those numbers, not the design&#x27;s reputation</text></svg>",
-        "prompt": "A table of events is written all day and read mostly by key. It sits on flash drives, and disk space is now the limit. Which engine family do you try first, and what do you measure before switching?",
-        "answer": "Try an LSM-tree engine, because it avoids in-place updates and fragmentation and compresses well. Before switching, run the same traffic through both engines and compare instance size, CPU time for the same load, read latency at the tail, and bytes written to the drives. Decide with those numbers, not with the design's reputation.",
-        "tradeoffs": "An LSM-tree can save space and write less, but it can use more CPU on reads and range scans, and its background compaction needs headroom.",
+        "prompt": "A table of events receives writes all day. Applications mostly read it by key. It sits on flash drives, and disk space is now the limit. Which engine family do you try first? What do you measure before the switch?",
+        "answer": "Try an LSM-tree engine. It avoids in-place updates and fragmentation, and it compresses well. Before the switch, run the same traffic through both engines. Compare the instance size, the CPU time for the same load, the read latency at the tail and the bytes written to the drives. Decide with these numbers, not with the reputation of the design.",
+        "tradeoffs": "An LSM-tree can save space and write less. It can use more CPU for reads and range scans, and its background compaction needs spare capacity.",
         "wrongAnswers": [
           "Switching because LSM-trees are newer.",
-          "Measuring only space and skipping CPU and read latency.",
-          "Assuming the B-tree engine has no wasted space because it updates in place."
+          "Measure only space and skip CPU and read latency.",
+          "Assuming that the B-tree engine wastes no space because it updates in place."
         ],
         "teaches": "example"
       },
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 245\" role=\"img\" aria-labelledby=\"dg-se-ex2-sk-t\" class=\"dg\"><title id=\"dg-se-ex2-sk-t\">Model answer: add replicas on the new engine beside the old ones, replay captured production queries against them and compare results, run the new engine on a minority of replicas, and change primaries last.</title><defs><marker id=\"dg-se-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"88\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"109.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary stays on</text><text x=\"89\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the old engine</text><text x=\"89\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">until peak load</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replicas on</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the old engine</text><rect x=\"205\" y=\"150\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replicas on the</text><text x=\"280\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">new engine, a</text><text x=\"280\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">minority, months</text><rect x=\"396\" y=\"150\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replay captured</text><text x=\"471\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">queries, compare</text><text x=\"471\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">returned data</text><path d=\"M164,103 L185,103 L185,45 L205,45\" class=\"dg-line\" marker-end=\"url(#dg-se-ex2-sk-a)\"/><path d=\"M164,139 L185,139 L185,183 L205,183\" class=\"dg-line\" marker-end=\"url(#dg-se-ex2-sk-a)\"/><path d=\"M355,183 L396,183\" class=\"dg-line\" marker-end=\"url(#dg-se-ex2-sk-a)\"/><text x=\"280\" y=\"236\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">change primaries only after the new engine has run through peak</text></svg>",
-        "prompt": "A fleet of replicated MySQL shards uses a B-tree engine. You want to try an LSM-tree engine without risking the data. Describe a rollout you can undo.",
-        "answer": "Keep the SQL layer and replication as they are and add replicas that use the new engine beside the old ones, so a few replica sets run both and can be compared continuously. Capture production queries and replay them against a test replica of the new engine, compare the data the two engines return, and review queries whose behaviour changes, such as ones that depend on gap locks (locks on the space between index entries). Run the new engine on a minority of replicas for months, keep the primary on the old engine until it has run through peak load, and only then change primaries.",
-        "tradeoffs": "Running two engines costs extra servers and attention for a while, but it makes every step reversible and gives you real comparison data.",
+        "prompt": "A fleet of replicated MySQL shards uses a B-tree engine. You want to try an LSM-tree engine without risk to the data. Describe a rollout that you can undo.",
+        "answer": "Keep the SQL layer and replication as they are. Add replicas that use the new engine beside the old replicas, so some replica sets run both engines. Capture production queries and replay them on a test replica of the new engine. Compare the data that the two engines return. Review the queries that behave differently, such as queries that depend on gap locks, which are locks on the space between index entries. Run the new engine on a minority of replicas for months. Keep the primary on the old engine until it has run through peak load. Then change the primaries.",
+        "tradeoffs": "Two engines cost extra servers and attention for a time. Every step stays reversible, and you get real comparison data.",
         "wrongAnswers": [
           "Converting every replica and primary in one weekend.",
           "Testing with a synthetic benchmark only.",
-          "Assuming isolation behaviour is identical between engines."
+          "Assuming that isolation behaviour is the same in both engines."
         ],
         "teaches": "how"
       },
       {
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-se-ex3-sk-t\" class=\"dg\"><title id=\"dg-se-ex3-sk-t\">Model answer: check hot partitions, then compaction speed against write rate and tombstones, then whether runtime pauses line up with the spikes, and only then change the engine or add nodes.</title><defs><marker id=\"dg-se-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"220\" height=\"66\" class=\"dg-box\"/><text x=\"124\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">1. Hot partitions?</text><text x=\"124\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">coalesce reads, route</text><text x=\"124\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a key to one instance</text><rect x=\"326\" y=\"20\" width=\"220\" height=\"66\" class=\"dg-box\"/><text x=\"436\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">2. Compaction speed vs</text><text x=\"436\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">write rate; tombstones</text><text x=\"436\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in hot ranges</text><rect x=\"14\" y=\"130\" width=\"220\" height=\"66\" class=\"dg-box\"/><text x=\"124\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">3. Do runtime pauses</text><text x=\"124\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(garbage collector)</text><text x=\"124\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">line up with spikes?</text><rect x=\"326\" y=\"130\" width=\"220\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"436\" y=\"159.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">4. Only then change</text><text x=\"436\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">engine or add nodes</text><path d=\"M234,53 L326,53\" class=\"dg-line\" marker-end=\"url(#dg-se-ex3-sk-a)\"/><path d=\"M436,86 L436,108 L124,108 L124,130\" class=\"dg-line\" marker-end=\"url(#dg-se-ex3-sk-a)\"/><path d=\"M234,163 L326,163\" class=\"dg-line\" marker-end=\"url(#dg-se-ex3-sk-a)\"/></svg>",
-        "prompt": "Your LSM-tree message store keeps falling behind on compaction, and reads get slower while nodes merge. List what you check and in what order.",
-        "answer": "First look for hot partitions, because one very busy key can slow every query on its nodes; coalesce identical reads upstream and route a key to one instance. Then compare compaction throughput with the write rate and look at how many tombstones sit in the hot ranges, since deletes pile up until compaction reaches them. Check whether pauses from the runtime, such as a garbage collector, line up with the latency spikes. Only then consider changing the engine or adding nodes, and plan any migration with reads compared on both sides.",
-        "tradeoffs": "Tuning compaction harder reduces read cost but increases write amplification and background I/O; adding nodes spreads load but does not fix a single hot key.",
+        "prompt": "Your LSM-tree message store falls behind on compaction, and reads get slower while nodes merge. List what you check and in what order.",
+        "answer": "First, look for hot partitions. One very busy key can slow every query on its nodes. Coalesce identical reads upstream and route each key to one instance. Then compare the compaction throughput with the write rate. Count the tombstones in the hot ranges, because deletes pile up until compaction reaches them. Check if pauses of the runtime, such as the garbage collector, match the latency spikes. Only then consider a new engine or more nodes. Plan any migration so that you compare reads on both sides.",
+        "tradeoffs": "More compaction lowers the read cost but raises write amplification and background I/O. More nodes spread the load but do not fix a single hot key.",
         "wrongAnswers": [
-          "Adding nodes first and leaving a hot key as it is.",
+          "Add nodes first and leave a hot key as it is.",
           "Turning compaction off to stop the latency spikes.",
           "Ignoring deletes because they only remove data."
         ],
@@ -248,7 +248,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Storage Engines is a good place to pause and look at the map again. Revisit Indexing to see how the sorted structures here underpin search, or Replication to see how the logs that engines write are copied between machines. Object Storage applies the same on-disk ideas at a larger scale: packing many small objects into big volume files on each drive. Probabilistic Structures goes deeper on the Bloom filters that let an LSM-tree skip files, and on sketches that count with a small fixed amount of memory."
+      "body": "Storage Engines is a good place to look at the map again. Go to Indexing to see how the sorted structures of this topic support search. Go to Replication to see how machines copy the logs that engines write. Object Storage uses the same on-disk ideas at a larger scale. It packs many small objects into big volume files on each drive. Probabilistic Structures goes deeper on the Bloom filters that let an LSM-tree skip files. It also covers sketches that count with a small fixed amount of memory."
     }
   },
   "posts": [
@@ -260,49 +260,49 @@
       "verifiedOn": "2026-10-15",
       "published": "no date shown",
       "edition": "VLDB 2020, PVLDB volume 13, issue 12",
-      "ageNote": "This is a research paper, not a company blog post: the 2020 paper from the Meta engineers who built MyRocks. It is here for a fundamental that has not changed: how a B-tree and an LSM-tree trade space, write cost and read cost on flash. The paper describes the system as of 2020, and the figures are from Meta's own fleet then.",
+      "ageNote": "This is a research paper, not a company blog post. Meta engineers who built MyRocks wrote it in 2020. It teaches a fundamental that has not changed: how B-trees and LSM-trees trade space, write cost and read cost on flash. The figures come from the Meta fleet in 2020.",
       "digest": {
-        "problem": "Meta kept its main social-graph database, UDB, in MySQL on the InnoDB engine and stored tens of petabytes of data in it. When the servers moved from spinning disks to flash, the limit changed from operations per second to storage capacity. InnoDB wasted space, wrote more to flash than it needed to, and sometimes stalled on bursts of writes. The team wanted a smaller engine that wrote less, without rewriting the applications above it.",
-        "constraints": "Many different client applications used UDB, so changing the database interface could take years. The engine had to fit behind MySQL's SQL layer and replication. No LSM-tree database had a proven record on flash at scale when the work began. UDB still served many reads, which an LSM-tree handles worse than a B-tree, and the goal was to use no more than half the space of compressed InnoDB while keeping CPU and I/O close to InnoDB's.",
+        "problem": "Meta kept its main social-graph database, UDB, in MySQL on the InnoDB engine. UDB held tens of petabytes of data. When the servers moved from spinning disks to flash, the limit changed from operations per second to storage capacity. InnoDB wasted space and wrote more to flash than it needed to. It also stalled on bursts of writes. The team wanted a smaller engine that wrote less, without a rewrite of the applications above it.",
+        "constraints": "Many client applications used UDB, so a change to the database interface could take years. The engine had to fit behind the SQL layer and the replication of MySQL. When the work began, no LSM-tree database had a proven record on flash at scale. UDB served many reads, which an LSM-tree handles worse than a B-tree. The goal was to use no more than 50% of the space of compressed InnoDB and keep CPU and I/O close to InnoDB.",
         "walkthrough": [
           {
             "step": "Find what flash changed",
-            "explanation": "Meta added flash in 2010 and dropped disks entirely in 2013. Capacity became the limit, so the team turned on InnoDB compression in 2011. That saved about half the space, which was not enough."
+            "explanation": "Meta started to add flash in 2010 and removed the disks in 2013. Capacity became the limit. The team enabled InnoDB compression in 2011. It saved about 50% of the space, which was not enough."
           },
           {
-            "step": "Name the B-tree's space problems",
-            "explanation": "Index fragmentation wasted 25% to 30% of each block, and defragmenting could not keep up with a steady stream of random writes. Compression was capped because a page had to keep a fixed size, so a page that compressed to 5 KB still used 8 KB. Each row also carried 13 bytes of transaction bookkeeping."
+            "step": "Name the space problems of the B-tree",
+            "explanation": "Index fragmentation wasted 25% to 30% of each block. Defragmentation could not keep up with a steady stream of random writes. Compression had a limit because a block kept a fixed size. If 16 KB of data compressed to 5 KB, the block still used 8 KB. Each row also carried 13 bytes for transactions."
           },
           {
             "step": "Put RocksDB behind MySQL",
-            "explanation": "MyRocks is a MySQL storage engine built on RocksDB, so the SQL layer, client protocols and replication stayed as they were. Writes go to a log and a memtable, flush to sorted files in levels, and compaction merges levels and removes dead data."
+            "explanation": "MyRocks is a MySQL storage engine on RocksDB. The SQL layer, the client protocols and replication stayed the same. Writes go to a log and a memtable. They flush to sorted files in levels. Compaction merges levels and removes dead data."
           },
           {
-            "step": "Close the read-path gaps",
-            "explanation": "A range scan in an LSM-tree needs a seek in every sorted run, so the team added prefix Bloom filters that skip runs with no matching prefix. It also used keys that compare bytewise, a reverse key order so common descending scans read forward, and a SingleDelete marker that can be dropped early so deletes stop slowing scans."
+            "step": "Close the gaps in the read path",
+            "explanation": "A range scan in an LSM-tree needs a seek in every sorted run. The team added prefix Bloom filters that skip runs with no matching prefix. It used keys that compare bytewise. It added a reverse key order, so common descending scans read forward. It added a SingleDelete marker that the engine can drop early, so deletes stop slowing scans."
           },
           {
             "step": "Test on real traffic, then migrate",
-            "explanation": "A tool called MyShadow captured production queries from an InnoDB replica and replayed them against a test MyRocks replica, and a separate tool compared the data returned by InnoDB and MyRocks. Repeatable read behaved differently in the new engine, so some queries produced errors until they were reviewed and moved to read committed where that was safe. In production, each replica set first ran two MyRocks replicas beside four InnoDB ones with an InnoDB primary, for months, before MyRocks became primary. The migration of UDB finished in August 2017."
+            "explanation": "A tool called MyShadow captured production queries from an InnoDB replica and replayed them on a test MyRocks replica. A second tool compared the data that InnoDB and MyRocks returned. Repeatable read behaved differently in MyRocks, so some queries gave errors until the team reviewed them. In production, each replica set first ran two MyRocks replicas beside four InnoDB replicas, with an InnoDB primary, for months. Then MyRocks became the primary. The UDB migration ended in August 2017."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 204\" role=\"img\" aria-labelledby=\"dg-se-myrocks-t\" class=\"dg\"><title id=\"dg-se-myrocks-t\">Meta kept MySQL&#x27;s SQL layer, client protocol and replication, and swapped the storage engine underneath from InnoDB, a B+tree, to MyRocks, an LSM-tree on RocksDB. InnoDB wasted 25 to 30 percent of each block; MyRocks instances were 62.3 percent smaller for the same data.</title><defs><marker id=\"dg-se-myrocks-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"60\" y=\"18\" width=\"440\" height=\"40\" class=\"dg-box\"/><text x=\"280\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">MySQL: SQL, client protocol, replication (unchanged)</text><rect x=\"60\" y=\"112\" width=\"200\" height=\"58\" class=\"dg-box\"/><text x=\"160\" y=\"135\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">InnoDB</text><text x=\"160\" y=\"152\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B+tree, updates in place</text><rect x=\"300\" y=\"112\" width=\"200\" height=\"58\" class=\"dg-box dg-accent\"/><text x=\"400\" y=\"135\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">MyRocks on RocksDB</text><text x=\"400\" y=\"152\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">LSM-tree, sorted files</text><path d=\"M160,58 L160,110\" class=\"dg-line\" marker-end=\"url(#dg-se-myrocks-a)\"/><path d=\"M400,58 L400,110\" class=\"dg-line\" marker-end=\"url(#dg-se-myrocks-a)\"/><path d=\"M262,141 L298,141\" class=\"dg-line\" marker-end=\"url(#dg-se-myrocks-a)\"/><text x=\"280\" y=\"100\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">swap the engine, keep the layers above</text><text x=\"160\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">25 to 30% of each block wasted</text><text x=\"400\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">instances 62.3% smaller</text></svg>",
         "numbers": [
           {
             "value": "62.3% smaller",
-            "meaning": "MyRocks instance size for UDB data compared with compressed InnoDB; instances were 37.7% of the InnoDB size"
+            "meaning": "Size of a MyRocks instance for UDB data against compressed InnoDB. Instances were 37.7% of the InnoDB size"
           },
           {
             "value": "25% to 30%",
-            "meaning": "Share of each InnoDB block wasted by index fragmentation"
+            "meaning": "Share of each InnoDB block that index fragmentation wasted"
           },
           {
             "value": "13 bytes",
-            "meaning": "Per-row transaction overhead in InnoDB, a 6-byte transaction id and a 7-byte roll pointer, against a 7-byte sequence number in RocksDB"
+            "meaning": "Transaction overhead for each row in InnoDB: a 6-byte transaction id and a 7-byte roll pointer. RocksDB uses a 7-byte sequence number"
           },
           {
             "value": "8 KB",
-            "meaning": "InnoDB page size in UDB: changing one row rewrote the whole page, and a page compressed to 5 KB still took 8 KB"
+            "meaning": "InnoDB compressed block size: 16 KB of data that compressed to 5 KB still used 8 KB"
           },
           {
             "value": "nearly 40%",
@@ -310,7 +310,7 @@
           },
           {
             "value": "about 15%",
-            "meaning": "Faster descending scans from the reverse key comparator"
+            "meaning": "Faster descending scans with the reverse key comparator"
           },
           {
             "value": "less than half",
@@ -318,20 +318,20 @@
           },
           {
             "value": "2 of 6",
-            "meaning": "MyRocks instances in each replica set at the start of the migration, beside four InnoDB instances, with the primary kept on InnoDB"
+            "meaning": "MyRocks instances in each replica set at the start of the migration, beside four InnoDB instances. The primary stayed on InnoDB"
           },
           {
             "value": "August 2017",
-            "meaning": "When the migration of UDB from InnoDB to MyRocks was completed"
+            "meaning": "When the UDB migration from InnoDB to MyRocks ended"
           }
         ],
         "tradeoffs": {
-          "chosen": "MyRocks, a MySQL storage engine on RocksDB's LSM-tree, plus new RocksDB features for the read path.",
-          "rejected": "Staying on compressed InnoDB with defragmentation, and moving to a different database that would have meant rewriting the applications.",
-          "why": "An LSM-tree avoids in-place page updates and fragmentation and compresses well, and the pluggable engine kept SQL, client protocols and replication unchanged."
+          "chosen": "MyRocks, a MySQL storage engine on the LSM-tree of RocksDB, plus new RocksDB features for the read path.",
+          "rejected": "Compressed InnoDB with defragmentation, and a move to a different database that needed a rewrite of the applications.",
+          "why": "An LSM-tree avoids in-place page updates and fragmentation, and it compresses well. The pluggable engine kept SQL, the client protocols and replication the same."
         },
-        "failures": "Meta expected an LSM-tree to use more CPU on reads, range queries were slower than InnoDB's at first, and piles of deletion markers slowed range scans until the team added the SingleDelete type. Isolation also differed: MyRocks implements repeatable read as snapshot isolation, where InnoDB used gap locks, so primaries running MyRocks returned visibly more errors until queries were reviewed.",
-        "takeaways": "Choose an engine from the measured bottleneck, keep the layers above it unchanged, replay real traffic before switching, and compare CPU as well as space, because that is where an LSM-tree can lose."
+        "failures": "Meta expected that an LSM-tree uses more CPU for reads. At first, range queries were slower than in InnoDB. Piles of deletion markers slowed range scans until the team added the SingleDelete type. Isolation also differed. MyRocks runs repeatable read as snapshot isolation, and InnoDB used gap locks. Primaries on MyRocks returned visibly more errors until the team reviewed the queries.",
+        "takeaways": "Choose an engine from the measured bottleneck. Keep the layers above it the same. Replay real traffic before the switch. Compare CPU as well as space, because an LSM-tree can lose on CPU."
       }
     },
     {
@@ -345,116 +345,116 @@
         "consistent-hashing"
       ],
       "digest": {
-        "problem": "Discord's messages lived in Cassandra: 12 nodes holding billions of messages in 2017 grew to 177 nodes holding trillions by early 2022. The cluster was high toil. The on-call team was paged often, latency was unpredictable, and some maintenance became too expensive to run.",
-        "constraints": "Messages are partitioned by channel and a time bucket, so a very busy channel becomes a hot partition. Reads and writes use quorum, so one hot partition slows every query to the nodes that hold it. The new database had to take trillions of messages with no downtime, and fast, because the old cluster needed constant firefighting.",
+        "problem": "Discord stored messages in Cassandra. In 2017 the cluster had 12 nodes and billions of messages. At the start of 2022 it had 177 nodes and trillions of messages. The cluster needed much manual work. The on-call team got frequent pages, latency was unpredictable, and some maintenance became too expensive.",
+        "constraints": "Discord partitions messages by channel and a time bucket, so a very busy channel becomes a hot partition. Reads and writes use quorum, so one hot partition slows every query to the nodes that hold it. The new database had to take trillions of messages with no downtime. It also had to come fast, because the old cluster needed constant firefighting.",
         "walkthrough": [
           {
             "step": "See why reads cost more than writes",
-            "explanation": "A Cassandra write goes to a commit log and a memtable and is flushed to disk later. A read has to check the memtable and possibly several SSTables, so it is the more expensive operation, and a hot partition makes it worse."
+            "explanation": "A Cassandra write goes to a commit log and a memtable. Cassandra flushes it to disk later. A read must check the memtable and possibly several SSTables, so a read costs more. A hot partition makes it worse."
           },
           {
             "step": "Watch compaction fall behind",
-            "explanation": "When compactions lagged, reads got more expensive and latency cascaded as a node tried to catch up. Engineers took nodes out of rotation to compact, brought them back to collect hints, and repeated, a routine they called the gossip dance. They also spent a lot of time tuning the JVM's garbage collector, because its pauses caused latency spikes."
+            "explanation": "When compaction lagged, reads cost more and latency cascaded as a node tried to compact. Engineers took a node out of rotation to compact. They brought it back to collect hints and repeated this. They called it the gossip dance. They also spent much time on tuning the garbage collector of the JVM, because its pauses caused latency spikes."
           },
           {
             "step": "Shield the database",
-            "explanation": "New Rust data services sit between the API and the database. They coalesce identical requests so a popular row is read once, and consistent-hash routing by channel ID sends all requests for a channel to the same instance."
+            "explanation": "New data services in Rust sit between the API and the database. They coalesce identical requests, so the database reads a popular row once. Consistent hashing on the channel ID sends all requests for a channel to the same instance."
           },
           {
             "step": "Move to ScyllaDB",
-            "explanation": "ScyllaDB is Cassandra-compatible, written in C++ with a shard-per-core design and no garbage collector. The team waited until the ScyllaDB developers made reverse queries fast enough, then migrated every database, with messages last."
+            "explanation": "ScyllaDB is compatible with Cassandra. The developers wrote it in C++ with a shard-per-core design. It has no garbage collector. The team waited until the ScyllaDB developers made reverse queries fast enough. Then it migrated every database, and the messages last."
           },
           {
-            "step": "Migrate quickly and finish the tail",
-            "explanation": "A first plan with a Spark migrator was estimated at three months. A migrator rewritten in Rust cut the estimate to nine days and ran at up to 3.2 million messages per second. It stalled at 99.9999% on ranges full of tombstones that Cassandra had never compacted away; compacting that range finished it. Reads were compared across both databases before the switch in May 2022."
+            "step": "Migrate fast and finish the tail",
+            "explanation": "The first plan used a Spark migrator and had an estimate of three months. A migrator in Rust cut the estimate to nine days and ran at up to 3.2 million messages per second. It stopped at 99.9999% on ranges full of tombstones that Cassandra never compacted. Compaction of that range finished the work. Discord compared reads on both databases and switched in May 2022."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-se-discord-t\" class=\"dg\"><title id=\"dg-se-discord-t\">Discord put Rust data services between its API and the database to combine reads for hot rows, then moved the messages from 177 Cassandra nodes, which struggled with compaction and garbage collection pauses, to 72 ScyllaDB nodes, which have no garbage collector. Historical message reads went from a p99 of 40 to 125 milliseconds to 15 milliseconds.</title><defs><marker id=\"dg-se-discord-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"10\" y=\"20\" width=\"100\" height=\"36\" class=\"dg-box\"/><text x=\"60\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">API</text><rect x=\"150\" y=\"20\" width=\"150\" height=\"36\" class=\"dg-box\"/><text x=\"225\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Data services</text><rect x=\"340\" y=\"20\" width=\"110\" height=\"36\" class=\"dg-box dg-accent\"/><text x=\"395\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><path d=\"M110,38 L148,38\" class=\"dg-line\" marker-end=\"url(#dg-se-discord-a)\"/><path d=\"M300,38 L338,38\" class=\"dg-line\" marker-end=\"url(#dg-se-discord-a)\"/><text x=\"225\" y=\"76\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"10\">one query per hot row, routed by channel</text><rect x=\"40\" y=\"106\" width=\"210\" height=\"56\" class=\"dg-box\"/><text x=\"145\" y=\"128\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cassandra: 177 nodes</text><text x=\"145\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">compaction and GC trouble</text><rect x=\"320\" y=\"106\" width=\"210\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"425\" y=\"128\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">ScyllaDB: 72 nodes</text><text x=\"425\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no garbage collector</text><path d=\"M250,134 L318,134\" class=\"dg-line\" marker-end=\"url(#dg-se-discord-a)\"/><text x=\"145\" y=\"184\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">historical reads: p99 40 to 125 ms</text><text x=\"425\" y=\"184\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">historical reads: p99 15 ms</text></svg>",
         "numbers": [
           {
             "value": "12 nodes to 177 nodes",
-            "meaning": "Cassandra cluster size for messages, from 2017 to the beginning of 2022, as messages grew from billions to trillions"
+            "meaning": "Size of the Cassandra cluster for messages from 2017 to the start of 2022, while messages grew from billions to trillions"
           },
           {
             "value": "177 nodes to 72 nodes",
-            "meaning": "Cluster size after moving the messages database to ScyllaDB"
+            "meaning": "Cluster size after the move of the messages database to ScyllaDB"
           },
           {
             "value": "9 TB",
-            "meaning": "Disk per ScyllaDB node, up from an average of about 4 TB per Cassandra node"
+            "meaning": "Disk for each ScyllaDB node. Cassandra nodes had an average of about 4 TB"
           },
           {
             "value": "15 ms",
-            "meaning": "Historical message read p99 on ScyllaDB, down from between 40 ms and 125 ms on Cassandra"
+            "meaning": "p99 of historical message reads on ScyllaDB. Cassandra had a p99 between 40 ms and 125 ms"
           },
           {
             "value": "5 ms",
-            "meaning": "Message insert p99 on ScyllaDB, down from a range of 5 ms to 70 ms on Cassandra"
+            "meaning": "p99 of message inserts on ScyllaDB. Cassandra had a p99 between 5 ms and 70 ms"
           },
           {
             "value": "up to 3.2 million",
-            "meaning": "Messages per second moved by the Rust migrator"
+            "meaning": "Messages for each second that the Rust migrator moved"
           },
           {
             "value": "nine days",
-            "meaning": "Estimated migration time with the Rust migrator, against three months for the first plan"
+            "meaning": "Estimated migration time with the Rust migrator. The first plan had an estimate of three months"
           }
         ],
         "tradeoffs": {
-          "chosen": "ScyllaDB, a C++ Cassandra-compatible database with no garbage collector, behind new Rust data services that coalesce and route requests.",
-          "rejected": "Staying on Cassandra with the data services alone, which reduced hot-partition trouble but did not remove it.",
-          "why": "Compaction backlogs and garbage collection pauses were the root of much of the on-call toil, and ScyllaDB promised faster repairs, stronger workload isolation and no garbage collector."
+          "chosen": "ScyllaDB, a Cassandra-compatible database in C++ with no garbage collector, behind new data services in Rust that coalesce and route requests.",
+          "rejected": "Cassandra with only the new data services. They reduced the hot-partition problems but did not remove them.",
+          "why": "Compaction backlogs and garbage collection pauses caused much of the manual on-call work. ScyllaDB promised faster repairs, stronger workload isolation and no garbage collector."
         },
-        "failures": "Cassandra could not keep up with compaction, hot partitions slowed whole clusters, and long garbage collection pauses sometimes needed an operator to reboot and nurse a node. The migration stalled at 99.9999% on uncompacted tombstones. The post also says ScyllaDB has issues of its own and that hot partitions can still happen there.",
-        "takeaways": "In an LSM-tree database, compaction, deletion markers and the runtime can matter as much as the data structure. Shield hot keys before the database, and validate a migration by comparing real reads on both sides.",
+        "failures": "Cassandra could not keep up with compaction. Hot partitions slowed whole clusters. Long garbage collection pauses sometimes made an operator reboot a node and nurse it back to health. The migration stopped at 99.9999% on uncompacted tombstones. The post also says that ScyllaDB has issues of its own. Hot partitions can still happen there.",
+        "takeaways": "In an LSM-tree database, compaction, deletion markers and the runtime can matter as much as the data structure. Shield hot keys before the database. Check a migration with real reads on both sides.",
         "chart": "<svg viewBox=\"0 0 560 134\" role=\"img\" aria-labelledby=\"dg-se-dm-chart-t\" class=\"dg\"><title id=\"dg-se-dm-chart-t\">Discord's messages cluster grew from 12 nodes to 177 nodes on Cassandra, then shrank to 72 nodes on ScyllaDB.</title><text x=\"14\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Cassandra, 2017</text><rect x=\"180\" y=\"14\" width=\"20.34\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"206.34\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">12 nodes</text><text x=\"14\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Cassandra, early 2022</text><rect x=\"180\" y=\"44\" width=\"300.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"486.0\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">177 nodes</text><text x=\"14\" y=\"87\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">ScyllaDB</text><rect x=\"180\" y=\"74\" width=\"122.03\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"308.03\" y=\"87\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">72 nodes</text><text x=\"14\" y=\"124\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Cluster size for messages, in nodes</text></svg>"
       }
     }
   ],
-  "comparison": "Both posts are about LSM-trees meeting real operating pressure, from opposite sides. Meta started with a B-tree engine and moved to an LSM-tree engine to save space and writes. Discord started with an LSM-tree database, Cassandra, and moved to another, ScyllaDB, because of what the first one cost to operate. Meta's changes were inside the engine: Bloom filters, key encodings and a new deletion marker. Discord's were around it and under it: request coalescing, routing by channel, and a database without a garbage collector.\n\nThey also charge different bills. Meta measured space and CPU across a large fleet and paid in read-path engineering and in behaviour differences such as isolation. Discord paid in the costs an LSM-tree postpones: compaction backlogs, tombstones and hot partitions. The evidence is the figures each reports, such as instances 62.3% smaller at Meta and 177 nodes becoming 72 at Discord. Neither post shows that one family is better; they show what each design charges and when.",
+  "comparison": "Both posts show LSM-trees under real operating pressure, from opposite sides. Meta started with a B-tree engine and moved to an LSM-tree engine to save space and writes. Discord started with Cassandra, an LSM-tree database, and moved to ScyllaDB, another one, because Cassandra cost too much to operate. Meta changed the inside of the engine with Bloom filters, key encodings and a new deletion marker. Discord changed the layers around and under the database. It added data services that coalesce requests and route them by channel. It also moved to a database without a garbage collector.\n\nThe two teams paid different bills. Meta measured space and CPU across a large fleet. It paid in read-path work and in differences in behaviour, such as isolation. Discord paid the costs that an LSM-tree postpones: compaction backlogs, tombstones and hot partitions. The evidence is the figures that each post reports. MyRocks instances were 62.3% smaller at Meta. At Discord, 177 nodes became 72. Neither post shows that one family is better. They show what each design charges and when.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-se-cmp-t\" class=\"dg\"><title id=\"dg-se-cmp-t\">Meta moved from a B-tree engine to an LSM-tree engine, MyRocks, and reports instances 62.3% smaller. Discord stayed with an LSM-tree design and moved from Cassandra to ScyllaDB, from 177 nodes to 72.</title><defs><marker id=\"dg-se-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">META: B-tree engine to LSM-tree engine</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B-tree wasted</text><text x=\"88.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">25% to 30% of</text><text x=\"88.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">each block</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Put RocksDB</text><text x=\"280.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">behind MySQL</text><text x=\"280.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">as MyRocks</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-se-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Instances</text><text x=\"472.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">62.3% smaller</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-se-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DISCORD 2023: LSM-tree to LSM-tree</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cassandra:</text><text x=\"88.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">compaction falls</text><text x=\"88.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">behind</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keep the LSM-tree;</text><text x=\"280.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">change database</text><text x=\"280.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to ScyllaDB</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-se-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">177 nodes</text><text x=\"472.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">become 72</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-se-cmp-a)\"/><path d=\"M14,238 L546,238\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"268\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on the move: B-tree to LSM, or LSM to LSM.</text></svg>",
   "glossary": [
     {
       "term": "Storage engine",
-      "definition": "The part of a database that decides how data is laid out on disk and how it is read, changed and deleted."
+      "definition": "The part of a database that decides how data is laid out on disk and how the database reads, changes and deletes it."
     },
     {
       "term": "B-tree",
-      "definition": "A balanced tree of sorted pages that is updated in place, so a lookup is one walk from root to leaf."
+      "definition": "A balanced tree of sorted pages that the engine updates in place, so a lookup is one walk from root to leaf."
     },
     {
       "term": "LSM-tree",
-      "definition": "A log-structured merge tree: writes go to memory and a log, are flushed as sorted immutable files, and are merged in the background."
+      "definition": "A log-structured merge tree. Writes go to memory and a log, then flush as sorted immutable files. The engine merges the files in the background."
     },
     {
       "term": "Memtable",
-      "definition": "The sorted in-memory buffer where an LSM-tree puts new writes before they are flushed to a file."
+      "definition": "The sorted in-memory buffer where an LSM-tree puts new writes before it flushes them to a file."
     },
     {
       "term": "SSTable",
-      "definition": "A sorted, immutable file written when a memtable is flushed or when files are merged."
+      "definition": "A sorted, immutable file that the engine writes when it flushes a memtable or merges files."
     },
     {
       "term": "Write-ahead log",
-      "definition": "An append-only file that records each change before it is applied, so a crash cannot lose it."
+      "definition": "An append-only file that records each change before the engine applies it, so a crash cannot lose the change."
     },
     {
       "term": "Compaction",
-      "definition": "Merging sorted files into new ones, dropping overwritten and deleted entries and keeping reads short.",
+      "definition": "The merge of sorted files into new files. It drops overwritten and deleted entries and keeps reads short.",
       "diagram": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-se-gl-co-t\" class=\"dg\"><title id=\"dg-se-gl-co-t\">Compaction merges sorted files into a new one, dropping overwritten and deleted entries.</title><defs><marker id=\"dg-se-gl-co-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"8\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"74\" y=\"32.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sorted file</text><rect x=\"14\" y=\"60\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"74\" y=\"84.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sorted file</text><rect x=\"380\" y=\"30\" width=\"166\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"463\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New sorted file</text><text x=\"463\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">entries dropped</text><path d=\"M134,28 L257,28\" class=\"dg-line\"/><path d=\"M134,80 L257,80\" class=\"dg-line\"/><path d=\"M257,50 L380,50\" class=\"dg-line\" marker-end=\"url(#dg-se-gl-co-a)\"/><path d=\"M257,28 L257,80\" class=\"dg-line\"/><text x=\"318\" y=\"42\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">merge</text></svg>"
     },
     {
       "term": "Bloom filter",
-      "definition": "A small summary that says a key is definitely absent or maybe present, so a read can skip a file."
+      "definition": "A small summary that says a key is absent or maybe present, so a read can skip a file."
     },
     {
       "term": "Tombstone",
-      "definition": "A marker written for a delete that hides older versions of a key until compaction removes both.",
+      "definition": "A marker that a delete writes. It hides older versions of a key until compaction removes both.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-se-gl-ts-t\" class=\"dg\"><title id=\"dg-se-gl-ts-t\">A delete writes a tombstone that hides older versions of a key until compaction removes both.</title><defs><marker id=\"dg-se-gl-ts-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box\"/><text x=\"48.5\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Older</text><text x=\"48.5\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">version</text><path d=\"M83,39 L238.5,39\" class=\"dg-line\" marker-end=\"url(#dg-se-gl-ts-a)\"/><text x=\"160.75\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">delete</text><rect x=\"238.5\" y=\"16\" width=\"83\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Tombstone</text><text x=\"280\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hides it</text><path d=\"M321.5,39 L477,39\" class=\"dg-line\" marker-end=\"url(#dg-se-gl-ts-a)\"/><text x=\"399.25\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">compaction</text><rect x=\"477\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box\"/><text x=\"511.5\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Both</text><text x=\"511.5\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">removed</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a delete writes a marker; older versions stay until compaction</text></svg>"
     },
     {
       "term": "Write amplification",
-      "definition": "The bytes written to disk for each byte the application writes, including rewrites during compaction or page updates."
+      "definition": "The bytes written to disk for each byte that the application writes, including rewrites during compaction or page updates."
     },
     {
       "term": "Space amplification",
@@ -462,8 +462,8 @@
     }
   ],
   "mistakes": [
-    "Assuming a B-tree is always the safe default. Meta found InnoDB wasted 25% to 30% of each block to fragmentation, and changing one row rewrote a whole 8 KB page.",
-    "Treating compaction as free housekeeping. Discord's Cassandra nodes fell behind on compactions, reads got more expensive, and engineers cycled nodes out of rotation to let them catch up.",
-    "Forgetting that a delete is a write. In an LSM-tree it leaves a marker until compaction reaches it: Discord's migration stalled at 99.9999% on uncompacted tombstones, and Meta added a SingleDelete type because markers slowed range scans."
+    "Assuming that a B-tree is always the safe default. Meta found that InnoDB wasted 25% to 30% of each block to fragmentation. InnoDB also kept a fixed block size, so a block with 5 KB of data still used 8 KB.",
+    "Treat compaction as free housekeeping and the cluster falls behind. The Cassandra nodes of Discord fell behind on compaction and reads cost more. Engineers took nodes out of rotation to let them catch up.",
+    "Forgetting that a delete is a write. In an LSM-tree, a delete leaves a marker until compaction reaches it. The Discord migration stopped at 99.9999% on uncompacted tombstones. Meta added a SingleDelete type because markers slowed range scans."
   ]
 }

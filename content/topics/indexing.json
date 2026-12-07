@@ -3,16 +3,16 @@
   "title": "Indexing and Search",
   "group": "Data",
   "interviewRelevance": "common",
-  "concept": "An index is a second, smaller structure kept beside the data so a query can jump to what it needs instead of reading everything. Databases keep sorted B-tree indexes on columns for exact lookups and ranges; search engines keep inverted indexes that map each word or fragment to the documents containing it. Every index makes some reads fast and every write a little slower, and at scale the index itself has to be sharded, which decides whether a query touches one machine or all of them.",
+  "concept": "An index is a second, smaller structure that the database keeps beside the data. A query uses it to jump to the data it needs, so it does not read everything. Databases keep sorted B-tree indexes on columns for exact lookups and ranges. Search engines keep inverted indexes that map each word or fragment to the documents that contain it. Every index makes some reads fast and every write a little slower. At large scale the index must be in shards. The shard key decides if a query uses one machine or all machines.",
   "prerequisites": [
     "databases",
     "sharding"
   ],
   "summary": {
     "points": [
-      "Databases keep sorted B-tree indexes for exact lookups and ranges, and search engines keep inverted indexes mapping each word or fragment to documents.",
-      "GitHub found an index is only as good as its selectivity, and that sharding by content spreads data evenly but makes every query fan out.",
-      "Discord chooses the shard key from the query it needs: by guild for guild search, by user for searching all your DMs."
+      "Databases keep sorted B-tree indexes for exact lookups and ranges. Search engines keep inverted indexes that map each word or fragment to documents.",
+      "GitHub found that an index is only as good as its selectivity. Sharding by content spreads data evenly, but every query must visit every shard.",
+      "Discord chooses the shard key from the query it needs. It shards by guild for guild search and by user for search across all DMs."
     ],
     "figures": [
       {
@@ -27,14 +27,14 @@
       }
     ]
   },
-  "thirtySeconds": "Without an index, a query has to read every row. An index is a structure built ahead of time that points straight at the matches, so reads get much faster. The price is paid on every write, which must update each index, and in extra storage. A search engine splits text into tokens and intersects their lists. GitHub's 2023 post estimated that brute force searching 115 TB of code would take 2,048 cores for 96 seconds per query.",
+  "thirtySeconds": "Without an index, a query must read every row. An index is a structure that the database builds ahead of time. It points straight at the matches, so reads are much faster. The cost is extra storage, and every write must update each index. A search engine splits text into tokens and intersects their lists. In 2023, GitHub estimated that a brute-force search of 115 TB of code needs 2,048 cores for 96 seconds per query.",
   "pullQuote": {
     "text": "Even if we threw a ton of money at the problem, it still wouldn’t meet our user experience goals.",
     "postId": "github-code-search-2023"
   },
   "prerequisiteReasons": {
-    "databases": "Indexing takes from databases the table of rows and the queries over it, since an index is a second copy kept in step with that data.",
-    "sharding": "Indexing takes from sharding the shard key, which decides whether a query visits one machine or all of them."
+    "databases": "Indexing needs the table of rows and the queries over it from databases. An index is a second copy that the database keeps in step with that data.",
+    "sharding": "Indexing needs the shard key from sharding. The shard key decides if a query visits one machine or all machines."
   },
   "posts": [
     {
@@ -45,47 +45,47 @@
       "verifiedOn": "2026-10-13",
       "published": "2023-02-06",
       "digest": {
-        "problem": "GitHub wanted to search all of its code, including punctuation and regular expressions, without stemming or dropping common words. General text search products had given it a poor user experience, slow indexing and high hosting costs. When it first deployed Elasticsearch, indexing all the code on GitHub, about 8 million repositories at the time, took months; by 2023 there were more than 200 million repositories, and the code keeps changing. All figures below describe the code search beta as of February 2023: almost 45 million searchable repositories, 115 TB of code and 15.5 billion documents.",
-        "constraints": "Scanning everything per query is out of reach. GitHub's own estimate: ripgrep reads about 0.6 GB per second per core, so one query over 115 TB on a 32-machine, 64-core cluster would hold 2,048 cores for 96 seconds, about 0.01 queries per second. Results also had to be consistent per commit: a search must not see half of a push that is still being processed.",
+        "problem": "GitHub wanted to search all of its code, with punctuation and regular expressions, and without stemming or dropping common words. General text search products gave a poor user experience, slow indexing and high hosting costs. The first Elasticsearch deployment took months to index all code on GitHub, about 8 million repositories at the time. By 2023 there were more than 200 million repositories, and the code keeps changing. All figures below are for the code search beta in February 2023: almost 45 million searchable repositories, 115 TB of code and 15.5 billion documents.",
+        "constraints": "A scan of everything for each query is not possible. GitHub estimated that ripgrep reads about 0.6 GB per second per core. One query over 115 TB on a cluster of 32 machines with 64 cores each needs 2,048 cores for 96 seconds. That is about 0.01 queries per second. Results also had to be consistent for each commit. A search must not see half of a push that the system still processes.",
         "walkthrough": [
           {
             "step": "Build an ngram index",
-            "explanation": "An inverted index from short substrings to documents. With trigrams, \"limits\" becomes lim, imi, mit and its, so a substring query becomes a lookup of a few short lists."
+            "explanation": "An ngram index is an inverted index from short substrings to documents. With trigrams, \"limits\" becomes lim, imi, mit and its. A substring query then needs only a lookup of a few short lists."
           },
           {
             "step": "Make grams selective",
-            "explanation": "Common trigrams match too many documents, and each false match has to be fetched and checked. GitHub uses sparse grams: variable-length grams chosen from weighted bigrams, so lookups stay selective."
+            "explanation": "Common trigrams match too many documents, and the system must fetch and check each false match. GitHub uses sparse grams. These are grams of variable length that the system picks from weighted bigrams, so lookups stay selective."
           },
           {
             "step": "Shard by blob ID",
-            "explanation": "Git names every file version by a hash of its content, so sharding on that ID spreads documents evenly, stores each unique file once, and avoids hot servers for popular repositories."
+            "explanation": "Git names each file version with a hash of its content. Sharding on that ID spreads documents evenly, stores each unique file once, and avoids hot servers for popular repositories."
           },
           {
             "step": "Crawl only what is new",
-            "explanation": "Repositories are ingested in an order built from a tree of similar repositories, and each is crawled as a difference from its parent. The approximate tree takes a few minutes to compute and gives about 90% of the possible savings."
+            "explanation": "GitHub ingests repositories in an order from a tree of similar repositories. It crawls each repository as a difference from its parent. The approximate tree takes a few minutes to calculate and gives about 90% of the possible savings."
           },
           {
             "step": "Feed shards through Kafka",
-            "explanation": "Documents go to a Kafka topic where each shard consumes one partition at its own pace. Message order is what makes results consistent per commit."
+            "explanation": "Documents go to a Kafka topic. Each shard reads one partition at its own speed. The order of the messages makes results consistent for each commit."
           },
           {
             "step": "Compact",
-            "explanation": "Shards merge small indexes into larger ones and order posting lists by score, so likely matches have low IDs and come back first."
+            "explanation": "Shards merge small indexes into larger indexes. They order posting lists by score, so likely matches have low IDs and come back first."
           },
           {
             "step": "Answer a query",
-            "explanation": "A query service parses the query, adds permission and scope clauses, and sends it to every shard. Each shard intersects or unions its gram lists, checks the real content, and the service merges results, re-checks permissions and returns the top 100."
+            "explanation": "A query service parses the query and adds permission and scope clauses. It sends the query to every shard. Each shard intersects or unions its gram lists and checks the real content. The service merges the results, checks permissions again and returns the top 100."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 312\" role=\"img\" aria-labelledby=\"dg-gh-blackbird-t\" class=\"dg\"><title id=\"dg-gh-blackbird-t\">GitHub&#x27;s code search in its 2023 beta: push events lead crawlers to fetch only content new to each repository, documents go through Kafka with one partition per index shard, and shards are keyed by blob ID; a query goes to the query service, which asks every shard, merges, re-checks permissions and returns the top 100.</title><defs><marker id=\"dg-gh-blackbird-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">indexing</text><rect x=\"14\" y=\"30\" width=\"96\" height=\"44\" class=\"dg-box\"/><text x=\"62\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\">git push</text><path d=\"M110,52 L132,52\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><rect x=\"136\" y=\"30\" width=\"124\" height=\"44\" class=\"dg-box\"/><text x=\"198\" y=\"48.5\" class=\"dg-label\" text-anchor=\"middle\">Crawl only</text><text x=\"198\" y=\"65.5\" class=\"dg-label\" text-anchor=\"middle\">new blobs</text><path d=\"M260,52 L282,52\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><rect x=\"286\" y=\"30\" width=\"124\" height=\"44\" class=\"dg-box\"/><text x=\"348\" y=\"48.5\" class=\"dg-label\" text-anchor=\"middle\">Kafka: one</text><text x=\"348\" y=\"65.5\" class=\"dg-label\" text-anchor=\"middle\">partition each</text><text x=\"348\" y=\"92\" class=\"dg-note\" text-anchor=\"middle\">shard key: blob ID</text><path d=\"M14,128 L420,128\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"150\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">searching</text><rect x=\"14\" y=\"162\" width=\"96\" height=\"44\" class=\"dg-box\"/><text x=\"62\" y=\"189\" class=\"dg-label\" text-anchor=\"middle\">Query</text><path d=\"M110,184 L132,184\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><rect x=\"136\" y=\"156\" width=\"150\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"211\" y=\"180.5\" class=\"dg-label\" text-anchor=\"middle\">Query service:</text><text x=\"211\" y=\"197.5\" class=\"dg-label\" text-anchor=\"middle\">add permissions</text><text x=\"211\" y=\"232\" class=\"dg-note\" text-anchor=\"middle\">merge, re-check, top 100</text><text x=\"280\" y=\"300\" class=\"dg-note\" text-anchor=\"middle\">figures on this page come from the 2023 beta</text><rect x=\"450\" y=\"24\" width=\"96\" height=\"40\" class=\"dg-box\"/><text x=\"498\" y=\"49\" class=\"dg-label\" text-anchor=\"middle\">Shard A</text><path d=\"M410,52 C430,52 430,44 446,44\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><path d=\"M286,184 C380,184 400,44 446,44\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-gh-blackbird-a)\"/><rect x=\"450\" y=\"104\" width=\"96\" height=\"40\" class=\"dg-box\"/><text x=\"498\" y=\"129\" class=\"dg-label\" text-anchor=\"middle\">Shard B</text><path d=\"M410,52 C430,52 430,124 446,124\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><path d=\"M286,184 C380,184 400,124 446,124\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-gh-blackbird-a)\"/><rect x=\"450\" y=\"184\" width=\"96\" height=\"40\" class=\"dg-box\"/><text x=\"498\" y=\"209\" class=\"dg-label\" text-anchor=\"middle\">Shard C</text><path d=\"M410,52 C430,52 430,204 446,204\" class=\"dg-line\" marker-end=\"url(#dg-gh-blackbird-a)\"/><path d=\"M286,184 C380,184 400,204 446,204\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-gh-blackbird-a)\"/><text x=\"546\" y=\"252\" class=\"dg-note\" text-anchor=\"end\">every query asks every shard</text></svg>",
         "numbers": [
           {
             "value": "about 8 million",
-            "meaning": "Repositories when Elasticsearch was first deployed; indexing them took months"
+            "meaning": "Repositories when GitHub first deployed Elasticsearch. Indexing them took months"
           },
           {
             "value": "almost 45 million",
-            "meaning": "Repositories searchable in the 2023 beta, holding 115 TB of code and 15.5 billion documents"
+            "meaning": "Repositories that users could search in the 2023 beta. They hold 115 TB of code and 15.5 billion documents"
           },
           {
             "value": "2,048 cores for 96 seconds",
@@ -93,15 +93,15 @@
           },
           {
             "value": "about 100 ms",
-            "meaning": "p99 response time from an individual shard; total response time is a bit longer"
+            "meaning": "p99 response time from one shard. The total response time is a little longer"
           },
           {
             "value": "about 640 per second",
-            "meaning": "Upper bound on queries for one 64-core index host"
+            "meaning": "Upper limit on queries for one 64-core index host"
           },
           {
             "value": "about 120,000 per second",
-            "meaning": "Documents the ingest pipeline publishes"
+            "meaning": "Documents that the ingest pipeline publishes"
           },
           {
             "value": "about 36 hours to 18 hours",
@@ -109,16 +109,16 @@
           },
           {
             "value": "115 TB to 25 TB",
-            "meaning": "Original content versus the whole index, which includes a compressed copy of all unique content"
+            "meaning": "Original content compared with the whole index. The index includes a compressed copy of all unique content"
           }
         ],
         "tradeoffs": {
-          "chosen": "Its own search engine, Blackbird, written in Rust: an ngram index with sparse grams, sharded by blob ID, fed through Kafka with delta-encoded crawling.",
-          "rejected": "General text search products such as Elasticsearch, existing open source code search tools, and brute-force scanning with grep.",
-          "why": "General products handled code poorly, indexed slowly and were expensive to host; the open source tools did not work at GitHub's scale; and scanning by brute force would serve about 0.01 queries per second. Sharding by content keeps storage even and free of duplicates, at the price that every query has to visit every shard."
+          "chosen": "GitHub built its own search engine, Blackbird, in Rust. It is an ngram index with sparse grams. Kafka feeds it, it uses delta-encoded crawling, and blob ID is the shard key.",
+          "rejected": "General text search products such as Elasticsearch, existing open source code search tools, and brute-force scans with grep.",
+          "why": "General products handled code poorly, indexed slowly and cost much to host. The open source tools did not work at the scale of GitHub. A brute-force scan serves about 0.01 queries per second. Sharding by content keeps storage even and without duplicates. The cost is that every query must visit every shard."
         },
-        "failures": "The first Elasticsearch deployment took months to index about 8 million repositories. Plain trigrams produced so many false matches that queries slowed down, which led to sparse grams. The post is clear that the 100 ms p99 is per shard, and that total response time is longer once results are aggregated, permission-checked and highlighted. It describes a beta that was still adding repositories.",
-        "takeaways": "An index is only as good as its selectivity: common trigrams gave GitHub too many false positives and slow queries. The shard key decides the query path; sharding by content spreads data evenly but makes every query fan out. Knowing your data, here content hashes and heavy duplication, can cut indexing work in half.",
+        "failures": "The first Elasticsearch deployment took months to index about 8 million repositories. Plain trigrams gave so many false matches that queries became slow. This led to sparse grams. The post states that the 100 ms p99 is for one shard. The total response time is longer after the system aggregates results, checks permissions and adds highlights. The post describes a beta that still added repositories.",
+        "takeaways": "An index is only as good as its selectivity. Common trigrams gave GitHub too many false positives and slow queries. The shard key decides the query path. Sharding by content spreads data evenly, but every query must visit every shard. Knowledge of the data can cut indexing work by half. Here the data has content hashes and much duplication.",
         "chart": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-i-gcs-chart-t\" class=\"dg\"><title id=\"dg-i-gcs-chart-t\">Time to index the 15.5 billion documents: about 36 hours before delta indexing, 18 hours after.</title><text x=\"14\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Before delta indexing</text><rect x=\"200\" y=\"14\" width=\"200.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"406.0\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">about 36 hours</text><text x=\"14\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">After delta indexing</text><rect x=\"200\" y=\"42\" width=\"100.0\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"306.0\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">18 hours</text><text x=\"14\" y=\"84\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Hours to index the 15.5 billion documents; delta indexing cut crawling by</text><text x=\"14\" y=\"99\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">over 50%.</text></svg>"
       }
     },
@@ -130,47 +130,47 @@
       "verifiedOn": "2026-10-13",
       "published": "2025-04-24",
       "digest": {
-        "problem": "Discord indexes messages in Elasticsearch so people can search them, with each guild's messages, or each DM's, kept together in one index. As message volume grew, the clusters reached more than 200 nodes, indexing slowed and failed more often, upgrades became nearly impossible, and the biggest guilds started hitting a hard limit on index size.",
-        "constraints": "Each Elasticsearch index is a single Lucene index, and Lucene caps an index at about 2 billion documents; past that, every write to it fails. Discord cites a recommendation to keep an index within 200M messages and 50 GB. Large clusters also carry coordination overhead on their master nodes, which grows with nodes and indexes.",
+        "problem": "Discord indexes messages in Elasticsearch so that people can search them. It keeps the messages of one guild, or one DM, together in one index. As message volume grew, the clusters reached more than 200 nodes. Indexing became slower and failed more often. Upgrades became almost impossible. The biggest guilds started to reach a hard limit on index size.",
+        "constraints": "Each Elasticsearch index is one Lucene index. Lucene limits an index to about 2 billion documents. After that, every write to the index fails. Discord cites a recommendation to keep an index within 200M messages and 50 GB. Large clusters also have coordination overhead on their master nodes. This overhead grows with the number of nodes and indexes.",
         "walkthrough": [
           {
             "step": "Batch by destination",
-            "explanation": "Workers used to send batches of 50 messages that could land on 50 different nodes, so one failed node failed the whole batch. A router now groups messages by the cluster and index they belong to, so each bulk write touches one node."
+            "explanation": "Workers sent batches of 50 messages that could go to 50 different nodes. One failed node then failed the whole batch. A router now groups messages by cluster and index. Each bulk write then uses one node."
           },
           {
             "step": "Run many small clusters",
-            "explanation": "Instead of clusters of over 200 nodes, messages live on many smaller clusters grouped into cells, with indexes kept within the 200M message and 50 GB recommendation."
+            "explanation": "Discord does not use clusters of over 200 nodes now. Messages are on many smaller clusters in cells. Indexes stay within the 200M message and 50 GB recommendation."
           },
           {
             "step": "Give nodes one job",
-            "explanation": "Each cluster has separate ingest, master-eligible and data nodes, and an index's primary and replica sit in different zones."
+            "explanation": "Each cluster has separate ingest nodes, master-eligible nodes and data nodes. The primary and the replica of an index are in different zones."
           },
           {
             "step": "Upgrade without downtime",
-            "explanation": "Clusters run on Kubernetes with Elastic's operator, which handles OS upgrades and rolling restarts."
+            "explanation": "Clusters run on Kubernetes with the operator from Elastic. The operator does OS upgrades and rolling restarts."
           },
           {
             "step": "Pick the shard key per use",
-            "explanation": "Guild messages stay sharded by guild. DMs are now sharded by user in a separate cell, so one user's DMs can be searched together, at the cost of storing each DM twice, once per participant."
+            "explanation": "Guild messages stay sharded by guild. DMs are now sharded by user in a separate cell. A search can then cover all DMs of one user. The cost is that each DM is stored twice, once for each participant."
           },
           {
             "step": "Split only the giants",
-            "explanation": "Most indexes keep a single primary shard, so a query hits one node. Guilds nearing the Lucene limit are moved to new indexes with more primary shards: new messages are written to both, history is copied, then queries switch over."
+            "explanation": "Most indexes keep one primary shard, so a query uses one node. Guilds near the Lucene limit move to new indexes with more primary shards. New messages go to both indexes, the system copies the history, then queries switch over."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-dc-cells-t\" class=\"dg\"><title id=\"dg-dc-cells-t\">Discord&#x27;s search indexing from 2025: a router groups messages by destination so each bulk write goes to one Elasticsearch node; messages live in cells of small clusters, guild messages sharded by guild, DMs by user, and very large guilds on indices with more shards.</title><defs><marker id=\"dg-dc-cells-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"40\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"69\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\">New messages</text><path d=\"M124,62 L156,62\" class=\"dg-line\" marker-end=\"url(#dg-dc-cells-a)\"/><rect x=\"150\" y=\"34\" width=\"150\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"225\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\">Router: group</text><text x=\"225\" y=\"75.5\" class=\"dg-label\" text-anchor=\"middle\">by destination</text><text x=\"225\" y=\"110\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">one bulk write, one node</text><rect x=\"330\" y=\"14\" width=\"216\" height=\"50\" class=\"dg-box\"/><text x=\"438\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\">guild cell</text><text x=\"438\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\">sharded by guild_id</text><rect x=\"330\" y=\"82\" width=\"216\" height=\"50\" class=\"dg-box\"/><text x=\"438\" y=\"103.5\" class=\"dg-label\" text-anchor=\"middle\">user DM cell</text><text x=\"438\" y=\"120.5\" class=\"dg-label\" text-anchor=\"middle\">sharded by user_id</text><rect x=\"330\" y=\"150\" width=\"216\" height=\"50\" class=\"dg-box dg-dashed\"/><text x=\"438\" y=\"171.5\" class=\"dg-label\" text-anchor=\"middle\">BFG cell</text><text x=\"438\" y=\"188.5\" class=\"dg-label\" text-anchor=\"middle\">more primary shards</text><path d=\"M300,54 L326,40\" class=\"dg-line\" marker-end=\"url(#dg-dc-cells-a)\"/><path d=\"M300,64 L326,104\" class=\"dg-line\" marker-end=\"url(#dg-dc-cells-a)\"/><path d=\"M300,74 L326,170\" class=\"dg-line\" marker-end=\"url(#dg-dc-cells-a)\"/><text x=\"438\" y=\"220\" class=\"dg-note\" text-anchor=\"middle\">each index kept under</text><text x=\"438\" y=\"236\" class=\"dg-note\" text-anchor=\"middle\">200M messages and 50 GB</text><text x=\"225\" y=\"150\" class=\"dg-note\" text-anchor=\"middle\">before: a 50-message batch</text><text x=\"225\" y=\"166\" class=\"dg-note\" text-anchor=\"middle\">could touch 50 nodes</text><text x=\"280\" y=\"266\" class=\"dg-note\" text-anchor=\"middle\">small clusters in cells, instead of clusters of over 200 nodes</text></svg>",
         "numbers": [
           {
             "value": "~40%",
-            "meaning": "Bulk index operations failing after one node failure, in Discord's example of a 100-node cluster, batches of 50 messages and an equal distribution"
+            "meaning": "Bulk index operations that fail after one node fails. This is Discord's example of a 100-node cluster, batches of 50 messages and equal distribution"
           },
           {
             "value": "over 200",
-            "meaning": "Nodes per cluster in the old setup"
+            "meaning": "Nodes in each cluster in the old setup"
           },
           {
             "value": "about 2 billion",
-            "meaning": "Lucene's limit on documents per index; past it, all indexing to that index fails"
+            "meaning": "Lucene limit on documents for each index. After this limit, all indexing to that index fails"
           },
           {
             "value": "200M messages and 50GB",
@@ -178,7 +178,7 @@
           },
           {
             "value": "40",
-            "meaning": "Elasticsearch clusters after the rebuild, holding thousands of indexes"
+            "meaning": "Elasticsearch clusters after the rebuild. They hold thousands of indexes"
           },
           {
             "value": "double",
@@ -194,12 +194,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Many small clusters in cells, bulk writes grouped by destination, single-shard indexes for most guilds, user-sharded DMs, and dedicated multi-shard indexes for the largest guilds.",
-          "rejected": "Ever-larger clusters, batches that span many nodes, and one sharding scheme for every kind of message.",
-          "why": "Large clusters failed more often, coordinated slowly and could not be restarted safely. Keeping a guild on one shard means no query fan-out for almost every search; only the biggest guilds are worth the coordination cost of several shards. Sharding DMs by user doubles their storage but makes cross-DM search possible."
+          "chosen": "Many small clusters in cells. Bulk writes grouped by destination. Single-shard indexes for most guilds. DMs sharded by user. Dedicated indexes with several shards for the largest guilds.",
+          "rejected": "Larger and larger clusters, batches that span many nodes, and one sharding scheme for all kinds of messages.",
+          "why": "Large clusters failed more often, coordinated slowly and could not restart safely. If a guild stays on one shard, almost every search has no fan-out. Only the biggest guilds need the coordination cost of several shards. Sharding DMs by user doubles their storage, but it makes search across DMs possible."
         },
-        "failures": "The Redis queue feeding the indexers dropped messages when it backed up, so Discord moved to PubSub, which guarantees delivery. One node failure could fail about 40% of bulk writes. Master nodes ran out of memory as clusters grew, which caused indexing failures and timeouts. Patching the Log4Shell vulnerability meant taking search fully offline to restart every node. When indexes hit Lucene's limit, the only fix was to work with the Safety team to delete spam guilds.",
-        "takeaways": "Write batches should match how data is placed, or one failure spreads to many writes. Choose the shard key from the query you need: by guild for guild search, by user for searching all your DMs. Keep indexes well below hard limits, and split the rare giant ones rather than every index."
+        "failures": "The Redis queue that fed the indexers dropped messages when it was full. Discord moved to PubSub, which guarantees delivery. One node failure could fail about 40% of bulk writes. Master nodes ran out of memory as clusters grew, which caused indexing failures and timeouts. To patch the Log4Shell vulnerability, Discord had to take search fully offline and restart every node. When indexes reached the Lucene limit, the only fix was to work with the Safety team to delete spam guilds.",
+        "takeaways": "Write batches must match the placement of data. If they do not, one failure spreads to many writes. Choose the shard key from the query you need. Use guild for guild search and user for search across all DMs. Keep indexes well below hard limits. Split the rare giant indexes, not every index."
       }
     },
     {
@@ -210,39 +210,39 @@
       "verifiedOn": "2026-10-17",
       "published": "2026-08-10",
       "digest": {
-        "problem": "Notion keeps an Elasticsearch index current with an online pipeline, but sometimes the whole index has to be rebuilt from a database snapshot: to backfill a new searchable field, change how text is tokenised, move to a new Elasticsearch version or open a new region. The old rebuild was a quarterly event that took weeks, needed constant watching and ended with gaps in the index.",
-        "constraints": "The code that turns a block into a search document holds years of edge cases about permissions, deletions and field formatting, so rewriting it in one step risked quiet search-quality regressions. Each change also had to be checkable alone, with a small blast radius, because if the index is wrong, search breaks for everyone.",
+        "problem": "Notion keeps an Elasticsearch index current with an online pipeline. Sometimes the team must rebuild the whole index from a database snapshot. Reasons are a new searchable field to backfill, a change to the tokens, a new Elasticsearch version, or a new region. The old rebuild was a quarterly event that took weeks. It needed constant watching and left gaps in the index.",
+        "constraints": "The code that turns a block into a search document holds years of edge cases about permissions, deletions and field formats. A rewrite in one step risked quiet regressions in search quality. Each change also had to be testable alone and have a small blast radius. If the index is wrong, search breaks for everyone.",
         "walkthrough": [
           {
             "step": "Take Snowflake out of the loop",
-            "explanation": "The old workers asked the Snowflake warehouse for metadata during the run. A nightly Spark job now writes that data to flat files in S3, so indexing no longer waits on the warehouse or competes with other teams for it."
+            "explanation": "The old workers asked the Snowflake warehouse for metadata during the run. A nightly Spark job now writes that data to flat files in S3. Indexing no longer waits for the warehouse or competes with other teams for it."
           },
           {
             "step": "Write snapshots, not documents",
-            "explanation": "Writing through the Elasticsearch indexing API stopped scaling, so Spark builds the index files themselves. One job partitions documents by the same routing the live cluster uses; a second runs an embedded Elasticsearch node per task, indexes into it, and uploads the snapshot to S3 for the cluster to restore."
+            "explanation": "Writes through the Elasticsearch indexing API stopped scaling. Spark now builds the index files. One job partitions documents with the same routing as the live cluster. A second job runs an embedded Elasticsearch node for each task and indexes into it. It then uploads the snapshot to S3 for the cluster to restore."
           },
           {
             "step": "Move document generation to Spark",
-            "explanation": "The TypeScript code that builds documents was ported to Scala on Spark. Two validation jobs ran in CI: one compared document counts and type mix with the old output, the other compared every field of a stratified sample, so rare block types were covered."
+            "explanation": "Notion ported the TypeScript code that builds documents to Scala on Spark. Two validation jobs ran in CI. One compared document counts and type mix with the old output. The other compared every field of a stratified sample, so rare block types were covered."
           },
           {
             "step": "Catch up with aliases and versions",
-            "explanation": "The new cluster is created early, and live writes go to temporary tmp-* indices while the snapshot is built. After the restore into snap-* indices, the write aliases move and _reindex copies tmp-* into snap-* with external versions and conflicts set to proceed, so a newer document is never overwritten by an older one."
+            "explanation": "The team creates the new cluster early. Live writes go to temporary tmp-* indices while the snapshot builds. After the restore into snap-* indices, the write aliases move. Then _reindex copies tmp-* into snap-* with external versions and conflicts set to proceed. An older document never overwrites a newer document."
           },
           {
             "step": "Clean up moves between alive and deleted",
-            "explanation": "_reindex cannot see a block that moved between the alive and deleted index families during catchup, so a separate step compares versions across the pair and removes the stale copy."
+            "explanation": "_reindex cannot see a block that moved between the alive index family and the deleted index family during catchup. A separate step compares versions across the pair and removes the stale copy."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-nr-t\" class=\"dg\"><title id=\"dg-nr-t\">Notion's 2026 reindex: Spark builds Elasticsearch snapshot files from a data lake copy while live writes land in temporary indices on the new cluster; after the snapshot is restored, the write alias moves and a versioned reindex copies the temporary documents into the restored indices.</title><defs><marker id=\"dg-nr-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"74\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\">Data lake</text><path d=\"M134,52 L166,52\" class=\"dg-line\" marker-end=\"url(#dg-nr-a)\"/><rect x=\"160\" y=\"22\" width=\"150\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"235\" y=\"48\" class=\"dg-label\" text-anchor=\"middle\">Spark builds</text><text x=\"235\" y=\"66\" class=\"dg-label\" text-anchor=\"middle\">snapshot files</text><path d=\"M310,52 L346,52\" class=\"dg-line\" marker-end=\"url(#dg-nr-a)\"/><rect x=\"340\" y=\"30\" width=\"206\" height=\"44\" class=\"dg-box\"/><text x=\"443\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\">snap-* indices (restored)</text><rect x=\"14\" y=\"150\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"74\" y=\"177\" class=\"dg-label\" text-anchor=\"middle\">Live writes</text><path d=\"M134,172 L336,172\" class=\"dg-line\" marker-end=\"url(#dg-nr-a)\"/><rect x=\"340\" y=\"150\" width=\"206\" height=\"44\" class=\"dg-box dg-dashed\"/><text x=\"443\" y=\"177\" class=\"dg-label\" text-anchor=\"middle\">tmp-* indices (live)</text><path d=\"M443,150 L443,78\" class=\"dg-line\" marker-end=\"url(#dg-nr-a)\"/><text x=\"431\" y=\"118\" class=\"dg-note\" text-anchor=\"end\">_reindex, external version</text><text x=\"235\" y=\"150\" class=\"dg-note\" text-anchor=\"middle\">write alias moves to snap-*</text><text x=\"235\" y=\"134\" class=\"dg-note\" text-anchor=\"middle\">after the restore</text><text x=\"280\" y=\"236\" class=\"dg-note\" text-anchor=\"middle\">the newer document version wins, so catchup can be retried</text></svg>",
         "numbers": [
           {
             "value": "under 2 days",
-            "meaning": "Full reindex time in the post's results table, down from 2+ weeks"
+            "meaning": "Full reindex time in the results table of the post, down from 2+ weeks"
           },
           {
             "value": "under 24 hours",
-            "meaning": "What the post's introduction says the whole rebuild now takes; the results table says under 2 days for the full reindex, and the post does not explain the gap"
+            "meaning": "The time that the introduction of the post gives for the whole rebuild. The results table says under 2 days for the full reindex. The post does not explain the difference"
           },
           {
             "value": "under 1 hour",
@@ -254,107 +254,107 @@
           },
           {
             "value": "~200K documents per second",
-            "meaning": "Where direct writes through the Elasticsearch indexing API plateaued"
+            "meaning": "The rate where direct writes through the Elasticsearch indexing API stopped growing"
           },
           {
             "value": "5 to 10",
-            "meaning": "On-call pages per run of the old reindexer; the new one pages no one"
+            "meaning": "On-call pages for each run of the old reindexer. The new reindexer pages no one"
           },
           {
             "value": "under 2 hours",
-            "meaning": "Manual intervention per run, down from 1 to 2 engineers over 2 weeks"
+            "meaning": "Manual work for each run, down from 1 to 2 engineers over 2 weeks"
           }
         ],
         "tradeoffs": {
-          "chosen": "Spark-built Elasticsearch snapshots restored into the cluster, document generation ported to Scala on Spark, and catchup done inside Elasticsearch with write aliases and versioned _reindex, all in four steps shipped one at a time.",
-          "rejected": "Reusing the online TypeScript indexing code on ECS workers for the batch job, and a full rewrite in one go.",
-          "why": "Reuse gave the same documents online and offline for free, but it ran a batch job on a runtime built for online services: one core per Node worker, repeated per-process state, and every write competing with live traffic. Snapshots avoid the live write path and make rollback a restore of yesterday's snapshot. Porting the riskiest code only after the snapshot path was proven, behind validators, kept each step small."
+          "chosen": "Notion uses Spark to build Elasticsearch snapshots and restores them into the cluster. It ported document generation to Scala on Spark. Catchup runs inside Elasticsearch with write aliases and versioned _reindex. The team shipped this in four steps, one at a time.",
+          "rejected": "Reuse of the online TypeScript indexing code on ECS workers for the batch job, and a full rewrite in one step.",
+          "why": "Reuse gave the same documents online and offline at no cost. But it ran a batch job on a runtime for online services. That runtime has one core for each Node worker, repeated state in each process, and every write competes with live traffic. Snapshots do not use the live write path. A rollback is a restore of yesterday's snapshot. The team ported the riskiest code only after the snapshot path worked, and used validators. This kept each step small."
         },
-        "failures": "The old workers crashed with out-of-memory errors and partial writes, and each run began with an engineer hand-computing a memory budget. Two embedded Elasticsearch tasks on one executor shared a disk and ran it out of space, so each executor now runs one task. EBS volumes were too small for the biggest shards and too slow for sequential writes, so executors moved to instance-store NVMe. The old catchup pipeline was a second ECS system with the same problems. The old rebuild also silently dropped some legacy blocks.",
-        "takeaways": "A rebuild of an index is a backfill plus a catchup, and version numbers on documents make the catchup safe to retry. Do not run a batch job on an online runtime just to reuse code; check parity with validators instead. Build the artefact offline and swap it in, which gives rollback for free. Split a risky migration into steps that can be deployed and verified alone."
+        "failures": "The old workers crashed with out-of-memory errors and partial writes. Each run began when an engineer calculated a memory budget by hand. Two embedded Elasticsearch tasks on one executor shared a disk and filled it. Each executor now runs one task. EBS volumes were too small for the biggest shards and too slow for sequential writes. The team moved executors to instance-store NVMe. The old catchup pipeline was a second ECS system with the same problems. The old rebuild also silently dropped some legacy blocks.",
+        "takeaways": "A rebuild of an index is a backfill plus a catchup. Version numbers on documents make the catchup safe to retry. Do not run a batch job on an online runtime only to reuse code. Use validators to check parity. Build the artefact offline and swap it in. This gives rollback at no cost. Split a risky migration into steps that you can deploy and check alone."
       }
     }
   ],
-  "comparison": "GitHub, Discord and Notion each keep a search index current as data changes, and each had to decide where the index is cut and how it is built. GitHub runs its own engine; Discord and Notion run Elasticsearch, whose indexes are inverted indexes too.\n\nGitHub shards code by content, using each file's blob ID, which spreads data evenly and stores each file once, so every query has to visit every shard and the query service merges the results. Discord shards by the thing people search inside, a guild or a user's DMs, so almost every query touches a single node and only the largest guilds get several shards. GitHub's searches span all of GitHub, so it accepts fan-out; Discord's are scoped to one place, so it avoids it.\n\nNotion's post is about rebuilding rather than sharding. It builds Elasticsearch snapshot files offline in Spark instead of writing documents through the live indexing API, then catches up on edits made during the build with versioned _reindex, so an old document never overwrites a newer one. The GitHub figures are from its 2023 beta, Discord's from 2025 and Notion's from 2026.",
+  "comparison": "GitHub, Discord and Notion each keep a search index current as data changes. Each had to decide how to cut the index and how to build it. GitHub runs its own engine. Discord and Notion run Elasticsearch, and its indexes are inverted indexes too.\n\nGitHub shards code by content, with the blob ID of each file. This spreads data evenly and stores each file once. Every query must visit every shard, and the query service merges the results. Discord shards by the place where people search, a guild or the DMs of a user. Almost every query uses one node, and only the largest guilds get several shards. Searches on GitHub span all of GitHub, so it accepts fan-out. Searches on Discord are in one place, so it avoids fan-out.\n\nThe post from Notion is about a rebuild, not about sharding. Notion builds Elasticsearch snapshot files offline in Spark. It does not write documents through the live indexing API. Then it catches up on edits made during the build with versioned _reindex. An old document never overwrites a newer document. The GitHub figures are from its 2023 beta, the Discord figures are from 2025 and the Notion figures are from 2026.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 342\" role=\"img\" aria-labelledby=\"dg-idx-cmp-t\" class=\"dg\"><title id=\"dg-idx-cmp-t\">Three lanes: GitHub shards by blob ID so every query visits every shard; Discord shards by guild so a query touches one node; Notion rebuilds its index offline.</title><defs><marker id=\"dg-idx-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GITHUB: shard by content</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Ngram index,</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sharded by blob ID</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every query visits</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">every shard</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query service</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">merges the results</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DISCORD: shard by where people search</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard by guild or</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a user's DMs</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Almost every query</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">touches one node</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Largest guilds get</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">several shards</text><path d=\"M14,206 L546,206\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"232\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">NOTION: rebuild without the live API</text><rect x=\"14\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Build snapshot files</text><text x=\"92\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">offline in Spark</text><path d=\"M170,271 L202,271\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"202\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Restore them into</text><text x=\"280\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Elasticsearch</text><path d=\"M358,271 L390,271\" class=\"dg-line\" marker-end=\"url(#dg-idx-cmp-a)\"/><rect x=\"390\" y=\"246\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Catch up edits with</text><text x=\"468\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">versioned _reindex</text><text x=\"280\" y=\"328\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">GitHub accepts fan-out; Discord avoids it</text>",
   "glossary": [
     {
       "term": "Index",
-      "definition": "A separate structure kept in step with the data so queries can find rows or documents without reading everything."
+      "definition": "A separate structure that the database keeps in step with the data. Queries use it to find rows or documents without a read of everything."
     },
     {
       "term": "B-tree",
-      "definition": "A shallow, sorted tree of keys used by most database indexes; it finds a key, or a range of keys, in a few page reads."
+      "definition": "A shallow, sorted tree of keys that most database indexes use. It finds a key, or a range of keys, in a few page reads."
     },
     {
       "term": "Composite index",
-      "definition": "An index on several columns in a fixed order; it helps queries that filter on its leading columns."
+      "definition": "An index on several columns in a fixed order. It helps queries that filter on its leading columns."
     },
     {
       "term": "Query planner",
-      "definition": "The part of a database that decides how to run a query, including which index, if any, to use."
+      "definition": "The part of a database that decides how to run a query. It also decides which index, if any, to use."
     },
     {
       "term": "Inverted index",
-      "definition": "A map from each word or fragment to the list of documents that contain it, used by search engines.",
+      "definition": "A map from each word or fragment to the list of documents that contain it. Search engines use it.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-i-gl-ii-t\" class=\"dg\"><title id=\"dg-i-gl-ii-t\">An inverted index: each word or fragment maps to its posting list, the documents that contain it.</title><defs><marker id=\"dg-i-gl-ii-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"140\" height=\"50\" class=\"dg-box\"/><text x=\"84\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Word or</text><text x=\"84\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fragment</text><rect x=\"210\" y=\"14\" width=\"140\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Posting list</text><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">documents listed</text><rect x=\"406\" y=\"14\" width=\"140\" height=\"50\" class=\"dg-box\"/><text x=\"476\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Documents</text><text x=\"476\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">that contain it</text><path d=\"M154,39 L210,39\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-ii-a)\"/><path d=\"M350,39 L406,39\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-ii-a)\"/><text x=\"280\" y=\"88\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">an inverted index maps each word or fragment to its posting list</text></svg>"
     },
     {
       "term": "Posting list",
-      "definition": "The list of documents an inverted index stores for one word or fragment."
+      "definition": "The list of documents that an inverted index stores for one word or fragment."
     },
     {
       "term": "Ngram",
-      "definition": "A run of n characters; indexing ngrams lets a search engine find substrings, not just whole words."
+      "definition": "A run of n characters. If a search engine indexes ngrams, it can find substrings, not only whole words."
     },
     {
       "term": "Fan-out",
-      "definition": "Sending one query to many shards and merging what comes back.",
+      "definition": "One query that goes to many shards. The system merges the results.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-i-gl-fo-t\" class=\"dg\"><title id=\"dg-i-gl-fo-t\">Fan-out: one query is sent to many shards and what comes back is merged.</title><defs><marker id=\"dg-i-gl-fo-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One query</text><rect x=\"200\" y=\"8\" width=\"130\" height=\"28\" class=\"dg-box\"/><text x=\"265\" y=\"26.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 1</text><rect x=\"200\" y=\"41\" width=\"130\" height=\"28\" class=\"dg-box\"/><text x=\"265\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 2</text><rect x=\"200\" y=\"74\" width=\"130\" height=\"28\" class=\"dg-box\"/><text x=\"265\" y=\"92.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 3</text><rect x=\"426\" y=\"30\" width=\"120\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"486\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Merge</text><text x=\"486\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the results</text><path d=\"M124,40 L162,40 L162,22 L200,22\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/><path d=\"M124,55 L200,55\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/><path d=\"M124,70 L162,70 L162,88 L200,88\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/><path d=\"M330,22 L378,22 L378,40 L426,40\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/><path d=\"M330,55 L426,55\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/><path d=\"M330,88 L378,88 L378,70 L426,70\" class=\"dg-line\" marker-end=\"url(#dg-i-gl-fo-a)\"/></svg>"
     }
   ],
   "mistakes": [
-    "Adding an index for every slow query. Each index is another structure to update on every write; in Uber's 2016 account of Postgres 9.2 (covered on the Databases topic), one small update to its example table with three indexes took at least four physical writes, before the write-ahead log is counted.",
-    "Putting the columns of a composite index in the wrong order. A B-tree on (a, b) is sorted by a first, so it does little for a query that filters only on b.",
-    "Letting one index grow without limit. Lucene caps an index at about 2 billion documents, and Discord found that once an index reached it, every write to it failed."
+    "Adding an index for every slow query. Each index is another structure to update on every write. Uber's 2016 account of Postgres 9.2 (see the Databases topic) gives an example. One small update to a table with three indexes took at least four physical writes, before the write-ahead log.",
+    "Putting the columns of a composite index in the wrong order. A B-tree on (a, b) is sorted by a first. It does little for a query that filters only on b.",
+    "Letting one index grow without limit. Lucene limits an index to about 2 billion documents. Discord found that every write to an index failed after it reached this limit."
   ],
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a database or search engine needs indexes, and what they cost.",
-      "body": "Without an index, the only way to answer \"which rows match?\" is to read every row. That is fine for a thousand rows and hopeless for a billion, and for text it is worse: finding a word means scanning every document. GitHub worked out that brute-force searching its 115 TB of code would tie up 2,048 cores for 96 seconds per query.\n\nAn index is a second structure, built ahead of time, that points straight at the matching rows or documents. Reads get dramatically faster. The price is paid on every write, which now has to update the index too, and in storage, since the index is extra data.",
+      "body": "Without an index, the only way to answer \"which rows match?\" is to read every row. This is acceptable for a thousand rows. It is not possible for a billion rows. For text it is worse, because a search for a word must scan every document. GitHub calculated that a brute-force search of its 115 TB of code needs 2,048 cores for 96 seconds per query.\n\nAn index is a second structure that the database builds ahead of time. It points straight at the matching rows or documents. Reads become much faster. The cost is on every write, because the write must also update the index. The index also needs storage, because it is extra data.",
       "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-idx-why-t\" class=\"dg\"><title id=\"dg-idx-why-t\">Without an index a query reads every row; with an index built ahead of time it points straight at the matching rows, at the price of work on every write and extra storage.</title><defs><marker id=\"dg-idx-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">WITHOUT AN INDEX</text><rect x=\"12.0\" y=\"26\" width=\"169.3\" height=\"44\" class=\"dg-box\"/><text x=\"96.65\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query</text><rect x=\"195.3\" y=\"26\" width=\"169.3\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"279.95\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Read every row</text><path d=\"M181.3,48 L195.3,48\" class=\"dg-line\" marker-end=\"url(#dg-idx-why-a)\"/><rect x=\"378.7\" y=\"26\" width=\"169.3\" height=\"44\" class=\"dg-box\"/><text x=\"463.35\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Matches</text><path d=\"M364.7,48 L378.7,48\" class=\"dg-line\" marker-end=\"url(#dg-idx-why-a)\"/><text x=\"12\" y=\"100\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GitHub: 115 TB of code, 2,048 cores for 96 seconds per query.</text><text x=\"12\" y=\"134\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">WITH AN INDEX</text><rect x=\"12.0\" y=\"142\" width=\"169.3\" height=\"44\" class=\"dg-box\"/><text x=\"96.65\" y=\"168.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query</text><rect x=\"195.3\" y=\"142\" width=\"169.3\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"279.95\" y=\"168.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Index</text><path d=\"M181.3,164 L195.3,164\" class=\"dg-line\" marker-end=\"url(#dg-idx-why-a)\"/><rect x=\"378.7\" y=\"142\" width=\"169.3\" height=\"44\" class=\"dg-box\"/><text x=\"463.35\" y=\"168.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Matching rows</text><path d=\"M364.7,164 L378.7,164\" class=\"dg-line\" marker-end=\"url(#dg-idx-why-a)\"/><text x=\"12\" y=\"216\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Cost: every write updates the index, and it takes storage.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture the two main kinds of index and what each is good at.",
-      "body": "Think of the index at the back of a book. You look up a word and get page numbers, so you never read the whole book.\n\nDatabases mostly use B-trees: keys kept sorted in a shallow tree, so finding one key or a range of keys takes a few page reads. A B-tree on several columns is sorted by the first column, then the next, so the order of columns matters. Search engines use inverted indexes: for each word, or each short fragment of text, a list of the documents that contain it. A search looks up a few short lists and intersects them.\n\nBoth are copies kept in step with the data. At scale they are sharded too, and the shard key decides whether a query visits one machine or all of them.\n\nIndexes also get rebuilt. When a new index is built offline while users keep editing, the edits made during the build are copied across afterwards with their version numbers, so an older copy never overwrites a newer one.",
+      "body": "Think of the index at the back of a book. You look up a word and get page numbers, so you do not read the whole book.\n\nDatabases mostly use B-trees. A B-tree keeps keys sorted in a shallow tree, so a search for one key or a range of keys needs a few page reads. A B-tree on several columns is sorted by the first column, then the next column. The order of the columns is important. Search engines use inverted indexes. An inverted index has a list for each word, or each short fragment of text, with the documents that contain it. A search looks up a few short lists and intersects them.\n\nBoth kinds are copies that the system keeps in step with the data. At large scale they are in shards too. The shard key decides if a query visits one machine or all machines.\n\nThe system also rebuilds indexes. If it builds a new index offline while users edit, it copies the edits from the build time afterwards, with their version numbers. An older copy never overwrites a newer copy.",
       "diagram": "<svg viewBox=\"0 0 560 296\" role=\"img\" aria-labelledby=\"dg-c-index-t\" class=\"dg\"><title id=\"dg-c-index-t\">Two kinds of index: a B-tree keeps keys sorted in a shallow tree so one row is found in a few page reads; an inverted index maps each word to the documents that contain it, so a search intersects short lists instead of reading every document.</title><defs><marker id=\"dg-c-index-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"130\" y=\"22\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">B-tree: sorted keys, find one row fast</text><rect x=\"80\" y=\"40\" width=\"100\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"130\" y=\"62\" class=\"dg-label\" text-anchor=\"middle\">40 | 80</text><rect x=\"10\" y=\"110\" width=\"70\" height=\"34\" class=\"dg-box\"/><text x=\"45\" y=\"132\" class=\"dg-label\" text-anchor=\"middle\">10 20</text><rect x=\"95\" y=\"110\" width=\"70\" height=\"34\" class=\"dg-box\"/><text x=\"130\" y=\"132\" class=\"dg-label\" text-anchor=\"middle\">50 70</text><rect x=\"180\" y=\"110\" width=\"70\" height=\"34\" class=\"dg-box\"/><text x=\"215\" y=\"132\" class=\"dg-label\" text-anchor=\"middle\">90 95</text><path d=\"M100,74 L52,108\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><path d=\"M130,74 L130,108\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><path d=\"M160,74 L212,108\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><text x=\"130\" y=\"172\" class=\"dg-note\" text-anchor=\"middle\">each leaf points at rows</text><text x=\"130\" y=\"188\" class=\"dg-note\" text-anchor=\"middle\">lookup: a few page reads</text><text x=\"130\" y=\"204\" class=\"dg-note\" text-anchor=\"middle\">every write updates it too</text><path d=\"M280,16 L280,290\" class=\"dg-line dg-dashed\"/><text x=\"420\" y=\"22\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">Inverted index: word to documents</text><rect x=\"300\" y=\"44\" width=\"80\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"340\" y=\"66\" class=\"dg-label\" text-anchor=\"middle\">cache</text><path d=\"M380,61 L414,61\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><rect x=\"418\" y=\"44\" width=\"132\" height=\"34\" class=\"dg-box\"/><text x=\"484\" y=\"66\" class=\"dg-label\" text-anchor=\"middle\">doc 1, doc 4, doc 9</text><rect x=\"300\" y=\"94\" width=\"80\" height=\"34\" class=\"dg-box\"/><text x=\"340\" y=\"116\" class=\"dg-label\" text-anchor=\"middle\">shard</text><path d=\"M380,111 L414,111\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><rect x=\"418\" y=\"94\" width=\"132\" height=\"34\" class=\"dg-box\"/><text x=\"484\" y=\"116\" class=\"dg-label\" text-anchor=\"middle\">doc 4, doc 7</text><rect x=\"300\" y=\"144\" width=\"80\" height=\"34\" class=\"dg-box\"/><text x=\"340\" y=\"166\" class=\"dg-label\" text-anchor=\"middle\">index</text><path d=\"M380,161 L414,161\" class=\"dg-line\" marker-end=\"url(#dg-c-index-a)\"/><rect x=\"418\" y=\"144\" width=\"132\" height=\"34\" class=\"dg-box\"/><text x=\"484\" y=\"166\" class=\"dg-label\" text-anchor=\"middle\">doc 2, doc 4</text><text x=\"420\" y=\"212\" class=\"dg-note\" text-anchor=\"middle\">query &quot;cache shard&quot;:</text><text x=\"420\" y=\"228\" class=\"dg-note\" text-anchor=\"middle\">intersect the two lists: doc 4</text><text x=\"280\" y=\"284\" class=\"dg-note\" text-anchor=\"middle\">both trade extra writes and space for fast reads</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through how an index is used on a read and maintained on a write.",
+      "outcome": "After this you can walk through how a read uses an index and how a write maintains it.",
       "steps": [
         {
           "step": "Plan the query",
-          "explanation": "The database's query planner looks at the filter and decides whether an index helps. An index helps more the more selective it is, meaning the fewer rows each key matches. An index on (org, kind) helps a filter on org, or org and kind, but does little for kind alone."
+          "explanation": "The query planner of the database looks at the filter and decides if an index helps. An index with fewer rows for each key is more selective and helps more. An index on (org, kind) helps a filter on org, or on org and kind. It does little for kind alone."
         },
         {
           "step": "Walk the B-tree",
-          "explanation": "For an exact match or a range, the database walks from the root to a leaf in a few page reads, then follows pointers to the rows."
+          "explanation": "For an exact match or a range, the database walks from the root to a leaf in a few page reads. Then it follows pointers to the rows."
         },
         {
           "step": "Pay on every write",
-          "explanation": "Each insert, update or delete must also update every index on the table, so each extra index adds write work and storage."
+          "explanation": "Each insert, update or delete must also update every index on the table. Each extra index adds write work and storage."
         },
         {
           "step": "Tokenise for search",
-          "explanation": "A search engine splits text into words or ngrams and adds each document to the posting list of every token it contains."
+          "explanation": "A search engine splits text into words or ngrams. It adds each document to the posting list of every token that the document contains."
         },
         {
           "step": "Intersect posting lists",
-          "explanation": "A query looks up the list for each token and intersects them, then checks the real text, because an ngram match can be a false positive."
+          "explanation": "A query looks up the list for each token and intersects the lists. Then it checks the real text, because an ngram match can be a false positive."
         },
         {
           "step": "Shard the index",
-          "explanation": "Shard by document and every query must ask every shard and merge the results. Shard by the thing users search within, such as a team or a user, and most queries go to one shard."
+          "explanation": "If you shard by document, every query must ask every shard and merge the results. If you shard by team or user, most queries go to one shard."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-idx-how-t\" class=\"dg\"><title id=\"dg-idx-how-t\">Using an index: the planner picks it, walks the B-tree to the rows, and pays to update it on every write; search tokenises text and intersects posting lists.</title><defs><marker id=\"dg-idx-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Plan the</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">query</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Walk the</text><text x=\"167\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">B-tree</text><text x=\"167\" y=\"116\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">jump to rows</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Pay on</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">write</text><text x=\"279\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">update index</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Tokenise</text><text x=\"391\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">for</text><text x=\"391\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">search</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Intersect</text><text x=\"503\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">lists</text><text x=\"503\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">inverted index</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-how-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-how-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-how-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-how-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">An index speeds the read and taxes every write.</text></svg>"
@@ -364,79 +364,79 @@
       "steps": [
         {
           "step": "Try without an index",
-          "explanation": "GitHub's estimate for searching 115 TB of code by brute force: at about 0.6 GB per second per core, one query would hold 2,048 cores for 96 seconds, about 0.01 queries per second."
+          "explanation": "GitHub estimated a brute-force search of 115 TB of code. At about 0.6 GB per second per core, one query needs 2,048 cores for 96 seconds. That is about 0.01 queries per second."
         },
         {
           "step": "Add an inverted index",
-          "explanation": "With an ngram index, each shard answers in about 100 ms at p99 (99 percent of queries finish within it), and one 64-core host has an upper bound of something like 640 queries per second. Those figures are from GitHub's 2023 beta."
+          "explanation": "With an ngram index, each shard answers in about 100 ms at p99 (99 percent of queries finish within that time). One 64-core host has an upper limit of about 640 queries per second. These figures are from the 2023 beta of GitHub."
         },
         {
           "step": "See the cost",
-          "explanation": "Building it is real work: GitHub's pipeline publishes about 120,000 documents per second, and indexing all 15.5 billion documents takes about 18 hours even after cutting the crawl by over 50%."
+          "explanation": "The build is real work. The pipeline of GitHub publishes about 120,000 documents per second. Indexing all 15.5 billion documents takes about 18 hours, after a cut of over 50% in crawling."
         },
         {
           "step": "Shard by content",
-          "explanation": "GitHub shards by each file's content hash (a fingerprint computed from the file's bytes), so data spreads evenly, and every query visits every shard."
+          "explanation": "GitHub shards by the content hash of each file (a fingerprint from the bytes of the file). Data spreads evenly, and every query visits every shard."
         },
         {
           "step": "Shard by scope",
-          "explanation": "Discord shards messages by guild (a Discord server), so a search inside a guild usually touches one node. Its median query latency went from 500 ms to under 100 ms after its rebuild."
+          "explanation": "Discord shards messages by guild (a Discord server). A search in a guild usually uses one node. After the rebuild, the median query latency went from 500 ms to under 100 ms."
         },
         {
           "step": "Watch the limits",
-          "explanation": "A single Lucene index (Lucene is the search library under Elasticsearch) holds at most about 2 billion documents. Discord moves the few guilds approaching that onto indexes with more shards, rather than splitting every index."
+          "explanation": "One Lucene index (Lucene is the search library under Elasticsearch) holds at most about 2 billion documents. Discord moves the few guilds near that limit to indexes with more shards. It does not split every index."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-idx-ex-t\" class=\"dg\"><title id=\"dg-idx-ex-t\">From scan to index: a table scan is slow, an inverted index is fast but costs writes and storage, and the shard key decides how a search query spreads.</title><defs><marker id=\"dg-idx-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"73.16666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">No index</text><text x=\"55\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">full scan</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Add</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">inverted</text><text x=\"167\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">index</text><text x=\"167\" y=\"116\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">fast lookup</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">See the</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">cost</text><text x=\"279\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">writes, storage</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Shard by</text><text x=\"391\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">content</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Shard by</text><text x=\"503\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">scope</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The index saves the read; the shard key shapes the search.</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three indexing mistakes.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 290\" role=\"img\" aria-labelledby=\"dg-idx-mist-t\" class=\"dg\"><title id=\"dg-idx-mist-t\">Three indexing mistakes as paths: an index for every slow query, a wrong column order, and an index that grows without limit.</title><defs><marker id=\"dg-idx-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Index for every</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">slow query</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every write</text><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">updates each index</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">At least 4</text><text x=\"474\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">physical writes</text><rect x=\"14\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Composite index</text><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">on (a, b)</text><rect x=\"208\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sorted by a first</text><rect x=\"402\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Little help for a</text><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">filter on b</text><rect x=\"14\" y=\"206\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One index keeps</text><text x=\"86\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">growing</text><rect x=\"208\" y=\"206\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hits the cap of</text><text x=\"280\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">about 2 billion</text><text x=\"280\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">documents</text><rect x=\"402\" y=\"206\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every write</text><text x=\"474\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to it fails</text><path d=\"M158,39 L208,39\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/><path d=\"M352,39 L402,39\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/><path d=\"M158,135 L208,135\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/><path d=\"M352,135 L402,135\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/><path d=\"M158,239 L208,239\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/><path d=\"M352,239 L402,239\" class=\"dg-line\" marker-end=\"url(#dg-idx-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
         "question": "Without any index, how does a database find the rows that match a filter?",
         "options": [
-          "It asks a replica",
-          "It guesses from statistics",
+          "It asks a replica, which finds the rows faster",
+          "It guesses the rows from table statistics",
           "It reads every row and checks each one"
         ],
         "correct": 2,
-        "why": "With nothing to jump to, a full scan is the only way, and its cost grows with the size of the table.",
+        "why": "If there is nothing to jump to, a full scan is the only way. Its cost grows with the size of the table.",
         "wrong": [
-          "A replica holds the same data and would have to scan too.",
-          "Statistics help the planner choose a plan; they do not find rows.",
+          "A replica holds the same data and must scan too.",
+          "Statistics help the planner choose a plan. They do not find rows.",
           ""
         ],
         "teaches": "why"
       },
       {
-        "question": "A table has an index on (org_id, kind). Which filter can it serve directly?",
+        "question": "A table has an index on (org_id, kind). Which filter can the index serve directly?",
         "options": [
           "kind = 'error'",
           "org_id = 7",
           "Neither"
         ],
         "correct": 1,
-        "why": "The index is sorted by org_id first, so a filter on its leading column can jump straight to the matching keys.",
+        "why": "The index sorts by org_id first. A filter on its first column can jump straight to the matching keys.",
         "wrong": [
-          "kind is the second column; without org_id the matching keys are scattered through the index.",
+          "kind is the second column. Without org_id, the matching keys are in many places in the index.",
           "",
-          "A filter on the leading column is exactly what a composite index serves."
+          "A filter on the leading column is the case that a composite index serves."
         ],
         "teaches": "how"
       },
       {
-        "question": "You add five indexes to a busy table. What gets slower?",
+        "question": "You add five indexes to a busy table. What becomes slower?",
         "options": [
-          "Writes, because each one must update every index",
-          "Reads on unindexed columns, because the extra structures crowd out the table's pages",
-          "Nothing, because indexes are only consulted by reads and never touched by writes"
+          "Writes, because each write must update every index",
+          "Reads on unindexed columns, because the extra structures push out the pages of the table",
+          "Nothing, because only reads use indexes and writes never touch them"
         ],
         "correct": 0,
-        "why": "Every insert, update and delete now maintains five more structures.",
+        "why": "Every insert, update and delete must now maintain five more structures.",
         "wrong": [
           "",
-          "Reads that the indexes do not cover behave as before.",
+          "Reads that the indexes do not cover work as before.",
           "Indexes always cost write work and storage."
         ],
         "teaches": "mistakes"
@@ -445,14 +445,14 @@
         "question": "What does an inverted index store?",
         "options": [
           "For each word or fragment, the documents that contain it",
-          "Each document in reverse order",
-          "Rows sorted by primary key"
+          "Each document written in reverse order, from the last word to the first",
+          "Rows sorted by primary key, with a pointer to each page of rows"
         ],
         "correct": 0,
-        "why": "It maps tokens to posting lists, so a search intersects a few lists instead of reading documents.",
+        "why": "It maps tokens to posting lists. A search intersects a few lists and does not read documents.",
         "wrong": [
           "",
-          "The name refers to turning a mapping from document to words into one from word to documents.",
+          "The name means a change of a map from document to words into a map from word to documents.",
           "That describes a B-tree on a primary key."
         ],
         "teaches": "model"
@@ -460,65 +460,65 @@
       {
         "question": "Why must an ngram search still check the real text of each match?",
         "options": [
-          "The index is always out of date, so each match must be confirmed against the table",
+          "The index is always out of date, so the system must confirm each match against the table",
           "To decompress the stored text, because the index keeps documents in a compressed form",
           "Matching every fragment does not mean they appear next to each other"
         ],
         "correct": 2,
-        "why": "A document can contain all the trigrams of a word in different places, so each candidate is verified.",
+        "why": "A document can contain all the trigrams of a word in different places. The search must verify each candidate.",
         "wrong": [
-          "Indexes are kept current; the issue is false positives.",
-          "Checking is about correctness, not compression.",
+          "The system keeps indexes current. The issue is false positives.",
+          "The check is for correctness, not for compression.",
           ""
         ],
         "teaches": "how"
       },
       {
-        "question": "An index is sharded by document ID. What does a search across everything have to do?",
+        "question": "The shard key of an index is the document ID. What must a search across everything do?",
         "options": [
           "Ask one shard, because the document ID tells the query which shard to use",
           "Ask every shard and merge the results",
           "Scan the original data again, because a sharded index cannot answer queries"
         ],
         "correct": 1,
-        "why": "Matching documents can be on any shard, so the query fans out to all of them.",
+        "why": "Matching documents can be on any shard, so the query goes to all shards.",
         "wrong": [
-          "Only a query scoped to the shard key can go to one shard.",
+          "Only a query for one value of the shard key can go to one shard.",
           "",
-          "The index still answers the query; it just has to be asked everywhere."
+          "The index still answers the query. The query must go to all shards."
         ],
         "teaches": "example"
       },
       {
-        "question": "While a new search index is being built offline, users keep editing. How can the catchup copy those edits without overwriting newer ones?",
+        "question": "A new search index is in an offline build, and users keep editing. How can the catchup copy those edits without overwriting newer edits?",
         "options": [
-          "Pause all writes until the whole build finishes, so nothing can change meanwhile",
-          "Copy each edit with its version and skip any document already newer",
-          "Copy everything over the top, because the later copy is always the newest one"
+          "Pause all writes until the whole build ends, so nothing can change meanwhile",
+          "Copy each edit with its version and skip any document that is already newer",
+          "Copy everything over the top, because the later copy is always the newest copy"
         ],
         "correct": 1,
-        "why": "Version numbers let the catchup be retried safely: a newer document in the target is left alone, and an older one is replaced.",
+        "why": "Version numbers make the catchup safe to retry. The catchup leaves a newer document in the target and replaces an older document.",
         "wrong": [
-          "Pausing writes would leave search stale for the whole build.",
+          "A pause of writes leaves search stale for the whole build.",
           "",
-          "A blind copy can replace a live edit with an older one from the buffer."
+          "A blind copy can replace a live edit with an older edit from the buffer."
         ],
         "teaches": "example"
       }
     ],
     "postsOutcome": "After this you can describe how three companies built, sharded and rebuilt search indexes at very different scales.",
-    "differOutcome": "After this you can explain how the shard key of an index decides whether queries fan out.",
-    "exercisesOutcome": "After this you can apply indexes to a slow query, design a search index, and plan for ten times the scale.",
+    "differOutcome": "After this you can explain how the shard key of an index decides if queries fan out.",
+    "exercisesOutcome": "After this you can use indexes on a slow query, design a search index, and plan for ten times the scale.",
     "exercises": [
       {
         "level": "apply",
         "prompt": "A query filters orders by customer_id and created_at and takes seconds. The table has an index on (created_at, customer_id). What do you do?",
-        "answer": "Add an index that leads with customer_id, such as (customer_id, created_at), so the database jumps to one customer and reads their orders by date. Check the plan before and after, and drop the old index if nothing else uses it.",
+        "answer": "Add an index that starts with customer_id, such as (customer_id, created_at). The database then jumps to one customer and reads the orders by date. Check the plan before and after. Drop the old index if no other query uses it.",
         "tradeoffs": "Another index adds write work and storage on a busy table.",
         "wrongAnswers": [
-          "Assuming any index on the right columns helps, whatever the order.",
-          "Adding an index on every column separately.",
-          "Never checking whether the old index is still used."
+          "Assume that any index on the right columns helps, in any order.",
+          "Add a separate index on every column.",
+          "Do not check if the old index is still in use."
         ],
         "teaches": "how",
         "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-idx-ex0-t\" class=\"dg\"><title id=\"dg-idx-ex0-t\">Add an index leading with customer_id, check the plan before and after, and drop the old index if nothing uses it.</title><defs><marker id=\"dg-idx-ex0-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Add index on</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(customer_id,</text><text x=\"86\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">created_at)</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Jump to one</text><text x=\"280\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">customer</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Read their orders</text><text x=\"474\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">by date</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Check the plan</text><text x=\"86\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">before and after</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Drop the old index</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">if unused</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex0-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex0-a)\"/><path d=\"M474,80 L474,103 L86,103 L86,126\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex0-a)\"/><path d=\"M158,151 L208,151\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex0-a)\"/><text x=\"280\" y=\"200\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Another index adds write work and storage on a busy table</text></svg>"
@@ -526,12 +526,12 @@
       {
         "level": "design",
         "prompt": "Design search for a chat product where people search inside one workspace, and some workspaces are huge.",
-        "answer": "Use an inverted index sharded by workspace, so most searches hit one shard. Group writes by destination so a batch touches one node. Keep each index well below its hard limits, and move the few huge workspaces to indexes with several shards, migrating by writing to both, copying history, then switching queries.",
-        "tradeoffs": "Uneven shard sizes, and extra work to detect and migrate the giants.",
+        "answer": "Use an inverted index sharded by workspace, so most searches use one shard. Group writes by destination, so a batch uses one node. Keep each index well below its hard limits. Move the few huge workspaces to indexes with several shards. To migrate, write to both, copy the history, then switch the queries.",
+        "tradeoffs": "Shard sizes are uneven, and the team must detect and migrate the giants.",
         "wrongAnswers": [
-          "Sharding by message ID, so every search fans out.",
-          "One huge cluster for everything.",
-          "Waiting for an index to hit its hard limit."
+          "Shard by message ID, so every search goes to all shards.",
+          "Use one huge cluster for everything.",
+          "Wait until an index reaches its hard limit."
         ],
         "teaches": "posts",
         "diagram": "<svg viewBox=\"0 0 560 252\" role=\"img\" aria-labelledby=\"dg-idx-ex1-t\" class=\"dg\"><title id=\"dg-idx-ex1-t\">Search index sharded by workspace, with huge workspaces moved by dual writes, a history copy and a query switch.</title><defs><marker id=\"dg-idx-ex1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"24\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">NORMAL PATH</text><rect x=\"14\" y=\"34\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Writes grouped by</text><text x=\"86\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">destination</text><rect x=\"208\" y=\"34\" width=\"144\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Inverted index</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sharded by</text><text x=\"280\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">workspace</text><rect x=\"402\" y=\"34\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Most searches</text><text x=\"474\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hit one shard</text><text x=\"14\" y=\"156\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MOVING A HUGE WORKSPACE</text><rect x=\"14\" y=\"166\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Write to both</text><text x=\"86\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">indexes</text><rect x=\"208\" y=\"166\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Copy history</text><rect x=\"402\" y=\"166\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Switch queries</text><text x=\"474\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to the new index</text><path d=\"M158,67 L208,67\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex1-a)\"/><path d=\"M352,67 L402,67\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex1-a)\"/><path d=\"M158,191 L208,191\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex1-a)\"/><path d=\"M352,191 L402,191\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex1-a)\"/><text x=\"280\" y=\"240\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Keep each index well below its hard limits</text></svg>"
@@ -539,12 +539,12 @@
       {
         "level": "scale",
         "prompt": "Your code search must cover ten times more repositories. What changes?",
-        "answer": "Keep sharding by content so new data spreads evenly, add shards, and cut indexing work by deduplicating content and crawling only what changed. Keep grams selective so per-shard latency holds, and watch total latency, since every query still visits every shard.",
-        "tradeoffs": "More shards mean more fan-out per query and more merge work.",
+        "answer": "Keep sharding by content, so new data spreads evenly, and add shards. Cut indexing work. Deduplicate content and crawl only what changed. Keep grams selective so that latency for each shard stays low. Watch the total latency, because every query still visits every shard.",
+        "tradeoffs": "More shards mean more fan-out for each query and more merge work.",
         "wrongAnswers": [
-          "Scanning instead of indexing.",
-          "Re-crawling every repository in full.",
-          "Using common trigrams that match too much."
+          "Scan the data and do not index it.",
+          "Crawl every repository in full again.",
+          "Use common trigrams that match too much."
         ],
         "teaches": "example",
         "diagram": "<svg viewBox=\"0 0 560 292\" role=\"img\" aria-labelledby=\"dg-idx-ex2-t\" class=\"dg\"><title id=\"dg-idx-ex2-t\">Every query fans out to all shards and merges the results, so more shards means more fan-out.</title><defs><marker id=\"dg-idx-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"180\" y=\"14\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query</text><rect x=\"14\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 1</text><rect x=\"208\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 2</text><rect x=\"402\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 3</text><rect x=\"180\" y=\"206\" width=\"200\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"235.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Merge results</text><path d=\"M250,64 L250,87 L86,87 L86,110\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><path d=\"M280,64 L280,110\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><path d=\"M310,64 L310,87 L474,87 L474,110\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><path d=\"M86,160 L86,183 L250,183 L250,206\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><path d=\"M280,160 L280,206\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><path d=\"M474,160 L474,183 L310,183 L310,206\" class=\"dg-line\" marker-end=\"url(#dg-idx-ex2-a)\"/><text x=\"280\" y=\"280\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Shard by content to spread data; dedupe and crawl only what changed</text></svg>"
@@ -552,7 +552,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Indexing and Search is the end of this branch of the map for now. Go back to the map to pick another topic, or revisit Sharding to compare how shard keys shape databases and search indexes."
+      "body": "Indexing and Search is the end of this branch of the map for now. Go back to the map to pick another topic. Or go to Sharding again to compare how shard keys shape databases and search indexes."
     }
   }
 }

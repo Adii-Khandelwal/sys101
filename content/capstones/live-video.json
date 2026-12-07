@@ -1,39 +1,39 @@
 {
   "slug": "live-video",
   "title": "Live video streaming",
-  "summary": "Design the delivery path of a live stream that millions open at the same moment: edge caches that merge identical requests, a choice between push and short segments, an origin that must never miss a write, and ways to shed load without dropping the show. Read three posts from two companies: Facebook's 2015 live video post, and Netflix's July 2025 overview and December 2025 Live Origin post.",
+  "summary": "Design the delivery path of a live stream that millions open at the same moment. Use edge caches that merge identical requests. Choose between push and short segments. Build an origin that must never miss a write. Shed load without a stop of the show. Read three posts from two companies: the 2015 live video post of Facebook, and two Netflix posts of 2025 (July and December).",
   "topics": [
     {
       "slug": "cdns",
-      "role": "Covers the edge and origin cache layers that keep a crowd of viewers off the one server that holds the stream."
+      "role": "Covers the edge and origin cache layers that keep a crowd of viewers away from the one server that holds the stream."
     },
     {
       "slug": "caching",
-      "role": "Describes request coalescing at a cache, short cache lifetimes for not-yet-published segments, and a write-through cache in front of the origin's store."
+      "role": "Describes request coalescing at a cache and short cache lifetimes for segments that are not yet published. It also describes a write-through cache in front of the origin store."
     },
     {
       "slug": "real-time-delivery",
-      "role": "Explains pushing data over a held connection (RTMP) against clients asking for each short segment over HTTP."
+      "role": "Compares data that a server pushes over a held connection (RTMP) with clients that ask for each short segment over HTTP."
     },
     {
       "slug": "overload-and-cascading-failures",
-      "role": "Covers retry storms after a stream interruption and shedding low-priority work so the live edge keeps working."
+      "role": "Covers retry storms after a stream interruption, and how to shed low-priority work so that the live edge keeps working."
     },
     {
       "slug": "rate-limiting",
-      "role": "Describes priority-based rate limiting that lets live-edge requests through before replay requests when storage is under stress."
+      "role": "Describes priority-based rate limiting that lets live-edge requests pass before replay requests when the storage is under stress."
     },
     {
       "slug": "failover",
-      "role": "Describes server-side failover between two independent pipelines, so the player never has to know one failed."
+      "role": "Describes server-side failover between two independent pipelines, so that the player does not need to know that one failed."
     },
     {
       "slug": "autoscaling-and-capacity",
-      "role": "Covers pre-provisioning from viewership predictions, reactive scaling for the services around playback, and the resources that cannot autoscale."
+      "role": "Covers capacity that Netflix provisions from viewership predictions, reactive scale-out for the services around playback, and the resources that cannot autoscale."
     }
   ],
   "brief": {
-    "text": "A live stream has no time to prepare. Every viewer wants the same few seconds of video at the same moment, the data does not exist before the event, and a mistake cannot be fixed by retrying later. Design how video reaches a huge audience, how a stream is kept clean when one pipeline produces a bad segment, how the origin survives a surge, and what you switch off when demand beats your forecast. This page does not cover cameras and production, encoding settings, DRM, ads, chat beside the video, or how viewers find an event. Be careful with the sources: Facebook's post is from December 2015, so it is more than ten years old, it describes two launches of that year (public figures on Mentions, then a test of sharing live video from iPhones for a small share of people in the U.S.), and says nothing about how Facebook Live works now. The two Netflix posts are from July and December 2025 and come from the same engineering blog, so they count as one company seen twice, not as two independent confirmations. Each describes its system as of its date. The Facebook post gives no figure for the number of viewers beyond 'more than a million' on one stream, and neither company gives a dollar cost for running live. The only money figure is Netflix's $1B+ of investment in Open Connect over the last 12 years, which is not a cost of running live.",
+    "text": "A live stream has no time to prepare. Each viewer wants the same few seconds of video at the same moment. The data does not exist before the event, and a retry later cannot fix a mistake. Design how video reaches a huge audience. Design how the stream stays clean when one pipeline makes a bad segment. Design how the origin survives a surge, and what you switch off when demand is higher than the forecast. This page does not cover cameras and production, encoding settings, DRM, ads, chat beside the video, or how viewers find an event. Read the sources with care. The Facebook post is from December 2015, so it is more than ten years old. It describes two launches of that year. One was for public figures on Mentions. The other was a test of live video from iPhones for a small share of people in the U.S. It does not say how Facebook Live works now. The two Netflix posts are from July and December 2025 and come from the same engineering blog. They count as one company seen twice. They do not count as two independent confirmations. Each post describes its system at its date. The Facebook post gives no viewer count beyond 'more than a million' for one stream. Neither company gives a dollar cost to run live. The only money figure is $1B+ of investment by Netflix in Open Connect over the last 12 years. That figure is not a cost to run live.",
     "requirements": [
       {
         "label": "1. A crowd at one instant",
@@ -80,193 +80,193 @@
   "decisions": [
     {
       "id": "herd",
-      "question": "A public figure goes live and more than a million followers open the stream within moments. If every player connects to the one server that receives the stream, that server stampedes. How do you keep the crowd away from it?",
+      "question": "A public figure goes live and more than a million followers open the stream within moments. If each player connects to the one server that receives the stream, that server fails under the crowd. How do you keep the crowd away from it?",
       "options": [
         {
-          "label": "Put the stream server behind a load balancer and add more ingest servers as viewers arrive",
-          "why": "Spreads the load, but each viewer still reaches the machines that must also ingest the video."
+          "label": "Put the stream server behind a load balancer and add more ingest servers when viewers arrive",
+          "why": "This spreads the load. Each viewer still reaches the machines that must also ingest the video."
         },
         {
-          "label": "Limit how many followers can join at once and ask the rest to wait their turn",
-          "why": "Protects the server, but the audience is the point of the event."
+          "label": "Limit how many followers can join at one time and ask the others to wait",
+          "why": "This protects the server. The audience is the point of the event."
         },
         {
-          "label": "Cut the stream into short segments and serve them through layers of caches near viewers",
-          "why": "Most requests never reach the stream server, but you now run cache layers and the stream becomes a series of HTTP requests."
+          "label": "Cut the stream into short segments and serve them through caches near viewers",
+          "why": "Most requests never reach the stream server. You must run cache layers, and the stream becomes a series of HTTP requests."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Meta",
-        "text": "Facebook put a network of edge caches around the world between viewers and the live stream server (2015). A live video was split into three-second HLS segments that the player requests one after another. An HTTP proxy in an edge data centre checks its cache; on a miss it asks the origin cache, which has the same structure, and only then the server handling that stream. The response is cached at each layer on the way back. The post says more than 98 percent of segments were already in an edge cache close to the user.",
+        "text": "Facebook put a network of edge caches around the world between the viewers and the live stream server (2015). It split a live video into HLS segments of three seconds. The player requests the segments one after the other. An HTTP proxy in an edge data centre checks its cache. If the segment is not there, the proxy asks the origin cache, which has the same structure. Then the proxy asks the server for that stream. Each layer caches the response on the way back. The post says that more than 98 percent of segments were already in an edge cache close to the user.",
         "sourceId": "facebook"
       }
     },
     {
       "id": "coalesce",
-      "question": "Even with edge caches, a new segment is not cached the first time anyone asks for it, and a million viewers ask at the same moment. A small leak is still a large number. What do you do on a cache miss?",
+      "question": "Even with edge caches, nobody has cached a new segment when the first request arrives, and a million viewers ask at the same moment. A small leak is still a large number. What do you do on a cache miss?",
       "options": [
         {
-          "label": "Miss on the first request, queue the others and serve them from cache once the segment lands",
-          "why": "Many identical requests become one upstream request, but queued viewers wait for the first fetch."
+          "label": "Miss on the first request, queue the others and serve them from the cache",
+          "why": "Many identical requests become one request to the next layer. The queued viewers wait for the first fetch."
         },
         {
-          "label": "Let every miss pass through to the origin and add capacity there to absorb the whole surge of requests",
-          "why": "Simple, but the cost lands on the one server holding the stream."
+          "label": "Let each miss pass to the origin and add capacity there for the whole surge of requests",
+          "why": "This is simple. The cost falls on the one server that holds the stream."
         },
         {
           "label": "Return an error to repeat requests and make the player ask again after a short pause",
-          "why": "Keeps load down, but viewers see errors and the retries come back together."
+          "why": "This keeps the load low. Viewers see errors and the retries return together."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Meta",
-        "text": "Facebook used request coalescing (2015). About 1.8 percent of requests were getting past the edge cache, which is a lot when a million people are watching. The edge cache returns a miss for the first request and holds the following ones in a queue. When the response comes back, the segment is stored and the queued requests are answered from the edge as hits. The origin cache runs the same mechanism for requests from several edge caches, since an edge cache in Chicago and one in Miami can ask for the same object.",
+        "text": "Facebook used request coalescing (2015). About 1.8 percent of requests got past the edge cache. That is a large number when a million people watch. The edge cache returns a miss for the first request and holds the next requests in a queue. When the response comes back, the edge cache stores the segment and answers the queued requests as hits. The origin cache runs the same mechanism for requests from several edge caches. An edge cache in Chicago and an edge cache in Miami can ask for the same object.",
         "sourceId": "facebook"
       }
     },
     {
       "id": "protocol",
-      "question": "For people broadcasting to a small group of friends, a conversation needs a delay of a few seconds, and three-second segments plus buffering are too slow. How do you get lower latency?",
+      "question": "A conversation between a small group of friends needs a delay of a few seconds. Three-second segments plus buffering are too slow. How do you get lower latency?",
       "options": [
         {
-          "label": "Keep HTTP segments but make them shorter and ask for them more often to cut the delay",
-          "why": "Fits existing CDNs, but request volume grows as segments shrink."
+          "label": "Keep HTTP segments, make them shorter and ask for them more often to cut the delay",
+          "why": "This fits the existing CDNs. The request volume grows when the segments get shorter."
         },
         {
-          "label": "Push small chunks of video over a held connection as soon as they are encoded",
-          "why": "Lower delay and smoother flow, but you leave the HTTP caching path and must build proxies yourself."
+          "label": "Push small chunks of video over a held connection when the encoder finishes them",
+          "why": "The delay is lower and the flow is smoother. You leave the HTTP cache path and you must build the proxies yourself."
         },
         {
-          "label": "Skip transcoding altogether so each frame reaches viewers sooner than it would",
-          "why": "Removes a step, but viewers on slow networks cannot get a lower bit rate."
+          "label": "Skip the transcoding step so that each frame reaches viewers sooner",
+          "why": "This removes one step. Viewers on slow networks cannot get a lower bit rate."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Meta",
-        "text": "Facebook chose RTMP, aiming for a two- to three-second transmission delay (2015). RTMP holds a persistent TCP connection for the whole broadcast and the server pushes data, so the player does not request each segment. Video and audio are separate streams cut into 4 KB chunks and interleaved on the connection. At a video bit rate of 500 Kbps each chunk is 64 ms long, against three seconds for an HLS segment. The post says the push model and small chunks reduce the lag between broadcaster and viewer by 5x. It admits that most live products use HLS because it is HTTP-based and works with existing CDNs, and says Facebook modified the nginx-rtmp module and built an RTMP proxy.",
+        "text": "Facebook chose RTMP to get a transmission delay of two to three seconds (2015). RTMP holds one persistent TCP connection for the whole broadcast, and the server pushes the data. The player does not request each segment. The video and the audio are separate streams, cut into chunks of 4 KB and interleaved on the connection. At a video bit rate of 500 Kbps, each chunk is 64 ms long. An HLS segment is three seconds long. The post says that the push model and the small chunks cut the lag between the broadcaster and the viewer by 5x. It admits that most live products use HLS, because HLS is HTTP-based and works with the existing CDNs. Facebook changed the nginx-rtmp module and built an RTMP proxy.",
         "sourceId": "facebook"
       }
     },
     {
       "id": "playback",
-      "question": "You must reach as many existing devices as possible, including resource-limited devices such as smart TVs, without asking people to upgrade. A UDP-based protocol offers very low latency. What do you stream over?",
+      "question": "You must reach as many existing devices as possible, with resource-limited devices such as smart TVs, and you cannot ask people to upgrade. A UDP-based protocol gives very low latency. What do you stream over?",
       "options": [
         {
-          "label": "A UDP-based protocol for lowest latency, accepting that some devices cannot play it",
-          "why": "Lowest delay, but fewer devices and less fit with existing delivery and encoding systems."
+          "label": "A UDP-based protocol for the lowest latency, and accept that some devices cannot play it",
+          "why": "The delay is the lowest. Fewer devices work, and the protocol fits the current delivery and encoder systems less well."
         },
         {
           "label": "HTTPS with short segments and a manifest that lets the player find them by time",
-          "why": "Plays almost everywhere and reuses the CDN, but latency is bounded by the segment length."
+          "why": "It plays on almost all devices and reuses the CDN. The segment length sets a limit on the latency."
         },
         {
           "label": "A custom player protocol for each device family, tuned to that hardware",
-          "why": "Could suit each device best, but the engineering cost multiplies across families."
+          "why": "It can suit each device best. The engineering cost grows with each family."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Netflix",
-        "text": "Netflix settled on HTTPS-based live streaming (2025). The post says UDP-based protocols can offer extras such as ultra-low latency, but HTTPS has ubiquitous device support and fits delivery and encoding systems. It uses AVC and HEVC, quality levels from SD to 4K, and a 2-second segment duration to balance compression efficiency, infrastructure load and latency. The manifest holds a segment template, so the device maps wall-clock time to CDN URLs and does not poll for manifest updates, which cuts network dependencies, CDN server load and work on resource-limited devices. The post says it reached industry standard latency from camera to device and keeps improving it, and gives no figure for it.",
+        "text": "Netflix chose live streaming over HTTPS (2025). The post says that UDP-based protocols can give extras such as ultra-low latency. HTTPS has ubiquitous support among devices and fits the delivery and encoding systems. Netflix uses the AVC and HEVC codecs, quality levels from SD to 4K, and a segment duration of 2 seconds. This balances compression efficiency, infrastructure load and latency. The manifest holds a segment template. The device uses the template to map the wall-clock time to CDN URLs, so it does not poll for manifest updates. This reduces network dependencies, CDN server load and work on resource-limited devices. The post says that Netflix reached industry standard latency from camera to device and continues to improve it. It gives no figure.",
         "sourceId": "netflix-live"
       }
     },
     {
       "id": "redundancy",
-      "question": "Live feeds are never clean. A segment can be short, missing or have a timing break, and you cannot tell every device about it through a manifest. How do you keep a defective segment from reaching players?",
+      "question": "Live feeds are never clean. A segment can be short or missing, or it can have a timing break. A manifest cannot tell each device about it. How do you keep a defective segment away from the players?",
       "options": [
         {
-          "label": "Run two independent pipelines; the origin serves the first valid segment",
-          "why": "Defects rarely hit both at once, but you pay for two pipelines and need defect metadata to choose."
+          "label": "Run two independent pipelines, and serve the first valid segment",
+          "why": "Defects rarely hit both pipelines at one time. You pay for two pipelines, and you need defect metadata to choose."
         },
         {
-          "label": "Make each device detect a bad segment, skip it and conceal the gap itself",
-          "why": "No server cost, but every device must conceal the gap and playback can break."
+          "label": "Make each device find a bad segment, skip it and hide the gap itself",
+          "why": "There is no server cost. Each device must hide the gap, and playback can break."
         },
         {
-          "label": "Add a delay of a minute so a person can inspect the stream before release",
-          "why": "Catches problems, but it is no longer live."
+          "label": "Add a delay of one minute so that a person can check the stream before release",
+          "why": "This finds problems. The stream is no longer live."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Netflix",
-        "text": "Netflix runs redundant cloud streaming pipelines that are independent, with distinct cloud regions, contribution feeds, encoders and packagers (2025). The live origin sits in the middle: when a segment is requested it checks the candidates from each pipeline in a deterministic order and picks the first valid one. The packager finds defects with lightweight media inspection and sends them as metadata when it publishes a segment. In the rare case that both pipelines have a defect at once, the defect is passed downstream so the client can conceal the error. Failover is done on the server side to keep the client simple, and epoch locking at the cloud encoder lets the origin pick a segment from either pipeline.",
+        "text": "Netflix runs redundant cloud streaming pipelines that are independent (2025). They have distinct cloud regions, contribution feeds, encoders and packagers. The live origin is in the middle. When a client requests a segment, the origin checks the candidates from each pipeline in a deterministic order and picks the first valid one. The packager finds defects with lightweight media inspection. It sends them as metadata when it publishes a segment. Both pipelines can have a defect at the same time, but this is rare. Then the origin sends the defect downstream, so the client can hide the error. The server does the failover, to keep the client simple. Epoch locking at the cloud encoder lets the origin pick a segment from either pipeline.",
         "sourceId": "origin"
       }
     },
     {
       "id": "origin-store",
-      "question": "Your origin stores each published segment, and the same store feeds the CDN. Plain object storage worked for small events. Now every write is critical, there is a 2-second retry budget and a surge could mean hundreds of gigabits of reads. What do you store segments in?",
+      "question": "Your origin stores each published segment, and the same store feeds the CDN. Plain object storage worked for small events. Now each write is critical, the retry budget is 2 seconds, and a surge can need about 100 Gbps of reads. What do you store segments in?",
       "options": [
         {
-          "label": "Stay on object storage and add more retries and a bigger timeout for the slow requests",
-          "why": "No new system, but the retry budget is only 2 seconds, so retries have no room."
+          "label": "Stay on object storage and add more retries and a longer timeout for the slow requests",
+          "why": "There is no new system. The retry budget is only 2 seconds, so the retries have no room."
         },
         {
           "label": "Keep segments only in memory on the origin machines for the fastest writes",
-          "why": "Fastest, but a machine failure loses recent segments and DVR viewers need them."
+          "why": "This is the fastest option. If a machine fails, it loses recent segments, and DVR viewers need them."
         },
         {
-          "label": "A highly available key-value store for writes, plus a write-through cache for reads",
-          "why": "Fast and available writes with read-write separation, but it costs more and you run two systems."
+          "label": "A highly available key-value store for writes, with a write-through cache",
+          "why": "Writes are fast and available, and reads are separate from writes. It costs more and you run two systems."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Netflix",
-        "text": "Netflix first used AWS S3 for the Live Origin, as it did for on-demand video, and the post says it served well for low-traffic events (2025). S3 met its uptime guarantees, but the 2-second retry budget of live events led the team to start again from requirements, which looked more like those of a global, low-latency, highly available database. It built on its KeyValue abstraction over Apache Cassandra, which splits large values into chunks that can be retried and hedged, uses local-quorum writes and an LSM storage engine, and it added write-through caching of chunks in EVCache (Memcached based). The post says writes got a P99 latency similar to the earlier P50, and reads reached 200Gbps and beyond without affecting writes. It says this was significantly more expensive, and that cost was not a key objective.",
+        "text": "Netflix first used AWS S3 for the Live Origin, as it did for on-demand video. The post says that S3 served well for low-traffic events (2025). S3 met its uptime guarantees. The 2-second retry budget of live events made the team start again from the requirements. The requirements looked like those of a global, low-latency, highly available database. Netflix built on its KeyValue abstraction over Apache Cassandra. KeyValue splits large values into chunks that the system can retry and hedge. It uses local-quorum writes and an LSM storage engine. Netflix added write-through caching of chunks in EVCache (based on Memcached). The post says that writes got a P99 latency similar to the earlier P50. Reads reached 200Gbps and beyond without effect on writes. The post says that the new solution was significantly more expensive, and that cost was not a key objective.",
         "sourceId": "origin"
       }
     },
     {
       "id": "surge",
-      "question": "The CDN may send a flood of requests to the origin: viewers behind the live edge catching up on replay, or asks for segments that do not exist yet. Storage and backbone bandwidth do not autoscale. What do you protect first?",
+      "question": "The CDN can send a flood of requests to the origin. Viewers behind the live edge can catch up on replay, or ask for segments that do not exist yet. Storage and backbone bandwidth do not autoscale. What do you protect first?",
       "options": [
         {
-          "label": "Treat every request the same and rate limit them equally across live and replay when load is high",
-          "why": "Simple, but live viewers and replay viewers fail together."
+          "label": "Treat each request the same and rate limit live and replay requests equally when the load is high",
+          "why": "This is simple. Live viewers and replay viewers fail together."
         },
         {
-          "label": "Scale out origin servers faster as load rises, ahead of the surge",
-          "why": "Helps the stateless service, but the storage platform and backbone bandwidth do not scale with it."
+          "label": "Scale out the origin servers faster as the load rises, ahead of the surge",
+          "why": "This helps the stateless service. The storage platform and the backbone bandwidth do not scale with it."
         },
         {
-          "label": "Rank requests by impact: serve the live edge first and cache the rejection briefly at the CDN",
-          "why": "Protects the live edge, but replay requests fail while the system is under stress and must retry later."
+          "label": "Rank requests by impact: serve the live edge first and cache the rejection at the CDN",
+          "why": "This protects the live edge. Replay requests fail while the system is under stress and must retry later."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Netflix",
-        "text": "The Live Origin uses priority-based rate limiting (2025). Requests with more user impact succeed, and lower-impact requests may fail under stress and retry later. It puts live edge traffic ahead of DVR traffic when the storage platform is under heavy load, working out which is which from the predictable segment template, which is cached in memory so the check does not read the datastore. When low-priority traffic is hit, the origin returns an HTTP 503 with max-age of 5 seconds so Open Connect caches the answer and does not come back for 5 seconds. Publishing is isolated on separate stacks and clusters, and the post also says the origin rejects requests for unknown events or wrong timing with 404 and for segments that will never exist with 410, using cached metadata, which easily exceeded a 90% hit ratio during such storms.",
+        "text": "The Live Origin uses priority-based rate limiting (2025). Requests with more user impact succeed. Requests with less impact can fail under stress and retry later. When the storage platform is under heavy load, the origin serves live edge traffic before DVR traffic. It finds which is which from the predictable segment template, which it keeps in memory, so the check does not read the datastore. For low-priority traffic, the origin returns an HTTP 503 with max-age of 5 seconds. Open Connect caches the answer and does not ask again for 5 seconds. Publishing runs on separate stacks and clusters. The origin also rejects requests for unknown events or wrong timing with 404, and requests for segments that never exist with 410. It uses cached metadata for this, and the cache hit ratio easily exceeded 90% during such storms.",
         "sourceId": "origin"
       }
     },
     {
       "id": "demand",
-      "question": "Viewership may beat your forecast and provisioned capacity, and viewers who hit a hiccup will restart the stream and add a retry wave. What do you plan for beyond adding servers?",
+      "question": "Viewership can exceed your forecast and your provisioned capacity, and viewers who see a hiccup restart the stream and add a retry wave. What do you plan beyond more servers?",
       "options": [
         {
-          "label": "Pre-provision from forecasts, scale supporting services reactively and keep levers to shed features and slow retries",
-          "why": "Keeps the stream playing when you are wrong, but the product gets plainer under load and you must test the under-scaled case."
+          "label": "Pre-provision from forecasts, scale supporting services reactively and keep levers to shed load",
+          "why": "The stream keeps playing when you are wrong. The product gets plainer under load, and you must test the under-scaled case."
         },
         {
-          "label": "Forecast generously and provision for the worst case so that degradation never happens at all",
-          "why": "Avoids a degraded show on paper, but forecasts miss and the cost of idle capacity is high."
+          "label": "Forecast with a large margin and provision for the worst case, so that degradation never happens",
+          "why": "This avoids a degraded show on paper. Forecasts miss, and idle capacity costs much."
         },
         {
-          "label": "Let devices retry as fast as they like so every viewer reconnects quickly after a hiccup",
-          "why": "Quick recovery for one viewer, and a larger spike for everyone."
+          "label": "Let devices retry as fast as they want, so that each viewer reconnects quickly after a hiccup",
+          "why": "One viewer recovers quickly. The spike is larger for everyone."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Netflix",
-        "text": "Netflix uses prediction to pre-provision cloud and CDN capacity, shares forecasts with its ISP and cloud partners, and adds reactive scaling for sign-up, log-in, title discovery and playback services, with forward-looking predictions during an event (2025). It admits viewership has exceeded both predictions and provisioned capacity. It then has levers: service-level prioritised load shedding that puts live traffic ahead of non-critical traffic such as pre-fetch, dialing down personalisation, disabling bookmarks or lowering the maximum streaming quality. Its load tests include under-scaled systems. For retries it saw a 10x traffic increase from stream restarts after interruptions of as little as 30 seconds, and used server-guided backoff for device retries, prioritised shedding at the Cloud Edge Gateway and rebalancing between cloud regions.",
+        "text": "Netflix uses prediction to pre-provision cloud and CDN capacity (2025). It shares the forecasts with its ISP and cloud partners. It scales the sign-up, log-in, title discovery and playback services in reaction to load, with predictions for the rest of an event. The post says that viewership exceeded both the predictions and the provisioned capacity. Netflix then has levers. It uses service-level prioritised load shedding to put live traffic before non-critical traffic such as pre-fetch. It can dial down personalisation, disable bookmarks or lower the maximum streaming quality. Its load tests include under-scaled systems. Stream restarts after interruptions of as little as 30 seconds caused a 10x increase in traffic. For retries, Netflix used server-guided backoff on devices. It also sheds low-priority traffic at the Cloud Edge Gateway and moves traffic between cloud regions.",
         "sourceId": "netflix-live"
       }
     }
@@ -275,7 +275,7 @@
     "inputs": [
       {
         "id": "viewers_m",
-        "label": "Concurrent viewers of one event (Netflix reported a 65 million peak, 2025)",
+        "label": "Concurrent viewers of one event (the Live Origin post reports a peak of 65 million concurrent streams in 2024)",
         "min": 1,
         "max": 100,
         "step": 1,
@@ -284,7 +284,7 @@
       },
       {
         "id": "seg_s",
-        "label": "Segment length (Facebook used 3 seconds in 2015, Netflix 2 seconds in 2025)",
+        "label": "Segment length (Facebook used 3 seconds in 2015, and Netflix uses 2 seconds in 2025)",
         "min": 1,
         "max": 10,
         "step": 1,
@@ -293,7 +293,7 @@
       },
       {
         "id": "hit_pct",
-        "label": "Share of segment requests served by the nearest cache (Facebook reported more than 98 percent, 2015)",
+        "label": "Share of segment requests that the nearest cache serves (Facebook reported more than 98 percent, 2015)",
         "min": 50,
         "max": 100,
         "step": 1,
@@ -302,7 +302,7 @@
       },
       {
         "id": "kbps",
-        "label": "Video bit rate each viewer receives (your own number; the Facebook post used 500 Kbps as its example)",
+        "label": "Video bit rate that each viewer receives (your own number, and the Facebook post used 500 Kbps as an example)",
         "min": 100,
         "max": 20000,
         "step": 100,
@@ -312,12 +312,12 @@
     ],
     "outputs": [
       {
-        "label": "Segment requests per second from all viewers, assuming one rendition each (derived)",
+        "label": "Segment requests each second from all viewers, with one rendition for each viewer (derived)",
         "formula": "viewers_m * 1000000 / seg_s",
         "unit": "requests/s"
       },
       {
-        "label": "Of those, requests that pass the nearest cache (derived)",
+        "label": "Requests of those that pass the nearest cache (derived)",
         "formula": "viewers_m * 1000000 / seg_s * (1 - hit_pct / 100)",
         "unit": "requests/s"
       },
@@ -327,7 +327,7 @@
         "unit": "Tbps"
       },
       {
-        "label": "Length of one 4 KB RTMP chunk at that bit rate (derived from the Facebook post's 4 KB chunks; 500 Kbps gives 64 ms)",
+        "label": "Length of one RTMP chunk of 4 KB at that bit rate (derived, and 500 Kbps gives 64 ms)",
         "formula": "4 * 8 / kbps * 1000",
         "unit": "ms"
       }
@@ -341,7 +341,7 @@
         "label": "Facebook HLS player (3-second segments)",
         "topic": "cdns",
         "company": "Meta",
-        "tradeoff": "From the Facebook post (2015). The player asks for each three-second segment in turn. Simple HTTP and cache friendly, but each segment is a request and the delay is several seconds.",
+        "tradeoff": "From the Facebook post (2015). The player asks for each segment of three seconds in turn. It is simple HTTP and works well with caches. Each segment is a request, and the delay is several seconds.",
         "to": [
           "fbedge"
         ]
@@ -351,7 +351,7 @@
         "label": "Edge cache proxies (request coalescing)",
         "topic": "caching",
         "company": "Meta",
-        "tradeoff": "From the Facebook post. More than 98 percent of segments were in an edge cache. On a miss the first request goes up and later ones wait in a queue, then are answered as hits. About 1.8 percent of requests still got past the edge.",
+        "tradeoff": "From the Facebook post. More than 98 percent of segments were in an edge cache. On a miss, the first request goes up and the later requests wait in a queue. The edge cache then answers them as hits. About 1.8 percent of requests still got past the edge.",
         "to": [
           "fborigin"
         ]
@@ -361,7 +361,7 @@
         "label": "Origin cache",
         "topic": "cdns",
         "company": "Meta",
-        "tradeoff": "From the Facebook post. The second of two cache layers (edge, then origin cache), with the same structure and coalescing, shared by edge caches such as Chicago and Miami. The post does not say how many sites there were.",
+        "tradeoff": "From the Facebook post. It is the second of two cache layers (edge, then origin cache). It has the same structure and coalescing. Edge caches such as Chicago and Miami share it. The post does not say how many sites there were.",
         "to": [
           "fbserver"
         ]
@@ -371,7 +371,7 @@
         "label": "Live stream server",
         "topic": "real-time-delivery",
         "company": "Meta",
-        "tradeoff": "From the Facebook post. The server handling that stream, which should see only a fraction of requests. The HLS section gives no ingest detail.",
+        "tradeoff": "From the Facebook post. It is the server for that stream. It must see only a fraction of the requests. The HLS section gives no detail about ingest.",
         "to": []
       },
       {
@@ -379,7 +379,7 @@
         "label": "RTMP path (push, 4 KB chunks)",
         "topic": "real-time-delivery",
         "company": "Meta",
-        "tradeoff": "From the Facebook post. A held TCP connection pushes 64 ms chunks at 500 Kbps through an RTMP proxy, cutting lag by 5x. It gives up easy use of HTTP CDNs. The post does not show how many viewers it served.",
+        "tradeoff": "From the Facebook post. A held TCP connection pushes chunks of 64 ms at 500 Kbps through an RTMP proxy. This cuts lag by 5x. It gives up the easy use of HTTP CDNs. The post does not say how many viewers it served.",
         "to": []
       },
       {
@@ -387,7 +387,7 @@
         "label": "Two redundant cloud pipelines (encode and package)",
         "topic": "failover",
         "company": "Netflix",
-        "tradeoff": "From the Netflix posts (2025). Independent pipelines in distinct regions with their own feeds, encoders and packagers. The packager flags defects as metadata. The post gives no cost for running two (our inference: it is more than one).",
+        "tradeoff": "From the Netflix posts (2025). The pipelines are independent, in distinct regions, with their own feeds, encoders and packagers. The packager marks defects as metadata. The post gives no cost to run two pipelines (our inference: the cost is more than for one).",
         "to": [
           "nforigin"
         ]
@@ -397,7 +397,7 @@
         "label": "Live Origin (picks first valid segment)",
         "topic": "overload-and-cascading-failures",
         "company": "Netflix",
-        "tradeoff": "From the Live Origin post (2025). Chooses between pipelines, ranks live edge above DVR traffic, answers 404 and 410 from cached metadata and returns 503 with a 5-second max-age under stress. Publishing runs on separate stacks from CDN-facing reads.",
+        "tradeoff": "From the Live Origin post (2025). It chooses between the pipelines and ranks live edge traffic above DVR traffic. It answers 404 and 410 from cached metadata. Under stress it returns 503 with a max-age of 5 seconds. Publishing runs on stacks that are separate from the reads for the CDN.",
         "to": [
           "nfstore"
         ]
@@ -407,7 +407,7 @@
         "label": "KeyValue on Cassandra with EVCache write-through",
         "topic": "caching",
         "company": "Netflix",
-        "tradeoff": "From the Live Origin post. Chunked large writes with local-quorum consistency; almost all reads come from the cache, which reached 200Gbps and beyond. The post says it was significantly more expensive than the S3 setup it replaced.",
+        "tradeoff": "From the Live Origin post. Large writes are in chunks, with local-quorum consistency. The cache serves almost all reads, and it reached 200Gbps and beyond. The post says that it was significantly more expensive than the S3 setup that it replaced.",
         "to": []
       },
       {
@@ -415,7 +415,7 @@
         "label": "Open Connect CDN (6K+ locations)",
         "topic": "cdns",
         "company": "Netflix",
-        "tradeoff": "From the Netflix posts. 18K+ servers in 6K+ locations reached over a backbone to 5 AWS regions, shared with on-demand video. Only designated nodes per stream rendition at each site may fill from the origin. Pulls from the origin, so a storm lands there.",
+        "tradeoff": "From the Netflix posts. 18K+ servers in 6K+ locations connect over a backbone to 5 AWS regions, and on-demand video shares them. At each site, only designated nodes for each stream rendition can fill from the origin. The CDN pulls from the origin, so a storm lands there.",
         "to": [
           "nforigin"
         ]
@@ -425,7 +425,7 @@
         "label": "Cloud playback and discovery services",
         "topic": "autoscaling-and-capacity",
         "company": "Netflix",
-        "tradeoff": "From the Netflix Part 1 post (2025). Dozens of services (playback configuration, personalisation, metrics) see far higher load around event start, so they scale dynamically and balance across regions. They do not carry the video.",
+        "tradeoff": "From the Netflix Part 1 post (2025). Dozens of services (playback configuration, personalisation, metrics) get a far higher load around the start of an event. They scale dynamically and balance load across regions. They do not carry the video.",
         "to": []
       },
       {
@@ -433,7 +433,7 @@
         "label": "Netflix device player (HTTPS, segment template)",
         "topic": "rate-limiting",
         "company": "Netflix",
-        "tradeoff": "From the Netflix Part 1 post. Maps wall-clock time to segment URLs, switches bitrate and CDN server, retries with server-guided backoff. Restarts after a 30-second gap caused a 10x traffic increase.",
+        "tradeoff": "From the Netflix Part 1 post. It maps the wall-clock time to segment URLs, and it switches bitrate and CDN server. It retries with server-guided backoff. Restarts after a gap of 30 seconds caused a 10x increase in traffic.",
         "to": [
           "nfoc",
           "nfcontrol"
@@ -443,7 +443,7 @@
     "failures": [
       {
         "id": "herd",
-        "label": "A million viewers ask for the same new segment before it is cached and request coalescing is off",
+        "label": "A million viewers ask for the same new segment before a cache holds it and request coalescing is off",
         "effects": [
           {
             "nodeId": "fbserver",
@@ -463,7 +463,7 @@
       },
       {
         "id": "region-loss",
-        "label": "A cloud region carrying one pipeline is lost",
+        "label": "A cloud region with one pipeline is lost",
         "effects": [
           {
             "nodeId": "nfpipelines",
@@ -473,7 +473,7 @@
       },
       {
         "id": "origin-storm",
-        "label": "Many Open Connect caches request large segments from the origin at once",
+        "label": "Many Open Connect caches request large segments from the origin at the same time",
         "effects": [
           {
             "nodeId": "nforigin",
@@ -487,7 +487,7 @@
       },
       {
         "id": "retry-wave",
-        "label": "A 30-second interruption makes viewers restart their streams",
+        "label": "An interruption of 30 seconds makes viewers restart their streams",
         "effects": [
           {
             "nodeId": "nfcontrol",
@@ -501,85 +501,85 @@
       }
     ]
   },
-  "compare": "These posts come from two companies and two eras, so read them as snapshots, not one design. Facebook's is from December 2015, more than ten years old, and describes the launch of Live for Facebook Mentions and a first test of live sharing for a small share of people in the U.S. on iPhones. The two Netflix posts are from July and December 2025 and are by the same company and blog, so they are one source of evidence, not two. Each describes its system at its date. Nothing here says Facebook's design still holds, and the Facebook post does not cover origin storage, redundancy between pipelines, load shedding or capacity planning, which Netflix covers. The diagram draws no link between the two companies.\n\nBoth start from the same fear, a crowd asking for the same fresh object, and answer it with caches. Facebook merges identical misses at the edge: one request goes upstream while the rest wait. Netflix goes further because its origin must never miss a write: it chooses between two pipelines, moves storage from S3 to a Cassandra-based store fronted by a write-through cache, and separates publishing from reads so a flood of reads cannot slow a write. The price is a more expensive store, which Netflix says was acceptable. The two diverge on delivery. Facebook added RTMP, a push protocol, to get a few seconds of delay for small interactive broadcasts, and admitted that most products use HLS because it works with existing CDNs. Netflix chose HTTPS to reach as many devices as possible, and picked 2-second segments to balance compression efficiency, infrastructure load and latency. The post says UDP-based protocols can offer extras such as ultra-low latency.\n\nThe common thread is deciding what to protect. Facebook keeps load off the stream server, and Netflix puts the live edge ahead of replay, sheds prefetch and personalisation, and slows retries. Neither post gives a number for how much video quality or latency was traded, Facebook gives no figure for RTMP viewers, and Netflix gives no latency figure beyond saying A/B tests removed about 10 seconds.",
+  "compare": "These posts come from two companies and two eras. Read them as snapshots, not as one design. The Facebook post is from December 2015, more than ten years old. It describes the launch of Live for Facebook Mentions. It also describes a first test of live sharing for a small share of people in the U.S. on iPhones. The two Netflix posts are from July and December 2025. The same company and blog wrote them, so they are one source of evidence, not two. Each post describes its system at its date. Nothing here says that the Facebook design still holds. The Facebook post does not cover origin storage, redundant pipelines, load shedding or capacity plans. Netflix covers these. The diagram draws no link between the two companies.\n\nBoth companies start from the same fear: a crowd that asks for the same fresh object. Both answer with caches. Facebook merges identical misses at the edge. One request goes upstream and the others wait. Netflix goes further, because its origin must never miss a write. It chooses between two pipelines. It moves storage from S3 to a Cassandra-based store with a write-through cache. It keeps publishing apart from reads, so a flood of reads cannot slow a write. The price is a more expensive store, and Netflix says that this was acceptable. The two companies differ on delivery. Facebook added RTMP, a push protocol, to get a delay of a few seconds for small interactive broadcasts. It admitted that most products use HLS, because HLS works with the existing CDNs. Netflix chose HTTPS to reach as many devices as possible. It chose segments of 2 seconds to balance compression efficiency, infrastructure load and latency. The post says that UDP-based protocols can give extras such as ultra-low latency.\n\nThe common thread is a decision about what to protect. Facebook keeps load off the stream server. Netflix puts the live edge before replay, sheds prefetch and personalisation, and slows retries. Neither post gives a number for the video quality or latency that it traded. Facebook gives no figure for RTMP viewers. Netflix gives no latency figure, and says only that A/B tests cut about 10 seconds.",
   "quiz": [
     {
-      "question": "What does request coalescing do at Facebook's edge cache?",
+      "question": "What does request coalescing do at the edge cache of Facebook?",
       "options": [
-        "It sends the first miss upstream and holds identical requests until the segment arrives",
-        "It copies every segment to all edge caches in the world before any viewer asks for it",
-        "It returns an error to repeat requests so that players back off and ask again later"
+        "It sends one miss upstream and holds identical requests until the segment arrives",
+        "It copies each segment to all edge caches in the world before any viewer asks for it",
+        "It returns an error to repeat requests, so players back off and ask again later"
       ],
       "correct": 0,
-      "why": "The edge returns a miss for the first request and queues the rest. When the response arrives, the segment is cached and the queued requests are answered as hits, so the origin sees one request.",
+      "why": "The edge cache returns a miss for the first request and queues the other requests. When the response arrives, the edge cache stores the segment and answers the queued requests as hits. The origin sees one request.",
       "wrong": [
         "",
-        "Segments are cached when a response passes through, not copied ahead of requests.",
-        "The queued requests are answered normally, not rejected."
+        "A cache stores a segment when a response passes through. It does not copy segments before requests.",
+        "The edge cache answers the queued requests as normal. It does not reject them."
       ],
       "teaches": "caching"
     },
     {
-      "question": "Why did Facebook use RTMP for people broadcasting to small groups?",
+      "question": "Why did Facebook use RTMP for people who broadcast to small groups?",
       "options": [
-        "RTMP works with every existing CDN, so Facebook needed no new proxies at all",
-        "The server pushes small chunks over a held connection, cutting lag 5x",
-        "RTMP skips transcoding, so each frame of video travels to viewers faster"
+        "RTMP works with all existing CDNs, so Facebook needed no new proxies",
+        "The server pushes small chunks over a held connection",
+        "RTMP skips transcoding, so each frame of video reaches viewers faster"
       ],
       "correct": 1,
-      "why": "RTMP keeps a TCP connection open and pushes 64 ms chunks at 500 Kbps, instead of the player asking for three-second HLS segments.",
+      "why": "RTMP keeps a TCP connection open and pushes chunks of 64 ms at 500 Kbps. The player does not ask for HLS segments of three seconds.",
       "wrong": [
-        "The post says HLS is the one that fits existing CDNs, and that Facebook modified nginx-rtmp and built an RTMP proxy.",
+        "The post says that HLS fits the existing CDNs. Facebook changed nginx-rtmp and built an RTMP proxy.",
         "",
-        "The post says the chunk is transcoded into multiple output bit rates."
+        "The post says that the transcoding server makes several output bit rates from each chunk."
       ],
       "teaches": "real-time-delivery"
     },
     {
-      "question": "What happens to low-priority requests at the Netflix Live Origin when storage is under stress?",
+      "question": "What happens to low-priority requests at the Netflix Live Origin when the storage is under stress?",
       "options": [
-        "They are queued until the storage platform is idle again and then served in order",
-        "They are served from a copy of the live edge kept for this purpose",
+        "They wait in a queue until the storage platform is idle, and then the origin serves them in order",
+        "The origin serves them from a copy of the live edge that it keeps for this purpose",
         "They get a 503 that Open Connect caches for 5 seconds"
       ],
       "correct": 2,
-      "why": "The origin favours live edge requests over DVR ones and returns an HTTP 503 with max-age of 5 seconds for the low-priority traffic, which damps the surge and lets those requests retry later.",
+      "why": "The origin serves live edge requests before DVR requests. For the low-priority traffic it returns an HTTP 503 with max-age of 5 seconds. This reduces the surge and lets those requests retry later.",
       "wrong": [
-        "The post lets them fail and retry later, not wait in a queue.",
-        "Nothing like that is described.",
+        "The post lets them fail and retry later. They do not wait in a queue.",
+        "The post does not describe a copy like this.",
         ""
       ],
       "teaches": "rate-limiting"
     },
     {
-      "question": "Why did Netflix move its Live Origin storage away from plain S3?",
+      "question": "Why did Netflix move the storage of its Live Origin away from plain S3?",
       "options": [
         "S3 missed its stated uptime guarantee during low-traffic events",
-        "The 2-second retry budget needed a store like a low-latency, available database",
-        "S3 could not hold objects as large as one video segment in a single write"
+        "The 2-second retry budget needed a low-latency, available database",
+        "S3 could not hold an object as large as one video segment in one write"
       ],
       "correct": 1,
-      "why": "The post says S3 met its stated uptime, but the retry budget of live events led Netflix to start from requirements, ending with Cassandra-based chunked storage and an EVCache write-through cache.",
+      "why": "The post says that S3 met its stated uptime. The retry budget of live events made Netflix start from the requirements. It ended with chunked storage on Cassandra and a write-through cache in EVCache.",
       "wrong": [
-        "The post says S3 met its stated uptime guarantees.",
+        "The post says that S3 met its stated uptime guarantees.",
         "",
-        "Size was not the stated problem."
+        "The post does not give object size as the problem."
       ],
       "teaches": "caching"
     },
     {
-      "question": "What did Netflix report about viewers restarting streams after an interruption?",
+      "question": "What did Netflix report about viewers who restart streams after an interruption?",
       "options": [
-        "A 10x traffic increase from restarts after gaps as short as 30 seconds",
-        "A 2x traffic increase, but only after any gap longer than a full minute",
-        "No measurable change, because the player hides short gaps from every viewer"
+        "A 10x increase in traffic from restarts after gaps as short as 30 seconds",
+        "A 2x increase in traffic, but only after a gap longer than a full minute",
+        "No change that it could measure, because the player hides short gaps from all viewers"
       ],
       "correct": 0,
-      "why": "The post names the 10x increase and says Netflix responded with server-guided backoff, prioritised shedding at the Cloud Edge Gateway and rebalancing between regions.",
+      "why": "The post names the 10x increase. Netflix responded with server-guided backoff. It also shed low-priority traffic at the Cloud Edge Gateway and moved traffic between regions.",
       "wrong": [
         "",
         "The figure is 10x for gaps of as little as 30 seconds.",
-        "The post reports a large spike, not none."
+        "The post reports a large spike, not no change."
       ],
       "teaches": "overload-and-cascading-failures"
     }

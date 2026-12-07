@@ -3,16 +3,16 @@
   "title": "Consistent Hashing",
   "group": "Scaling",
   "interviewRelevance": "common",
-  "concept": "Consistent hashing places both servers and keys on the same hash ring and assigns each key to the next server along it. When a server joins or leaves, only the keys next to it move, instead of nearly all of them as with hash-mod-N. That stability is what lets caches and stateful services grow and shrink without a mass reshuffle, though a ring with few servers spreads load unevenly unless each server takes many points on it.",
+  "concept": "Consistent hashing puts servers and keys on the same hash ring. Each key belongs to the next server on the ring. When a server joins or leaves, only the keys next to it move. With hash-mod-N, nearly all keys move. This stability lets caches and stateful services grow and shrink without a mass reshuffle. A ring with few servers spreads load unevenly, unless each server takes many points on the ring.",
   "prerequisites": [
     "caching"
   ],
   "summary": {
     "points": [
-      "Consistent hashing puts servers and keys on one ring, so when a server joins or leaves only the keys next to it move.",
-      "A ring with few servers spreads load unevenly unless each server takes many points on it.",
-      "Cloudflare checked the default number of virtual nodes per server against the math, because small per-server costs become huge at fleet scale.",
-      "Discord found that on a hot read path, copying shared data can cost more than the work itself."
+      "Consistent hashing puts servers and keys on one ring. When a server joins or leaves, only the keys next to it move.",
+      "A ring with few servers spreads load unevenly, unless each server takes many points on the ring.",
+      "Cloudflare checked the default number of points per server against the math. A small cost on each server becomes very large across a fleet.",
+      "Discord found that on a hot read path, a copy of shared data can cost more than the lookup."
     ],
     "figures": [
       {
@@ -27,9 +27,9 @@
       }
     ]
   },
-  "thirtySeconds": "Hash-mod-N breaks a cache cluster when N changes, because almost every key moves, nearly every read misses at once, and the database takes the full load. Consistent hashing puts servers and keys on a ring, and a key belongs to the next server clockwise, so adding a server moves only about one N-th of the keys. One point per server is uneven, so each server gets many points, which costs memory. Cloudflare's 2026 post cut points per server by 90% and reclaimed over 100 TB of RAM.",
+  "thirtySeconds": "Hash-mod-N breaks a cache cluster when N changes. Almost every key moves, nearly every read misses, and the database takes the full load. Consistent hashing puts servers and keys on a ring. A key belongs to the next server clockwise, so a new server takes only about one N-th of the keys. One point per server is uneven, so each server gets many points, and this costs memory. In 2026, Cloudflare cut the points per server by 90% and reclaimed more than 100 TB of RAM.",
   "prerequisiteReasons": {
-    "caching": "Consistent hashing takes from caching the question of which server holds a key, and the cost of a mass reshuffle when servers change."
+    "caching": "Caching asks which server holds a key. It also shows the cost of a mass reshuffle when the set of servers changes."
   },
   "posts": [
     {
@@ -40,39 +40,39 @@
       "verifiedOn": "2026-10-13",
       "published": "2026-09-18",
       "digest": {
-        "problem": "Cloudflare routes cacheable requests to servers by URL with consistent hashing, so each data centre keeps one copy of each file. Its internal load balancer builds these rings with the open-source pingora-ketama library, and an engineer flagged that the rings were using far too much memory, about 6GB in some cases.",
-        "constraints": "Every service runs on every machine, so wasted memory is multiplied across the fleet. With one point per server the ring is badly uneven, so each server gets many points, and weighting servers by disk size multiplies the count further. Compliance and caching features restrict which servers may handle a request, so each feature combination needs its own ring. Any change to a ring moves cached files and sends extra traffic to customers' origin servers, so the rollout had to be careful and reversible.",
+        "problem": "Cloudflare sends cacheable requests to servers by URL, with consistent hashing. This keeps one copy of each file in each data centre. The internal load balancer builds the rings with the open-source library pingora-ketama. An engineer found that the rings used too much memory, 6GB in some cases.",
+        "constraints": "Every service runs on every machine, so a memory waste repeats across the fleet. With one point per server the ring is uneven, so each server gets many points. Weights by disk size multiply the number of points. Compliance rules and caching features limit which servers can handle a request, so each combination of features needs its own ring. Any change to a ring moves cached files and sends more traffic to the origin servers of customers. The rollout therefore had to be careful, and it had to allow a rollback.",
         "walkthrough": [
           {
             "step": "Do the math",
-            "explanation": "They worked out how unevenly load spreads with one point per server and how adding points shrinks that spread, with sharply diminishing returns."
+            "explanation": "The team calculated how unevenly load spreads with one point per server. They also calculated how more points reduce this spread, with sharply smaller gains each time."
           },
           {
             "step": "Shrink each entry",
-            "explanation": "A ring entry went from 8 bytes to 6 by storing a 16-bit server index instead of 32-bit, saved as a raw byte array because Rust's alignment padding otherwise kept it at 8."
+            "explanation": "A ring entry went from 8 bytes to 6 bytes. The team stored a 16-bit server index, not a 32-bit index. Rust alignment rules keep a normal struct at 8 bytes, so the team saved each entry as a raw byte array."
           },
           {
             "step": "Use fewer points",
-            "explanation": "Guided by the math, they decided they could cut the points generated per server by 90% without any appreciable error."
+            "explanation": "The math showed that the team could cut the points for each server by 90% with no appreciable error."
           },
           {
             "step": "Run both rings",
-            "explanation": "The load balancer kept the old and new rings side by side and chose one per request, which gave a clean rollback path: new requests could go back through the old ring without redeploying."
+            "explanation": "The load balancer kept the old ring and the new ring in memory. For each request it chose one ring. This gave a clean rollback, because new requests could return to the old ring with no redeploy."
           },
           {
             "step": "Roll out by location",
-            "explanation": "The change went data centre by data centre, small locations first, with traffic share and location controlled separately."
+            "explanation": "The change went to small validation locations first, then to larger groups of data centres. The team controlled the share of traffic and the location separately."
           },
           {
             "step": "Clean up",
-            "explanation": "Once the migration reached 100%, the old ring was removed."
+            "explanation": "When the migration reached 100%, the team removed the old ring."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-cf-ketama-t\" class=\"dg\"><title id=\"dg-cf-ketama-t\">Consistent hashing rings at Cloudflare: one point per server gives uneven arcs, many points per server evens them out; shrinking each ring entry from 8 to 6 bytes cut memory by a quarter.</title><defs><marker id=\"dg-cf-ketama-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><circle cx=\"90\" cy=\"110\" r=\"64\" class=\"dg-line\"/><circle cx=\"106.6\" cy=\"48.2\" r=\"4\" class=\"dg-dot\"/><circle cx=\"140.4\" cy=\"70.6\" r=\"4\" class=\"dg-dot\"/><circle cx=\"68.1\" cy=\"170.1\" r=\"4\" class=\"dg-dot\"/><circle cx=\"34.6\" cy=\"78.0\" r=\"4\" class=\"dg-dot\"/><text x=\"90\" y=\"200\" class=\"dg-note\" text-anchor=\"middle\">1 point per server</text><text x=\"90\" y=\"216\" class=\"dg-note\" text-anchor=\"middle\">load varies about 99%</text><circle cx=\"250\" cy=\"110\" r=\"64\" class=\"dg-line\"/><circle cx=\"250.0\" cy=\"46.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"262.2\" cy=\"47.2\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"274.0\" cy=\"50.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"280.0\" cy=\"53.5\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"290.3\" cy=\"60.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"295.3\" cy=\"64.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"303.1\" cy=\"74.2\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"308.9\" cy=\"85.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"311.2\" cy=\"91.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"313.6\" cy=\"103.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"314.0\" cy=\"110.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"312.8\" cy=\"122.2\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"309.3\" cy=\"134.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"306.5\" cy=\"140.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"299.7\" cy=\"150.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"295.3\" cy=\"155.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"285.8\" cy=\"163.1\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"275.0\" cy=\"168.9\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"268.7\" cy=\"171.2\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"256.7\" cy=\"173.6\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"250.0\" cy=\"174.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"237.8\" cy=\"172.8\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"226.0\" cy=\"169.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"220.0\" cy=\"166.5\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"209.7\" cy=\"159.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"204.7\" cy=\"155.3\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"196.9\" cy=\"145.8\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"191.1\" cy=\"135.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"188.8\" cy=\"128.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"186.4\" cy=\"116.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"186.0\" cy=\"110.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"187.2\" cy=\"97.8\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"190.7\" cy=\"86.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"193.5\" cy=\"80.0\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"200.3\" cy=\"69.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"204.7\" cy=\"64.7\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"214.2\" cy=\"56.9\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"225.0\" cy=\"51.1\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"231.3\" cy=\"48.8\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"243.3\" cy=\"46.4\" r=\"2.2\" class=\"dg-dot dg-dot-accent\"/><text x=\"250\" y=\"200\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">160 points per server</text><text x=\"250\" y=\"216\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">about 8%</text><text x=\"340\" y=\"40\" class=\"dg-label\" text-anchor=\"start\">One ring entry</text><rect x=\"340\" y=\"60\" width=\"86\" height=\"34\" class=\"dg-box\"/><rect x=\"426\" y=\"60\" width=\"86\" height=\"34\" class=\"dg-box\"/><text x=\"383\" y=\"82\" class=\"dg-note\" text-anchor=\"middle\">hash 4 B</text><text x=\"469\" y=\"82\" class=\"dg-note\" text-anchor=\"middle\">index 4 B</text><rect x=\"340\" y=\"120\" width=\"86\" height=\"34\" class=\"dg-box dg-accent\"/><rect x=\"426\" y=\"120\" width=\"43\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"383\" y=\"142\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">hash 4 B</text><text x=\"447\" y=\"142\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">2 B</text><text x=\"518\" y=\"82\" class=\"dg-note\" text-anchor=\"start\">8 B</text><text x=\"475\" y=\"142\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">6 B</text><text x=\"426\" y=\"186\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">25% less memory</text><text x=\"280\" y=\"270\" class=\"dg-note\" text-anchor=\"middle\">plus 90% fewer points per server: over 100 TB of RAM back</text></svg>",
         "numbers": [
           {
             "value": "about 99% to about 8%",
-            "meaning": "Variation in load across 100 servers, with 1 point each vs 160 points each"
+            "meaning": "Variation in load across 100 servers, with 1 point each and with 160 points each"
           },
           {
             "value": "160",
@@ -80,7 +80,7 @@
           },
           {
             "value": "about 6GB",
-            "meaning": "Memory use tied to the rings, in some cases"
+            "meaning": "Memory use of the rings, in some cases"
           },
           {
             "value": "8 to 6 bytes",
@@ -92,11 +92,11 @@
           },
           {
             "value": "90%",
-            "meaning": "Reduction in points generated per server"
+            "meaning": "Cut in the points for each server"
           },
           {
             "value": "about 0.7%",
-            "meaning": "Error reduction bought by going from 10,000 to 100,000 points for one server"
+            "meaning": "Error reduction from 10,000 points to 100,000 points for one server"
           },
           {
             "value": "over 100TB",
@@ -104,20 +104,20 @@
           },
           {
             "value": "about 8%",
-            "meaning": "Variation in load across 100 servers with 160 points each, on its own"
+            "meaning": "Variation in load across 100 servers with 160 points each, alone"
           },
           {
             "value": "100",
-            "meaning": "Servers in the post's worked example of load variation"
+            "meaning": "Servers in the worked example of load variation in the post"
           }
         ],
         "tradeoffs": {
-          "chosen": "Far fewer points per server, a smaller entry layout, and a slow rollout by data centre with both rings running side by side.",
-          "rejected": "Keeping the default point counts, forcing a packed struct layout, and switching every data centre at once.",
-          "why": "The math showed most points bought almost no extra balance while costing memory on every machine. A global switch would have invalidated most cached content at once and flooded origins, so they accepted a slower rollout and temporarily holding both rings in memory."
+          "chosen": "Far fewer points for each server, a smaller entry layout, and a slow rollout by data centre. Both rings ran side by side.",
+          "rejected": "The default number of points, a packed struct layout, and a switch of all data centres at once.",
+          "why": "The math showed that most points add almost no balance but cost memory on every machine. A global switch would invalidate almost all cached content and flood the origins. The team accepted a slower rollout, and a short time with two rings in memory."
         },
-        "failures": "Changing only the index type saved nothing because of alignment padding. Adding ever more points stopped paying off: each step down in error needs roughly ten times more points, and with 32-bit hashes, collisions at high point counts actually add error. Separate rings per feature combination grow quickly, so more points could never solve that part.",
-        "takeaways": "Check defaults like 160 points per server against the math, because small per-server costs become huge at fleet scale. Measure where returns diminish before assuming more is better. For anything that decides cache placement, roll out gradually with independent control over traffic share and location, and keep a way back.",
+        "failures": "A change of only the index type saved nothing, because of alignment padding. More points stopped helping. Each step down in error needs about 10 times more points. With 32-bit hashes, collisions at high point counts add error. Separate rings for each combination of features grow fast, so more points could not solve that part.",
+        "takeaways": "Check defaults, such as 160 points per server, against the math. A small cost on each server becomes very large across a fleet. Measure where gains become small before you add more. For a change to cache placement, roll out in steps. Control the share of traffic and the location separately, and keep a way back.",
         "chart": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-ch-ck-chart-t\" class=\"dg\"><title id=\"dg-ch-ck-chart-t\">Variation in load across 100 servers: about 99% with 1 point each and about 8% with 160 points each.</title><text x=\"14\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">1 point per server</text><rect x=\"190\" y=\"12\" width=\"297\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"495\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">about 99%</text><text x=\"14\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">160 points per server</text><rect x=\"190\" y=\"42\" width=\"24\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"222\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">about 8%</text><text x=\"14\" y=\"98\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Variation in load across 100 servers, in percent</text></svg>",
         "figure": {
           "id": "hash-ring",
@@ -137,33 +137,33 @@
       "company": "Discord",
       "verifiedOn": "2026-10-13",
       "published": "2017-07-06",
-      "ageNote": "A 2017 account. It is here for a fundamental that does not depend on Discord's current setup: on a hot read path, copying shared data can cost more than the lookup itself. Discord's ring and tooling may have changed since, and this page does not claim they are current.",
+      "ageNote": "This is an account from 2017. It teaches one fact that does not depend on the current setup of Discord. On a hot read path, a copy of shared data can cost more than the lookup. The ring and tools of Discord may have changed, and this page does not claim that they are current.",
       "digest": {
-        "problem": "Discord places each guild (a server, in Discord's terms) on a node chosen with a consistent hash ring, and every user session asks the ring where its guilds live. When many users reconnected at once, the single process answering ring lookups could not keep up, and the whole system overloaded.",
-        "constraints": "Users are in about 5 guilds on average, and one Erlang VM can hold up to 500,000 sessions, so restarting a session server means millions of lookups at once. A request and reply to another Erlang process costs about 12μs, which alone added up to around 30 seconds of lookups after a restart.",
+        "problem": "Discord puts each guild (a server, in Discord terms) on a node. A consistent hash ring chooses the node. Every user session asks the ring where its guilds live. When many users reconnected at once, one process answered all ring lookups and could not keep up. The whole system overloaded.",
+        "constraints": "A user is in about 5 guilds on average. One Erlang VM can hold up to 500,000 sessions. A restart of a session server therefore needs millions of lookups at once. A request and reply to another Erlang process costs about 12μs. After a restart, this cost alone added about 30 seconds of lookups.",
         "walkthrough": [
           {
             "step": "Start with a library",
-            "explanation": "The ring began as an existing hash ring library called through an Erlang C port, owned by a single process."
+            "explanation": "The ring started as an existing hash ring library. An Erlang C port called it, and one process owned it."
           },
           {
             "step": "Consider more processes",
-            "explanation": "Several copies of the ring in several processes would spread the load, but every lookup would still be a cross-process call on a hot path."
+            "explanation": "Copies of the ring in several processes would spread the load. Every lookup would still be a call across processes on a hot path."
           },
           {
             "step": "Move the ring into ETS",
-            "explanation": "They rewrote the ring in pure Elixir and copied it into ETS, Erlang's shared in-memory table, so sessions could read it without messaging a process."
+            "explanation": "The team rewrote the ring in pure Elixir and copied it into ETS, the shared in-memory table of Erlang. Sessions could then read the ring with no message to a process."
           },
           {
             "step": "Compile it into a module",
-            "explanation": "Finally they used mochiglobal, ported to Elixir as FastGlobal: the ring is compiled into a generated module whose constant data sits on a shared read-only heap, so reading it copies nothing."
+            "explanation": "The team used mochiglobal, which they ported to Elixir as FastGlobal. It compiles the ring into a generated module. Constant data of the module sits on a shared read-only heap, so a read copies nothing."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-discord-ring-t\" class=\"dg\"><title id=\"dg-discord-ring-t\">Three ways Discord&#x27;s session processes looked up the hash ring: a call to the ring process, a copy from an ETS table, and a read from a compiled FastGlobal module with no copy.</title><defs><marker id=\"dg-discord-ring-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"120\" width=\"130\" height=\"50\" class=\"dg-box\"/><text x=\"79\" y=\"141.5\" class=\"dg-label\" text-anchor=\"middle\">Session</text><text x=\"79\" y=\"158.5\" class=\"dg-label\" text-anchor=\"middle\">process</text><rect x=\"220\" y=\"14\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"305\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\">Ring process</text><text x=\"305\" y=\"52.5\" class=\"dg-label\" text-anchor=\"middle\">(C port)</text><rect x=\"220\" y=\"120\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"305\" y=\"150\" class=\"dg-label\" text-anchor=\"middle\">ETS table</text><rect x=\"220\" y=\"226\" width=\"170\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"305\" y=\"247.5\" class=\"dg-label\" text-anchor=\"middle\">FastGlobal</text><text x=\"305\" y=\"264.5\" class=\"dg-label\" text-anchor=\"middle\">module</text><path d=\"M144,132 C180,100 190,50 216,40\" class=\"dg-line\" marker-end=\"url(#dg-discord-ring-a)\"/><path d=\"M144,145 L216,145\" class=\"dg-line\" marker-end=\"url(#dg-discord-ring-a)\"/><path d=\"M144,158 C180,190 190,240 216,250\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-discord-ring-a)\"/><text x=\"400\" y=\"34\" class=\"dg-note\" text-anchor=\"start\">12 μs per lookup</text><text x=\"400\" y=\"50\" class=\"dg-note\" text-anchor=\"start\">about 30 s total</text><text x=\"400\" y=\"140\" class=\"dg-note\" text-anchor=\"start\">7 μs, copies ring</text><text x=\"400\" y=\"156\" class=\"dg-note\" text-anchor=\"start\">17.5 s total</text><text x=\"400\" y=\"246\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">0.3 μs, no copy</text><text x=\"400\" y=\"262\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">750 ms total</text><text x=\"280\" y=\"296\" class=\"dg-note\" text-anchor=\"middle\">after restarting a server with up to 500,000 sessions</text></svg>",
         "numbers": [
           {
             "value": "500,000",
-            "meaning": "Live sessions one Erlang VM can hold"
+            "meaning": "Live sessions that one Erlang VM can hold"
           },
           {
             "value": "12μs",
@@ -171,15 +171,15 @@
           },
           {
             "value": "about 30 seconds",
-            "meaning": "Ring lookup time after a session server restart, originally"
+            "meaning": "Time for ring lookups after a restart of a session server, at first"
           },
           {
             "value": "7μs and 17.5 seconds",
-            "meaning": "Per-lookup and total cost with ETS"
+            "meaning": "Cost of one lookup and total cost with ETS"
           },
           {
             "value": "0.3μs and 750ms",
-            "meaning": "Per-lookup and total cost with FastGlobal"
+            "meaning": "Cost of one lookup and total cost with FastGlobal"
           },
           {
             "value": "up to 1 second",
@@ -187,60 +187,60 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Compile the ring into a module so reads are nearly free and copy nothing.",
-          "rejected": "A single ring process, several ring processes, and an ETS table.",
-          "why": "Each rejected option still paid per lookup, either for a process hop or for copying the ring. FastGlobal makes every change to the ring slow, since the module must be regenerated, which Discord accepted because the ring is read constantly and changes rarely."
+          "chosen": "Compile the ring into a module. Reads are nearly free and copy nothing.",
+          "rejected": "One ring process, several ring processes, and an ETS table.",
+          "why": "Each rejected option still paid a cost for each lookup, either for a process call or for a copy of the ring. With FastGlobal, every change to the ring is slow, because the system must generate the module again. Discord accepted this, because the system reads the ring all the time and changes it rarely."
         },
-        "failures": "The C port bottlenecked on its single process. More processes would have spread the load but kept the per-call cost. ETS removed the process hop but still copied the ring on every read, which left 17.5 seconds of lookups after a restart. Once the ring was fast, the slow lookups no longer held sessions back, and nearly 5,000,000 session processes stampeded the ten guild-registry processes. Discord limited this with a semaphore built on an ETS counter, and chose not to use a circuit breaker.",
-        "takeaways": "On a hot read path, copying shared data can cost more than the work itself, so removing the copy can beat adding parallelism. When data is read constantly and changes rarely, make reads cheap and let writes be slow.",
+        "failures": "The C port was a bottleneck, because it used a single process. More processes would spread the load but keep the cost of each call. ETS removed the process call but still copied the ring on every read. This left 17.5 seconds of lookups after a restart. When the ring became fast, nearly 5,000,000 session processes overloaded the ten guild registry processes. Discord limited this with a semaphore built on an ETS counter. Discord chose not to use a circuit breaker.",
+        "takeaways": "On a hot read path, a copy of shared data can cost more than the work. A removal of the copy can help more than more parallelism. When the system reads data all the time and changes it rarely, make reads cheap and let writes be slow.",
         "chart": "<svg viewBox=\"0 0 560 136\" role=\"img\" aria-labelledby=\"dg-ch-de-chart-t\" class=\"dg\"><title id=\"dg-ch-de-chart-t\">Cost of one ring lookup: 12μs through the owning process, 7μs with ETS and 0.3μs with FastGlobal.</title><text x=\"14\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Call to ring process</text><rect x=\"190\" y=\"12\" width=\"300\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"498\" y=\"24\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">12μs</text><text x=\"14\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">ETS</text><rect x=\"190\" y=\"42\" width=\"175\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"373\" y=\"54\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">7μs</text><text x=\"14\" y=\"84\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">FastGlobal</text><rect x=\"190\" y=\"72\" width=\"7.5\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"205.5\" y=\"84\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">0.3μs</text><text x=\"14\" y=\"128\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Per-lookup cost, in microseconds</text></svg>"
       }
     }
   ],
-  "comparison": "Both companies kept consistent hashing and attacked the cost of the ring itself, but they hit different limits.\n\nDiscord's problem was lookup speed on a hot path, with every user session needing ring lookups after a restart, so it moved the ring into compiled module memory and accepted slow rebuilds because the ring rarely changes.\n\nCloudflare's problem was memory, with dozens of large weighted rings in its load balancer, so it shrank the ring with fewer points and a tighter layout, accepting slightly less even balance and a slow rollout because any ring change moves cached files.",
+  "comparison": "Both companies kept consistent hashing. Both reduced the cost of the ring itself. They reached different limits.\n\nDiscord had a problem with lookup speed on a hot path. After a restart, every user session needed ring lookups. Discord moved the ring into compiled module memory. It accepted slow rebuilds, because the ring changes rarely.\n\nCloudflare had a problem with memory. Its load balancer holds many large weighted rings. Cloudflare shrank the rings with fewer points and a tighter layout. It accepted slightly less even balance and a slow rollout, because any change to a ring moves cached files.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 246\" role=\"img\" aria-labelledby=\"dg-ch-cmp-t\" class=\"dg\"><title id=\"dg-ch-cmp-t\">Discord and Cloudflare kept consistent hashing and attacked the cost of the ring in different ways.</title><defs><marker id=\"dg-ch-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DISCORD</text><text x=\"294\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLOUDFLARE</text><rect x=\"14\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Problem: lookup speed on a hot</text><text x=\"140\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">path after a restart</text><rect x=\"294\" y=\"34\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Problem: memory, with dozens of</text><text x=\"420\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">large weighted rings</text><path d=\"M140,84 L140,108\" class=\"dg-line\" marker-end=\"url(#dg-ch-cmp-a)\"/><path d=\"M420,84 L420,108\" class=\"dg-line\" marker-end=\"url(#dg-ch-cmp-a)\"/><rect x=\"14\" y=\"108\" width=\"252\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"140\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Moves the ring into compiled</text><text x=\"140\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">module memory</text><rect x=\"294\" y=\"108\" width=\"252\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"420\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shrinks the ring: fewer points</text><text x=\"420\" y=\"145.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and a tighter layout</text><path d=\"M140,158 L140,182\" class=\"dg-line\" marker-end=\"url(#dg-ch-cmp-a)\"/><path d=\"M420,158 L420,182\" class=\"dg-line\" marker-end=\"url(#dg-ch-cmp-a)\"/><rect x=\"14\" y=\"182\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"140\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Accepts slow rebuilds because</text><text x=\"140\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the ring rarely changes</text><rect x=\"294\" y=\"182\" width=\"252\" height=\"50\" class=\"dg-box\"/><text x=\"420\" y=\"203.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Accepts slightly less even</text><text x=\"420\" y=\"219.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">balance and a slow rollout</text><path d=\"M280,34 L280,232\" class=\"dg-line dg-dashed\"/></svg>",
   "glossary": [
     {
       "term": "Hash ring",
-      "definition": "The output range of a hash function bent into a circle, with servers and keys placed on it by their hashes."
+      "definition": "The output range of a hash function, shaped as a circle. The hashes of servers and keys give their places on it."
     },
     {
       "term": "Point (virtual node)",
-      "definition": "One of several positions a single server takes on the ring, used to even out how much of the ring it owns."
+      "definition": "One of many positions that a server takes on the ring. Many points make the share of the ring for each server more even."
     },
     {
       "term": "Coefficient of variation",
-      "definition": "The standard deviation divided by the mean, a way to say how uneven load is in percent."
+      "definition": "The standard deviation divided by the mean. It shows how uneven the load is, in percent."
     },
     {
       "term": "Rebalancing",
-      "definition": "Moving keys between servers after the set of servers changes."
+      "definition": "The move of keys between servers after the set of servers changes."
     },
     {
       "term": "Cache locality",
-      "definition": "Keeping requests for the same content on the same server, so it stays cached there.",
+      "definition": "Requests for the same content go to the same server, so the content stays in the cache of that server.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-ch-gl-cl-t\" class=\"dg\"><title id=\"dg-ch-gl-cl-t\">Cache locality: requests for the same content go to the same server, so it stays cached there.</title><defs><marker id=\"dg-ch-gl-cl-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"8\" width=\"120\" height=\"26\" class=\"dg-box\"/><text x=\"74\" y=\"25.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request for X</text><path d=\"M134,21 L250,21\" class=\"dg-line\"/><rect x=\"14\" y=\"42\" width=\"120\" height=\"26\" class=\"dg-box\"/><text x=\"74\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request for X</text><path d=\"M134,55 L250,55\" class=\"dg-line\"/><rect x=\"14\" y=\"76\" width=\"120\" height=\"26\" class=\"dg-box\"/><text x=\"74\" y=\"93.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request for X</text><path d=\"M134,89 L250,89\" class=\"dg-line\"/><path d=\"M250,21 L250,89\" class=\"dg-line\"/><path d=\"M250,55 L400,55\" class=\"dg-line\" marker-end=\"url(#dg-ch-gl-cl-a)\"/><rect x=\"400\" y=\"30\" width=\"146\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"473\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Same server</text><text x=\"473\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">X stays cached</text></svg>"
     },
     {
       "term": "Weight",
-      "definition": "A multiplier that gives a server more points, and so more keys, than others.",
+      "definition": "A multiplier that gives a server more points, and so more keys, than other servers.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-ch-gl-wt-t\" class=\"dg\"><title id=\"dg-ch-gl-wt-t\">Weight: a multiplier that gives a server more points on the ring, and so more keys, than others.</title><defs><marker id=\"dg-ch-gl-wt-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"10\" width=\"230\" height=\"64\" class=\"dg-box\"/><text x=\"129\" y=\"46.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Normal server</text><rect x=\"290\" y=\"10\" width=\"256\" height=\"64\" class=\"dg-box dg-accent\"/><text x=\"418\" y=\"46.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Higher weight</text><circle cx=\"79\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"103\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"127\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"358\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"382\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"406\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"430\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"454\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><circle cx=\"478\" cy=\"56\" r=\"4\" class=\"dg-dot\"/><text x=\"129\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">fewer points, fewer keys</text><text x=\"418\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">more points, more keys</text></svg>"
     }
   ],
   "mistakes": [
-    "Using hash-mod-N for a cache cluster. Changing N remaps almost every key, and the resulting misses can overwhelm the database.",
-    "Giving each server a single point on the ring. Arcs end up very uneven, so some servers carry far more keys than others.",
-    "Assuming more points is always better. Returns diminish quickly, memory grows linearly, and with 32-bit hashes collisions eventually add error back."
+    "Use of hash-mod-N for a cache cluster. A change to N remaps almost every key. The misses that follow can overload the database.",
+    "One point on the ring for each server. The arcs are very uneven, so some servers carry many more keys than others.",
+    "The belief that more points are always better. Gains become small fast, memory grows in a straight line, and with 32-bit hashes collisions add error again."
   ],
   "lesson": {
     "why": {
       "outcome": "After this you can explain why hash-mod-N breaks a cache cluster when it grows or shrinks.",
-      "body": "A cache spread over many servers only helps if every client sends the same key to the same server. The obvious rule is to hash the key (turn it into a number) and take it modulo the number of servers, meaning the remainder after dividing by it.\n\nThat rule falls apart when the number changes. Add or remove one server and almost every key maps somewhere new, so almost every read becomes a miss at the same moment, and the database behind the cache takes the full load. Consistent hashing exists so that a change in the number of servers moves only a small share of keys.",
+      "body": "A cache on many servers helps only if every client sends the same key to the same server. The simple rule is to hash the key (turn it into a number) and take the remainder after division by the number of servers. This is the modulo.\n\nThe rule breaks when the number changes. If you add or remove one server, almost every key maps to a new server. Almost every read then misses at the same time, and the database behind the cache takes the full load. Consistent hashing makes a change in the number of servers move only a small share of the keys.",
       "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-ch-why-t\" class=\"dg\"><title id=\"dg-ch-why-t\">With hash(key) modulo the number of servers, adding or removing one server sends almost every key somewhere new, so almost every read misses at once and the database takes the full load.</title><defs><marker id=\"dg-ch-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"20\" width=\"250\" height=\"50\" class=\"dg-box\"/><text x=\"137\" y=\"41\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Key goes to the server:</text><text x=\"137\" y=\"58\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hash(key) modulo number of servers</text><rect x=\"298\" y=\"20\" width=\"250\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"423\" y=\"41\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Add or remove one server:</text><text x=\"423\" y=\"58\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">almost every key moves</text><rect x=\"298\" y=\"110\" width=\"250\" height=\"50\" class=\"dg-box\"/><text x=\"423\" y=\"131\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Almost every read</text><text x=\"423\" y=\"148\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">is a miss at the same moment</text><rect x=\"12\" y=\"110\" width=\"250\" height=\"50\" class=\"dg-box\"/><text x=\"137\" y=\"131\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">The database takes</text><text x=\"137\" y=\"148\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the full load</text><path d=\"M262,45 L298,45\" class=\"dg-line\" marker-end=\"url(#dg-ch-why-a)\"/><path d=\"M423,70 L423,110\" class=\"dg-line\" marker-end=\"url(#dg-ch-why-a)\"/><path d=\"M298,135 L262,135\" class=\"dg-line\" marker-end=\"url(#dg-ch-why-a)\"/><text x=\"280\" y=\"195\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Consistent hashing moves only a small share of keys.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture keys and servers on a ring and see which keys move.",
-      "body": "Hash both servers and keys onto the same circle of numbers, the ring. Each key belongs to the first server you reach going clockwise from it. When a server joins, it takes over only the keys between it and the server before it. When a server leaves, only its keys move, to the next server along.\n\nWith one point per server the arcs between servers are very uneven, so some servers own far more of the ring. The fix is to give each server many points, often called virtual nodes, which evens out the arcs at the cost of a bigger ring.",
+      "body": "Hash both servers and keys onto the same circle of numbers. This is the ring. Each key belongs to the first server that you reach clockwise from the key. When a server joins, it takes only the keys between it and the server before it. When a server leaves, only its keys move, to the next server.\n\nWith one point for each server, the arcs between servers are very uneven. Some servers own much more of the ring. To fix this, give each server many points, also called virtual nodes. The arcs become more even, but the ring becomes bigger.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-ring-t\" class=\"dg\"><title id=\"dg-c-ring-t\">Consistent hashing: servers and keys are placed on the same ring; each key belongs to the next server clockwise, so adding or removing a server only moves the keys next to it.</title><defs><marker id=\"dg-c-ring-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><circle cx=\"150\" cy=\"150\" r=\"100\" class=\"dg-line\"/><rect x=\"177.2\" y=\"49.0\" width=\"14\" height=\"14\" class=\"dg-box dg-accent\"/><text x=\"192\" y=\"40\" class=\"dg-label\" text-anchor=\"middle\">A</text><rect x=\"207.3\" y=\"219.6\" width=\"14\" height=\"14\" class=\"dg-box dg-accent\"/><text x=\"228\" y=\"248\" class=\"dg-label\" text-anchor=\"middle\">B</text><rect x=\"49.0\" y=\"177.2\" width=\"14\" height=\"14\" class=\"dg-box dg-accent\"/><text x=\"35\" y=\"197\" class=\"dg-label\" text-anchor=\"middle\">C</text><circle cx=\"236.6\" cy=\"100.0\" r=\"4\" class=\"dg-dot\"/><circle cx=\"248.5\" cy=\"167.4\" r=\"4\" class=\"dg-dot\"/><circle cx=\"132.6\" cy=\"248.5\" r=\"4\" class=\"dg-dot\"/><circle cx=\"63.4\" cy=\"100.0\" r=\"4\" class=\"dg-dot\"/><circle cx=\"115.8\" cy=\"56.0\" r=\"4\" class=\"dg-dot\"/><path d=\"M242.6,106.0 Q275,180 234.6,208.3\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-c-ring-a)\"/><text x=\"380\" y=\"60\" class=\"dg-note\" text-anchor=\"middle\">servers (squares) and keys (dots)</text><text x=\"380\" y=\"76\" class=\"dg-note\" text-anchor=\"middle\">sit on the same ring</text><text x=\"380\" y=\"130\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">a key belongs to the next</text><text x=\"380\" y=\"146\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">server clockwise</text><text x=\"380\" y=\"200\" class=\"dg-note\" text-anchor=\"middle\">add or remove a server:</text><text x=\"380\" y=\"216\" class=\"dg-note\" text-anchor=\"middle\">only its neighbour&#x27;s keys move</text></svg>"
     },
     "howItWorks": {
@@ -248,19 +248,19 @@
       "steps": [
         {
           "step": "Place the servers",
-          "explanation": "Hash each server, many times with different suffixes, to put its points on the ring."
+          "explanation": "Hash each server many times, with a different suffix each time. The hashes are the points of the server on the ring."
         },
         {
           "step": "Look up a key",
-          "explanation": "Hash the key and find the next point clockwise, usually with a binary search over the sorted points. That point's server owns the key."
+          "explanation": "Hash the key. Find the next point clockwise, usually with a binary search over the sorted points. The server of that point owns the key."
         },
         {
           "step": "Add a server",
-          "explanation": "Its new points take over the keys just before them. Every other key stays where it was, so with N servers roughly one N-th of the keys move."
+          "explanation": "The new points take the keys just before them. All other keys stay. With N servers, about one N-th of the keys move."
         },
         {
           "step": "Remove a server",
-          "explanation": "Its keys pass to the next points along. Again, only those keys move."
+          "explanation": "Its keys go to the next points on the ring. Only those keys move."
         },
         {
           "step": "Weight servers",
@@ -268,26 +268,26 @@
         },
         {
           "step": "Keep lookups cheap",
-          "explanation": "Every client needs the same ring, and lookups sit on the hot path (code that runs on nearly every request), so the ring's memory and lookup cost matter."
+          "explanation": "Every client needs the same ring. Lookups run on the hot path (code that runs on nearly every request). The memory and lookup cost of the ring matter."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-ch-how-t\" class=\"dg\"><title id=\"dg-ch-how-t\">Consistent hashing: servers are placed on a ring, a key is owned by the next server clockwise, and adding or removing a server moves only the keys near it.</title><defs><marker id=\"dg-ch-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Place</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">servers</text><text x=\"55\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">on the ring</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Look up</text><text x=\"167\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">key</text><text x=\"167\" y=\"116\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">next clockwise</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Add</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">server</text><text x=\"279\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">takes nearby keys</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Remove</text><text x=\"391\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">server</text><text x=\"391\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">neighbour takes over</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Weight</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">with</text><text x=\"503\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">points</text><text x=\"503\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">virtual nodes</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-ch-how-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-ch-how-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-ch-how-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-ch-how-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Only keys near a change move, not the whole set.</text></svg>",
       "stepper": {
         "frames": [
           {
-            "caption": "Each key belongs to the next server clockwise, so k1 goes to A and k2 and k3 go to B.",
+            "caption": "Each key belongs to the next server clockwise. Key k1 goes to A. Keys k2 and k3 go to B.",
             "diagram": "<svg viewBox=\"0 0 560 170\" role=\"img\" aria-labelledby=\"dg-ch-st1-t\" class=\"dg\"><title id=\"dg-ch-st1-t\">Consistent hashing: keys belong to the next server clockwise.</title><defs><marker id=\"dg-ch-st1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M12,84 L548,84\" class=\"dg-line\" marker-end=\"url(#dg-ch-st1-a)\"/><rect x=\"98\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"130.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A</text><rect x=\"298\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"330.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B</text><rect x=\"468\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"500.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">C</text><rect x=\"208\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box dg-dashed\"/><text x=\"240.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">D</text><circle cx=\"60\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"60\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k1 to A</text><circle cx=\"185\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"185\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k2 to B</text><circle cx=\"285\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"285\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k3 to B</text><circle cx=\"410\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"410\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k4 to C</text><text x=\"280\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">hash space, clockwise to the right, wraps round</text><text x=\"280\" y=\"158\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: three servers</text></svg>"
           },
           {
-            "caption": "A new server, D, is hashed onto the ring between A and B. Nothing has moved yet.",
+            "caption": "A new server, D, gets a place on the ring between A and B. Nothing has moved yet.",
             "diagram": "<svg viewBox=\"0 0 560 170\" role=\"img\" aria-labelledby=\"dg-ch-st2-t\" class=\"dg\"><title id=\"dg-ch-st2-t\">Consistent hashing: a new server D is hashed onto the ring.</title><defs><marker id=\"dg-ch-st2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M12,84 L548,84\" class=\"dg-line\" marker-end=\"url(#dg-ch-st2-a)\"/><rect x=\"98\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"130.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A</text><rect x=\"298\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"330.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B</text><rect x=\"468\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"500.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">C</text><rect x=\"208\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"240.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">D</text><circle cx=\"60\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"60\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k1 to A</text><circle cx=\"185\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"185\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k2 to B</text><circle cx=\"285\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"285\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k3 to B</text><circle cx=\"410\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"410\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k4 to C</text><text x=\"280\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">hash space, clockwise to the right, wraps round</text><text x=\"280\" y=\"158\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: D joins</text></svg>"
           },
           {
-            "caption": "D takes over the keys just before its point, so k2 passes from B to D.",
+            "caption": "D takes the keys just before its point, so k2 moves from B to D.",
             "diagram": "<svg viewBox=\"0 0 560 170\" role=\"img\" aria-labelledby=\"dg-ch-st3-t\" class=\"dg\"><title id=\"dg-ch-st3-t\">Consistent hashing: D takes the keys just before its point.</title><defs><marker id=\"dg-ch-st3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M12,84 L548,84\" class=\"dg-line\" marker-end=\"url(#dg-ch-st3-a)\"/><rect x=\"98\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"130.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A</text><rect x=\"298\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"330.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B</text><rect x=\"468\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"500.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">C</text><rect x=\"208\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"240.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">D</text><circle cx=\"60\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"60\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k1 to A</text><circle cx=\"185\" cy=\"84\" r=\"4\" class=\"dg-dot-accent\"/><text x=\"185\" y=\"128\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">k2 to D</text><circle cx=\"285\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"285\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k3 to B</text><circle cx=\"410\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"410\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k4 to C</text><text x=\"280\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">hash space, clockwise to the right, wraps round</text><text x=\"280\" y=\"158\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: k2 moves</text></svg>"
           },
           {
-            "caption": "Every other key stays where it was. Only the keys just before D's point moved.",
+            "caption": "All other keys stay. Only the keys just before the point of D moved.",
             "diagram": "<svg viewBox=\"0 0 560 170\" role=\"img\" aria-labelledby=\"dg-ch-st4-t\" class=\"dg\"><title id=\"dg-ch-st4-t\">Consistent hashing: the other keys stay where they were.</title><defs><marker id=\"dg-ch-st4-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M12,84 L548,84\" class=\"dg-line\" marker-end=\"url(#dg-ch-st4-a)\"/><rect x=\"98\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"130.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A</text><rect x=\"298\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"330.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">B</text><rect x=\"468\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"500.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">C</text><rect x=\"208\" y=\"67\" width=\"64\" height=\"34\" class=\"dg-box\"/><text x=\"240.0\" y=\"88.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">D</text><circle cx=\"60\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"60\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k1 to A</text><circle cx=\"185\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"185\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k2 to D</text><circle cx=\"285\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"285\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k3 to B</text><circle cx=\"410\" cy=\"84\" r=\"4\" class=\"dg-dot\"/><text x=\"410\" y=\"128\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">k4 to C</text><text x=\"280\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">hash space, clockwise to the right, wraps round</text><text x=\"280\" y=\"158\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: k1, k3, k4 unchanged</text></svg>"
           }
         ]
@@ -298,41 +298,41 @@
       "steps": [
         {
           "step": "Why points matter",
-          "explanation": "Cloudflare's math for 100 servers: with one point each, load varies by about 99%; with 160 points each, the default in NGINX and Pingora, about 8%."
+          "explanation": "Cloudflare did the math for 100 servers. With one point each, load varies by about 99%. With 160 points each, the default in NGINX and Pingora, it varies by about 8%."
         },
         {
           "step": "Count the cost",
-          "explanation": "Cloudflare needs a ring per combination of compliance and caching features, and points multiply with disk-size weights, so memory use reached about 6GB in some cases, on every machine."
+          "explanation": "Cloudflare needs one ring for each combination of compliance and caching features. Disk-size weights multiply the points. Memory use reached about 6GB in some cases, on every machine."
         },
         {
           "step": "Cut what does not pay",
-          "explanation": "Returns diminish sharply, so Cloudflare cut the points per server by 90% and shrank each entry from 8 bytes to 6, reclaiming over 100 TB of RAM."
+          "explanation": "Gains become small fast. Cloudflare cut the points for each server by 90%. It also cut each entry from 8 bytes to 6 bytes. It reclaimed more than 100 TB of RAM."
         },
         {
           "step": "Roll out gently",
-          "explanation": "Every ring change moves cached files and sends traffic to origins, so both rings ran side by side and the switch went data centre by data centre."
+          "explanation": "A change to a ring moves cached files and sends traffic to origins. Both rings ran side by side. The switch went one data centre at a time."
         },
         {
           "step": "Make lookups free",
-          "explanation": "In a 2017 post, Discord described its ring lookups bottlenecking on one process after a restart: about 30 seconds of lookups. Compiling the ring into a shared module cut each lookup from 12μs to 0.3μs."
+          "explanation": "In a post from 2017, Discord described ring lookups that stopped at one process after a restart. They took about 30 seconds. A compiled shared module cut each lookup from 12μs to 0.3μs."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 136\" role=\"img\" aria-labelledby=\"dg-ch-ex-t\" class=\"dg\"><title id=\"dg-ch-ex-t\">The cost of a ring: more virtual points even out load but cost memory, so pick enough points, roll out gently, and precompute lookups to keep them free.</title><defs><marker id=\"dg-ch-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"114\" height=\"48\" class=\"dg-box\"/><text x=\"69\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Few points</text><text x=\"69\" y=\"99\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">lumpy load</text><rect x=\"152\" y=\"36\" width=\"114\" height=\"48\" class=\"dg-box dg-accent\"/><text x=\"209\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">More points</text><text x=\"209\" y=\"99\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">even, costs memory</text><rect x=\"292\" y=\"36\" width=\"114\" height=\"48\" class=\"dg-box\"/><text x=\"349\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Roll out</text><text x=\"349\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">gently</text><rect x=\"432\" y=\"36\" width=\"114\" height=\"48\" class=\"dg-box\"/><text x=\"489\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Precompute</text><text x=\"489\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">lookup</text><text x=\"489\" y=\"99\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">stays cheap</text><path d=\"M126,60 L152,60\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex-a)\"/><path d=\"M266,60 L292,60\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex-a)\"/><path d=\"M406,60 L432,60\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex-a)\"/><text x=\"280\" y=\"126\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Virtual points trade memory for an even spread.</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three mistakes with hash rings.",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
         "question": "A cache cluster uses hash(key) mod N. You add one server. What happens?",
         "options": [
-          "Only the new server's keys move, because the rest of the mapping is left alone",
+          "Only the keys of the new server move, because the rest of the mapping stays the same",
           "Almost every key maps to a different server, so most reads miss",
-          "Nothing happens, because keys stay on the servers they were first stored on"
+          "Nothing happens, because keys stay on the servers where they were first stored"
         ],
         "correct": 1,
-        "why": "Changing N changes the result for nearly every key.",
+        "why": "A change to N changes the result for nearly every key.",
         "wrong": [
-          "That is what consistent hashing achieves, not mod N.",
+          "Consistent hashing does this, not mod N.",
           "",
           "The mapping depends on N, so it changes."
         ],
@@ -341,31 +341,31 @@
       {
         "question": "On a hash ring, which server owns a key?",
         "options": [
-          "The first server point clockwise from the key's hash",
+          "The first server point clockwise from the hash of the key",
           "The server with the most keys",
           "A random server each time"
         ],
         "correct": 0,
-        "why": "Every client walks clockwise to the same point, so they all agree.",
+        "why": "Every client goes clockwise to the same point, so all clients agree.",
         "wrong": [
           "",
-          "Ownership depends on position, not load.",
-          "It must be the same server every time for the cache to help."
+          "Ownership depends on position, not on load.",
+          "The server must be the same each time, or the cache does not help."
         ],
         "teaches": "model"
       },
       {
         "question": "A server leaves the ring. Which keys move?",
         "options": [
-          "All keys, because the ring is rebuilt from scratch when a server leaves",
-          "Half the keys, because they are shared between the two neighbouring servers",
-          "Only the keys that server owned"
+          "All keys, because the system builds the ring again when a server leaves",
+          "Half the keys, because the two neighbour servers share them",
+          "Only the keys that the server owned"
         ],
         "correct": 2,
-        "why": "Its keys pass to the next server along; everyone else keeps theirs.",
+        "why": "Its keys go to the next server. All other servers keep their keys.",
         "wrong": [
-          "That is the hash-mod-N behaviour.",
-          "Only the departing server's share moves.",
+          "This is the behaviour of hash-mod-N.",
+          "Only the share of the server that leaves moves.",
           ""
         ],
         "teaches": "how"
@@ -373,91 +373,91 @@
       {
         "question": "Why give each server many points on the ring?",
         "options": [
-          "To encrypt keys so that no other server can read where they are placed",
-          "So lookups need no search because each point is found directly by its hash",
-          "To even out how much of the ring each server owns"
+          "To encrypt keys, so that no other server can read where they are",
+          "So lookups need no search, because the hash gives each point directly",
+          "To make the share of the ring for each server more even"
         ],
         "correct": 2,
-        "why": "With one point each, arcs vary wildly; many points average them out.",
+        "why": "With one point each, the arcs vary a lot. Many points average them out.",
         "wrong": [
-          "Points have nothing to do with encryption.",
+          "Points have no link to encryption.",
           "Lookups still search the sorted points.",
           ""
         ],
         "teaches": "model"
       },
       {
-        "question": "Going from 10,000 to 100,000 points for one server mostly costs you what?",
+        "question": "You go from 10,000 points to 100,000 points for one server. What is the main cost?",
         "options": [
-          "Correctness, because more points on the ring means more chances for two servers to disagree",
+          "Correctness, because more points on the ring give two servers more chances to disagree",
           "Ten times the memory for about 0.7% less error",
-          "Nothing, because points are only pointers and take no memory on any machine"
+          "Nothing, because points are only pointers and use no memory on any machine"
         ],
         "correct": 1,
-        "why": "The last 90,000 points buy only about 0.7% less error in the post's example, while memory grows with the point count.",
+        "why": "In the example of the post, the last 90,000 points give only about 0.7% less error. Memory grows with the number of points.",
         "wrong": [
-          "Lookups stay correct either way.",
+          "Lookups stay correct in both cases.",
           "",
-          "Every point takes memory on every machine."
+          "Every point uses memory on every machine."
         ],
         "teaches": "mistakes"
       },
       {
-        "question": "Why did Discord's ring lookups take seconds after a restart?",
+        "question": "Why did ring lookups at Discord take seconds after a restart?",
         "options": [
-          "Every lookup paid for a call to the single process that owned the ring",
+          "Every lookup paid for a call to the one process that owned the ring",
           "The ring had too few points",
           "The hash function was slow"
         ],
         "correct": 0,
-        "why": "Millions of lookups each paying about 12μs added up to around 30 seconds.",
+        "why": "Millions of lookups, each at about 12μs, added up to about 30 seconds.",
         "wrong": [
           "",
-          "Point count was not the bottleneck.",
-          "The cost was the process hop, not hashing."
+          "The number of points was not the bottleneck.",
+          "The cost came from the process call, not from the hash."
         ],
         "teaches": "example"
       }
     ],
     "postsOutcome": "After this you can describe how two companies cut the cost of a hash ring, in memory and in lookup time.",
-    "differOutcome": "After this you can explain when a ring's memory matters and when its lookup speed does.",
-    "exercisesOutcome": "After this you can apply the concept to a cache cluster, design a ring, and plan for ten times the scale.",
+    "differOutcome": "After this you can explain when the memory of a ring matters and when its lookup speed matters.",
+    "exercisesOutcome": "After this you can apply the concept to a cache cluster, design a ring, and plan for 10 times the scale.",
     "exercises": [
       {
         "level": "apply",
-        "prompt": "Every time you add a cache server, your database load spikes for an hour. The client uses hash mod N. What do you change?",
-        "answer": "Switch to a consistent hash ring with many points per server, so adding a server moves only about one N-th of the keys. Add servers one at a time.",
-        "tradeoffs": "The ring takes memory and every client must build it the same way.",
+        "prompt": "Each time you add a cache server, the load on your database rises for an hour. The client uses hash mod N. What do you change?",
+        "answer": "Change to a consistent hash ring with many points for each server. A new server then takes only about one N-th of the keys. Add servers one at a time.",
+        "tradeoffs": "The ring uses memory. Every client must build it in the same way.",
         "wrongAnswers": [
-          "Adding several servers at once.",
-          "Keeping mod N and warming the whole cache by hand.",
-          "One point per server."
+          "Add several servers at once.",
+          "Keep mod N and warm the whole cache by hand.",
+          "Use one point for each server."
         ],
         "teaches": "why",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-ch-ex1-t\" class=\"dg\"><title id=\"dg-ch-ex1-t\">The model answer: a consistent hash ring with many points per server, adding servers one at a time, so only about one N-th of the keys move.</title><defs><marker id=\"dg-ch-ex1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><circle cx=\"140\" cy=\"100\" r=\"70\" class=\"dg-line\"/><circle cx=\"205.8\" cy=\"123.9\" r=\"4\" class=\"dg-dot\"/><circle cx=\"158.1\" cy=\"167.6\" r=\"4\" class=\"dg-dot\"/><circle cx=\"95.0\" cy=\"153.6\" r=\"4\" class=\"dg-dot\"/><circle cx=\"71.1\" cy=\"87.8\" r=\"4\" class=\"dg-dot\"/><circle cx=\"116.1\" cy=\"34.2\" r=\"4\" class=\"dg-dot\"/><circle cx=\"185.0\" cy=\"46.4\" r=\"4\" class=\"dg-dot\"/><circle cx=\"189.5\" cy=\"149.5\" r=\"4\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"82.7\" cy=\"59.8\" r=\"4\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"205.8\" cy=\"76.1\" r=\"4\" class=\"dg-dot dg-dot-accent\"/><circle cx=\"24\" cy=\"204\" r=\"4\" class=\"dg-dot\"/><text x=\"38\" y=\"208\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">points of existing servers</text><circle cx=\"24\" cy=\"226\" r=\"4\" class=\"dg-dot dg-dot-accent\"/><text x=\"38\" y=\"230\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">points of the added server</text><rect x=\"290\" y=\"24\" width=\"256\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"418\" y=\"50.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Many points per server</text><rect x=\"290\" y=\"96\" width=\"256\" height=\"44\" class=\"dg-box\"/><text x=\"418\" y=\"122.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Add servers one at a time</text><rect x=\"290\" y=\"168\" width=\"256\" height=\"44\" class=\"dg-box\"/><text x=\"418\" y=\"194.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">About one N-th of keys move</text><path d=\"M418,68 L418,96\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex1-a)\"/><path d=\"M418,140 L418,168\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex1-a)\"/></svg>"
       },
       {
         "level": "design",
-        "prompt": "Design how a load balancer routes cacheable URLs to servers in a data centre, with servers of different disk sizes.",
-        "answer": "Build a ring with points weighted by disk size, pick the point count from the balance you need rather than a default, store entries compactly, and keep one ring per set of servers allowed for a request.",
-        "tradeoffs": "Fewer points means slightly less even load; separate rings per feature combination multiply memory.",
+        "prompt": "Design how a load balancer sends cacheable URLs to servers in a data centre. The servers have different disk sizes.",
+        "answer": "Build a ring with points weighted by disk size. Choose the number of points from the balance that you need, not from a default. Store entries in a compact form. Keep one ring for each set of servers that can handle a request.",
+        "tradeoffs": "Fewer points give a slightly less even load. Separate rings for each combination of features multiply the memory.",
         "wrongAnswers": [
-          "Using a default point count without checking it.",
-          "Equal points for servers of different sizes.",
-          "One ring for requests that may only go to some servers."
+          "Use a default number of points with no check.",
+          "Give equal points to servers of different sizes.",
+          "Use one ring for requests that only some servers can handle."
         ],
         "teaches": "posts",
         "diagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-ch-ex2-t\" class=\"dg\"><title id=\"dg-ch-ex2-t\">The model answer: one ring per set of servers allowed for a request, with points weighted by disk size, a point count chosen from the balance needed, and entries stored compactly.</title><defs><marker id=\"dg-ch-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"180\" y=\"16\" width=\"200\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"37.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One ring per set of</text><text x=\"280\" y=\"53.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">allowed servers</text><rect x=\"14\" y=\"126\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Points weighted</text><text x=\"89\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">by disk size</text><rect x=\"205\" y=\"126\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Point count from</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">balance needed</text><rect x=\"396\" y=\"126\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Entries stored</text><text x=\"471\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">compactly</text><path d=\"M230,66 L230,96 L89,96 L89,126\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex2-a)\"/><path d=\"M280,66 L280,126\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex2-a)\"/><path d=\"M330,66 L330,96 L471,96 L471,126\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex2-a)\"/><text x=\"14\" y=\"202\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">fewer points: slightly less even load</text><text x=\"14\" y=\"222\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">separate rings per feature combination multiply memory</text></svg>"
       },
       {
         "level": "scale",
-        "prompt": "Your fleet grows ten times and you need to change the ring's layout. How do you roll it out?",
-        "answer": "Run the old and new rings side by side, choose one per request, and move traffic location by location, small sites first, with separate controls for traffic share and location. Remove the old ring only at 100%.",
-        "tradeoffs": "Holding two rings in memory costs extra memory during the move, and the rollout is slow.",
+        "prompt": "Your fleet grows 10 times, and you must change the layout of the ring. How do you roll it out?",
+        "answer": "Run the old ring and the new ring side by side. Choose one ring for each request. Move traffic location by location, small sites first. Use separate controls for the share of traffic and the location. Remove the old ring only at 100%.",
+        "tradeoffs": "Two rings in memory cost extra memory during the move. The rollout is slow.",
         "wrongAnswers": [
-          "Switching every data centre at once and flooding origins with misses.",
-          "No way to roll back.",
-          "Assuming more points will fix any imbalance."
+          "Switch all data centres at once and flood the origins with misses.",
+          "Make no way to roll back.",
+          "Assume that more points fix any imbalance."
         ],
         "teaches": "example",
         "diagram": "<svg viewBox=\"0 0 560 260\" role=\"img\" aria-labelledby=\"dg-ch-ex3-t\" class=\"dg\"><title id=\"dg-ch-ex3-t\">The model answer: run the old and new rings side by side, choose one ring per request, move traffic location by location with small sites first, and remove the old ring only at 100 percent.</title><defs><marker id=\"dg-ch-ex3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"90\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"119.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request</text><rect x=\"166\" y=\"90\" width=\"170\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"251\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Choose one ring</text><text x=\"251\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per request</text><rect x=\"380\" y=\"30\" width=\"166\" height=\"50\" class=\"dg-box\"/><text x=\"463\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Old ring</text><text x=\"463\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">removed at 100%</text><rect x=\"380\" y=\"150\" width=\"166\" height=\"50\" class=\"dg-box\"/><text x=\"463\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New ring</text><text x=\"463\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">location by location</text><path d=\"M124,115 L166,115\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex3-a)\"/><path d=\"M336,102 L358,102 L358,55 L380,55\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex3-a)\"/><path d=\"M336,128 L358,128 L358,175 L380,175\" class=\"dg-line\" marker-end=\"url(#dg-ch-ex3-a)\"/><text x=\"14\" y=\"228\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">move small sites first, with separate controls for share and location</text><text x=\"14\" y=\"248\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">holding two rings costs extra memory during the move</text></svg>"
@@ -465,7 +465,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "A ring tells every client where each key lives. Sharding applies the same idea to databases, splitting data across machines by key, and it adds a new problem: moving data safely when the layout changes."
+      "body": "A ring tells every client where each key lives. Sharding uses the same idea for databases. It splits data across machines by key. It adds a new problem: how to move data safely when the layout changes."
     },
     "mistakesDiagram": "<svg viewBox=\"0 0 560 235\" role=\"img\" aria-labelledby=\"dg-ch-mist-t\" class=\"dg\"><title id=\"dg-ch-mist-t\">Three consistent hashing mistakes: using hash-mod-N for a cache cluster, giving each server one point on the ring, and assuming more points is always better, each with what to do instead.</title><defs><marker id=\"dg-ch-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MISTAKE</text><text x=\"188\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">WHAT HAPPENS</text><text x=\"382\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">INSTEAD</text><rect x=\"14\" y=\"30\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Use hash-mod-N</text><text x=\"89\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">for a cache cluster</text><rect x=\"188\" y=\"30\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Changing N remaps</text><text x=\"273\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">almost every key</text><rect x=\"382\" y=\"30\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Ring: a new server</text><text x=\"464\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">moves one N-th</text><path d=\"M164,55 L188,55\" class=\"dg-line\" marker-end=\"url(#dg-ch-mist-a)\"/><path d=\"M358,55 L382,55\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-ch-mist-a)\"/><rect x=\"14\" y=\"96\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One point per</text><text x=\"89\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">server on the ring</text><rect x=\"188\" y=\"96\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Arcs are uneven;</text><text x=\"273\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">some carry more keys</text><rect x=\"382\" y=\"96\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"117.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Many points per</text><text x=\"464\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">server</text><path d=\"M164,121 L188,121\" class=\"dg-line\" marker-end=\"url(#dg-ch-mist-a)\"/><path d=\"M358,121 L382,121\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-ch-mist-a)\"/><rect x=\"14\" y=\"162\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assume more points</text><text x=\"89\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">is always better</text><rect x=\"188\" y=\"162\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"273\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Diminishing returns,</text><text x=\"273\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">memory grows</text><rect x=\"382\" y=\"162\" width=\"164\" height=\"50\" class=\"dg-box\"/><text x=\"464\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Pick point count</text><text x=\"464\" y=\"199.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">from balance needed</text><path d=\"M164,187 L188,187\" class=\"dg-line\" marker-end=\"url(#dg-ch-mist-a)\"/><path d=\"M358,187 L382,187\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-ch-mist-a)\"/></svg>"
   }

@@ -1,31 +1,31 @@
 {
   "slug": "notifications",
   "title": "Notifications at scale",
-  "summary": "Design the path from one event, such as a creator publishing a post, to millions of notifications across push, email and an in-app feed: splitting the work, keeping one channel's failure away from the others, deciding how many each person should get, and tracing what happened to one of them. Read five posts from four companies: Patreon's 2026 fanout post, Pinterest's 2020 notification volume post, Slack's 2023 tracing post, LinkedIn's 2018 batching and de-duplication post and Uber's 2020 push platform post. None covers how a notification passes through the phone makers' push services (Apple's and Google's).",
+  "summary": "Design the path from one event, such as a creator who publishes a post, to millions of notifications on push, email and an in-app feed. Split the work and keep a failure in one channel away from the others. Decide how many notifications each person gets, and trace what happened to one of them. The page uses five posts from four companies: Patreon 2026 (fanout), Pinterest 2020 (volume), Slack 2023 (tracing), LinkedIn 2018 (grouping and de-duplication) and Uber 2020 (push platform). No post covers how a notification passes through the push services of the phone makers (Apple and Google).",
   "topics": [
     {
       "slug": "message-queues",
-      "role": "Covers the asynchronous task queues and worker pools that Patreon's generation and delivery tasks run on."
+      "role": "Covers the asynchronous task queues and worker pools that run the generation and delivery tasks of Patreon."
     },
     {
       "slug": "pub-sub",
-      "role": "Covers fanout, one event turned into many recipient-specific deliveries."
+      "role": "Covers fanout: one event becomes many deliveries, each for one recipient."
     },
     {
       "slug": "overload-and-cascading-failures",
-      "role": "Describes keeping a failure in one delivery channel from taking down the others."
+      "role": "Shows how to keep a failure in one delivery channel from stopping the other channels."
     },
     {
       "slug": "rate-limiting",
-      "role": "Describes a per-person cap on volume; Pinterest chooses the cap with a model for each person rather than one fixed number."
+      "role": "Shows a cap on volume for each person. Pinterest uses a model for each person group and not one fixed number."
     },
     {
       "slug": "observability-and-slos",
-      "role": "Covers traces and per-recipient events that show where in the flow one notification was dropped."
+      "role": "Covers traces and events for each recipient. They show where the flow dropped one notification."
     }
   ],
   "brief": {
-    "text": "One action by a creator or a person should become a notification for a very large audience, on several channels, without a single job timing out, without one broken channel blocking the rest, without drowning people who then switch notifications off, and in a way that lets an engineer say what happened to one of them. This page does not cover how a notification reaches a phone through the phone makers' push services. LinkedIn's post covers grouping and de-duplication, and Uber's covers retries and its delivery guarantee, but only as each company built it, and this page does not fill the gap with general knowledge. Slack's post only names its push service and 'several third-party services' on the path. Be careful with the dates. Patreon's post is from July 2026 and describes a rebuild done in 2025 and early 2026. Pinterest's is from April 2020, more than six years old, so it describes the system as of 2020 and says nothing about how Pinterest works now. Slack's is from April 2023 and describes tracing it built and used over the preceding quarters. LinkedIn's is from March 2018 and Uber's is from December 2020, so both describe their systems as of those years. They are four companies with different problems, so they are not confirmations of one design, and none of them reports the cost of its system.",
+    "text": "One action by a creator or a person must become a notification for a very large audience, on several channels. No job can time out. No broken channel can block the other channels. The system must not send so many notifications that people switch them off. An engineer must be able to say what happened to one notification. This page does not cover how a notification reaches a phone through the push services of the phone makers. LinkedIn covers grouping and de-duplication. Uber covers retries and its delivery guarantee. Each describes only its own system, and this page does not add general knowledge. The Slack post only names its push service and \"several third-party services\" on the path. Check the dates. The Patreon post is from July 2026 and describes a rebuild from 2025 to early 2026. The Pinterest post is from April 2020, more than six years ago. It describes the system as of 2020 and does not say how Pinterest works now. The Slack post is from April 2023 and describes tracing that Slack built over several quarters. The LinkedIn post is from March 2018 and the Uber post is from December 2020. Both describe their systems as of those years. The four companies have different problems, so the posts do not confirm one design. None of them gives the cost of its system.",
     "requirements": [
       {
         "label": "1. Billions per year",
@@ -38,7 +38,7 @@
         "sourceId": "patreon"
       },
       {
-        "label": "3. Several channels that must not block each other",
+        "label": "3. Channels that do not block each other",
         "value": "In-app feed, push and email were coupled so that a failure in one channel could block the others; the new design runs them independently (2026)",
         "sourceId": "patreon"
       },
@@ -73,7 +73,7 @@
         "sourceId": "linkedin"
       },
       {
-        "label": "10. Messages that are late are useless",
+        "label": "10. A late message is useless",
         "value": "Uber's push platform pushed over 70,000 messages per second to apps over up to 600,000 concurrent connections at peak, with a lifetime of a few seconds to 30 minutes for each message (2020)",
         "sourceId": "uber"
       }
@@ -82,97 +82,97 @@
   "decisions": [
     {
       "id": "split",
-      "question": "A creator with a very large audience publishes a post. One asynchronous task fetches all recipients, filters them by their notification settings, builds each person's notification and hands them to delivery. For the biggest creators it runs out of time. How do you restructure it?",
+      "question": "A creator with a very large audience publishes a post. One asynchronous task gets all recipients, filters them by their notification settings, builds each notification and hands them to delivery. For the biggest creators the task runs out of time. How do you change it?",
       "options": [
         {
-          "label": "Give the single task a longer time limit and more memory to get through the whole audience",
-          "why": "The smallest change, but the work still sits in one task, so it has a ceiling that grows with the audience."
+          "label": "Give the single task a longer time limit and more memory so that it can handle the whole audience",
+          "why": "This is the smallest change. The work stays in one task, so the ceiling grows with the audience."
         },
         {
-          "label": "Split recipients into batches, handle each batch in its own task, then fan out again for delivery",
-          "why": "Work spreads over many workers, but you add a layer to run, and a way to say which batch failed."
+          "label": "Split recipients into batches, run each batch as its own task, then fan out again for delivery",
+          "why": "The work spreads over many workers. You add a layer to run and you need a way to find which batch failed."
         },
         {
           "label": "Let each product team solve the scaling problem for its own notification type",
-          "why": "Each team can tune for its case, but every team repeats the same scaling work."
+          "why": "Each team can tune for its own case. Every team repeats the same scaling work."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Patreon",
-        "text": "Patreon built a fanout layer in front of its existing delivery systems (2025 to 2026). In the first stage the platform splits the recipient list into smaller batches and each batch runs as a FanoutNotifications task that filters recipients, applies the notification's own eligibility logic and generates channel-specific payloads. In the second stage it fans out again into delivery tasks for in-app feed, push and email. The post says the old single task did not scale horizontally and that teams had started building one-off scaling patterns, which made notifications harder to build, operate and debug. The post gives no batch size.",
+        "text": "Patreon built a fanout layer in front of its delivery systems (2025 to 2026). In the first stage, the platform splits the recipient list into smaller batches. Each batch runs as a FanoutNotifications task. The task filters the recipients, applies the eligibility logic of the notification and generates payloads for each channel. In the second stage, the platform fans out again into delivery tasks for the in-app feed, push and email. The post says the old single task did not scale horizontally. Teams had also started to build one-off scaling patterns, and this made notifications harder to build, operate and debug. The post gives no batch size.",
         "sourceId": "patreon"
       }
     },
     {
       "id": "isolate",
-      "question": "Feed, push and email notifications for the same event are generated and handed off together. If one channel breaks, what should happen to the others?",
+      "question": "The system generates feed, push and email notifications for the same event and hands them off together. If one channel breaks, what must happen to the other channels?",
       "options": [
         {
           "label": "They wait until the broken channel recovers, so that all three channels stay in step",
-          "why": "Consistent, but one broken channel stops everything, like one dead bulb in a string of lights."
+          "why": "The channels stay consistent, but one broken channel stops all of them, like one dead bulb in a string of lights."
         },
         {
-          "label": "Drop the slow channel from the event for good",
-          "why": "Protects the others, but people lose a channel they chose."
+          "label": "Remove the slow channel from the event for good",
+          "why": "This protects the other channels, but people lose a channel they chose."
         },
         {
-          "label": "Each channel gets its own task path, so a failure in one does not block the others",
-          "why": "Failures stay local, but you run and watch several paths instead of one."
+          "label": "Give each channel its own task path, so a failure in one does not block the others",
+          "why": "Failures stay local. You run and watch several paths and not one."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Patreon",
-        "text": "Patreon found that its legacy flow coupled in-app feed, push and email so tightly that one broken channel could take down the whole notification flow, which the post compares to an old string of lights where one bulb out darkens the strand (2026). The new send_fanout_notifications API looks up the notification's factory, picks a batch size and a priority, and fans out work separately for each channel, so failures or delays in one channel do not block the others. One of the six design requirements was priority: time-sensitive notifications are to run on dedicated queues and worker pools. The post lists this as a requirement and gives no measured result for it.",
+        "text": "Patreon found that its old flow coupled the in-app feed, push and email so tightly that one broken channel could stop the whole flow (2026). The post compares this to an old string of lights: one bulb out darkens the strand. The new send_fanout_notifications API looks up the factory of the notification and picks a batch size and a priority. It fans out the work separately for each channel, so a failure or delay in one channel does not block the others. One of the six design requirements was priority: time-sensitive notifications run on dedicated queues and worker pools. The post lists this as a requirement and gives no measured result for it.",
         "sourceId": "patreon"
       }
     },
     {
       "id": "budget",
-      "question": "People can be notified too often, which wears them out, or too rarely, which loses them. A single weekly cap for everyone is easy to run. What do you do instead, if you can predict how each person responds?",
+      "question": "People can get too many notifications and tire of them, or too few and leave. One weekly cap for everyone is easy to run. What do you do instead, if you can predict how each person responds?",
       "options": [
         {
-          "label": "Predict each person's activity at each volume, then give each a weekly budget by dropping the lowest-value notifications",
-          "why": "Volume follows value, but you must train and maintain models and read their results."
+          "label": "Predict the activity of each person at each volume, then give each a weekly budget of the best notifications",
+          "why": "Volume follows value. You must train and maintain the models and read their results."
         },
         {
-          "label": "One fixed weekly cap on notifications for every user, whatever their activity",
-          "why": "Simple to explain and run, but it treats a person who comes back daily like one who has gone quiet."
+          "label": "One fixed weekly cap on notifications for every user, whatever the activity",
+          "why": "The cap is simple to explain and run. It treats a person who comes back each day like a person who has gone quiet."
         },
         {
-          "label": "Send everything, and let people mute or unsubscribe from what they dislike",
-          "why": "No modelling, but the cost shows up as fatigue and unsubscribes."
+          "label": "Send all notifications, and let people mute or unsubscribe from the ones they dislike most of all",
+          "why": "No modelling is necessary. The cost shows up as fatigue and unsubscribes."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Pinterest",
-        "text": "Pinterest's system in 2020 had two steps from a 2018 KDD paper: predict a utility value for each user at volumes between a minimum and a maximum, then choose the week's budget by keeping the notifications with the highest added utility until the average added value falls below a threshold. The 2020 change was to stop using one model for all users. Users get one of six states and are clustered into two groups, with a model for each trained to a different goal (weekly active use for low-engagement users, daily for high-engagement users). In A/B tests on users who only subscribed to push, weekly active users rose 1 percent in the enabled group, with notifications to dormant users cut by 3 percent and notifications to resurrected users raised by 17 percent and to marginal users by 7 percent. The post says push open rates and other key metrics were not affected overall. It gives no cost for the models and no figure for how many users were in the test beyond 'a significant fraction'.",
+        "text": "In 2020, Pinterest used two steps from a 2018 KDD paper. First, predict a utility value for each user at volumes between a minimum and a maximum. Then choose the budget for the week: keep the notifications with the highest added utility until the average added value falls below a threshold. The 2020 change stopped the use of one model for all users. Each user gets one of six states, and the users form two groups. Each group has a model with a different goal: weekly active use for low-engagement users and daily active use for high-engagement users. In A/B tests on users who only subscribed to push, weekly active users rose 1 percent in the enabled group. Notifications to dormant users fell 3 percent. Notifications to resurrected users rose 17 percent and notifications to marginal users rose 7 percent. The post says push open rates and other key metrics did not change overall. It gives no cost for the models. It gives no count of users in the test beyond \"a significant fraction\".",
         "sourceId": "pinterest"
       }
     },
     {
       "id": "trace",
-      "question": "A notification passes through the application, a job queue, a push service and third-party services before it reaches a device, and each system logs in its own format. Customers ask where theirs went. How do you make the path visible?",
+      "question": "A notification passes through the application, a job queue, a push service and third-party services before it reaches a device. Each system logs in its own format. Customers ask where their notification went. How do you make the path visible?",
       "options": [
         {
-          "label": "Give every notification its own trace with a shared event model, and link it to the sender's trace",
-          "why": "One join key and the same format everywhere, but every notification becomes trace data and you must not sample it away."
+          "label": "Give every notification its own trace, with one event model, linked to the sender trace",
+          "why": "There is one join key and one format everywhere. Every notification becomes trace data, and you must not sample it away."
         },
         {
-          "label": "Keep each system's logs and write a runbook for searching all of them",
-          "why": "No new instrumentation, but it needs deep knowledge of every system and takes days."
+          "label": "Keep the logs of each system and write a runbook to search all of them",
+          "why": "No new instrumentation is necessary. The runbook needs deep knowledge of every system and the work takes days."
         },
         {
-          "label": "Put every notification inside the trace of the message that caused it, sampled like other requests",
-          "why": "Fits existing tracing, but sampling drops notifications and one message can fan out to a huge trace."
+          "label": "Put every notification in the trace of the message that caused it, and sample it like other requests",
+          "why": "This fits the existing trace system. Sampling drops notifications, and one message can fan out to a huge trace."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Slack",
-        "text": "Slack modelled each notification sent as its own trace, with the notification_id used as the trace id, and tied it to the sender's trace with span links (2023). The reasons it gives: customer experience staff wanted 100 percent fidelity, while backend requests were sampled at 1 percent; an @here or @channel could send a push to potentially hundreds of thousands of users across devices and make billions of spans in one trace; and standard tracing ties a trace to one request context, which a notification flow does not fit. It agreed a spec of six spans (trigger, notify, sent, received, opened, read in app). Tracing took several quarters across teams. The post says investigating a notification issue had taken several days and deep technical expertise (and, elsewhere, several hours of very senior engineers' time), and that after tracing anyone could see where a notification was dropped. It gives no storage cost.",
+        "text": "Slack made each notification sent its own trace. The notification_id is the trace id. Span links tie the trace to the trace of the sender (2023). Slack gives three reasons. Customer experience staff wanted 100 percent fidelity, but Slack sampled backend requests at 1 percent. An @here or @channel could send a push to potentially hundreds of thousands of users. This makes billions of spans in one trace. Standard tracing ties a trace to one request context, and a notification flow does not fit this. The teams agreed a spec of six spans: trigger, notify, sent, received, opened and read in app. The work took several quarters and several teams. Before tracing, an investigation of a notification problem took several days and deep technical expertise. Another investigation took several hours of the time of very senior engineers. After tracing, anyone could see where a notification dropped. The post gives no storage cost.",
         "sourceId": "slack"
       }
     },
@@ -181,70 +181,70 @@
       "question": "Some notifications are urgent and some can wait, such as invitation reminders. A request can also reach the processor twice when a job restarts. How do you decide when to send, and what do you do with repeats?",
       "options": [
         {
-          "label": "Send every request the moment it arrives, with no queue and no memory of what was sent, and leave members to sort out the pile and any repeats",
-          "why": "No state to keep, but members get repeats and floods, and bursts hit delivery at once."
+          "label": "Send every request when it arrives, with no queue and no record of what you sent, and let members deal with floods and repeats",
+          "why": "There is no state to keep. Members get repeats and floods, and bursts hit delivery at once."
         },
         {
-          "label": "Queue the low-urgency ones, send a group as one notification later, and drop any request already processed",
-          "why": "Fewer, better-timed messages, but you keep state for every queued notification and must tolerate some reordering."
+          "label": "Queue the low-urgency requests, send a group later as one notification, and drop any request you already processed",
+          "why": "Members get fewer messages at better times. You keep state for every queued notification and you must accept some reordering."
         },
         {
-          "label": "Hold everything until you are certain no repeat can exist",
-          "why": "Stops repeats, but delays urgent messages for no reason and cannot be proven for a restarting job."
+          "label": "Hold everything until you are sure that no repeat can exist",
+          "why": "This stops repeats. It delays urgent messages for no reason, and you cannot prove it for a job that restarts."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "LinkedIn",
-        "text": "LinkedIn's Air Traffic Controller (March 2018) sits in front of delivery. It can queue chosen notifications in RocksDB and send a group together as one notification later. It treats traffic by latency need: a daily batch of about a hundred million requests for the Daily Rundown can wait a couple of hours, while member messaging needs under a second. Parallelising request handling brought the 90th percentile push latency for messaging from about 12 seconds to about 1.5 seconds. The cost the post names is that requests can be processed out of order. Because a Samza job that restarts before its checkpoint is set reprocesses a request, ATC drops requests it has already processed and accepts slightly out-of-order sends. A duplicate notification being processed is one of its reasons to block a send. The post says over a billion requests per day, more than 546 million members and member complaints cut in half. It describes the system as of 2018 and does not say whether it still holds.",
+        "text": "The Air Traffic Controller (ATC) of LinkedIn (March 2018) sits in front of delivery. ATC can queue chosen notifications in RocksDB and later send a group as one notification. It sorts traffic by the need for low latency. A daily batch for the Daily Rundown is about a hundred million requests and can wait a couple of hours. Member messaging needs less than a second. ATC handles requests in parallel. This brought the 90th percentile push latency for messaging from about 12 seconds to about 1.5 seconds. The cost is that ATC can process requests out of order. A Samza job that restarts before it sets its checkpoint processes a request again. ATC drops each request that it already processed, and it accepts sends that are slightly out of order. A duplicate notification is one reason for ATC to block a send. The post gives over a billion requests per day, more than 546 million members and member complaints cut in half. It describes the system as of 2018 and does not say if it still holds.",
         "sourceId": "linkedin"
       }
     },
     {
       "id": "guarantee",
-      "question": "A push message must reach an app over a connection that drops often. Missing a message is worse than seeing it twice, but a stale message is worth nothing. What delivery promise do you make?",
+      "question": "A push message must reach an app over a connection that drops often. A missed message is worse than a repeat, but a stale message is worth nothing. What delivery promise do you make?",
       "options": [
         {
           "label": "Send each message once and never retry, so nothing arrives twice",
-          "why": "Simple, but any dropped connection loses the message."
+          "why": "This is simple, but each dropped connection loses the message."
         },
         {
-          "label": "Promise exactly once for every message, and keep retrying until the app confirms it, whatever the message's age",
-          "why": "Sounds ideal, but needs acknowledgements for everything and sends old messages late."
+          "label": "Promise exactly once for every message, and retry until the app confirms it, whatever the age of the message",
+          "why": "This sounds ideal, but it needs acknowledgements for everything and it sends old messages late."
         },
         {
-          "label": "Promise at least once, retry until the lifetime ends, and let a newer message of the same type replace it",
-          "why": "Messages survive flaky links, but the app may see repeats and you must store messages and set a lifetime for each."
+          "label": "Promise at least once, retry until the lifetime ends, and let a newer message of the same type replace the old one",
+          "why": "Messages survive weak links. The app may see repeats, and you must store the messages and set a lifetime for each."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Uber",
-        "text": "Uber's real-time push platform (December 2020) gives an at-least-once guarantee. Each message carries a time to live from a few seconds to 30 minutes; the server stores the message and retries until it expires. Messages are put in three priority buckets (high, medium, low), sent in descending order of priority when a connection opens, and high-priority ones get server-side retries and cross-region replication. A deduplication setting lets the platform send only the most recent message of a type, which the post says was enough for most uses and cut the data sent. The app acknowledges by calling an endpoint every 30 seconds, so the server can free older messages. At peak the system pushed over 70,000 messages per second and held up to 600,000 concurrent connections. It describes the system as of 2020, and the post gives no figure for how often a message arrives twice.",
+        "text": "The real-time push platform of Uber (December 2020) gives an at-least-once guarantee. Each message has a time to live from a few seconds up to 30 minutes. The server stores the message and retries until the time to live ends. The platform sorts messages into three priority buckets: high, medium and low. When a connection opens, it sends them in descending order of priority. High-priority messages get server-side retries and cross-region replication. A deduplication setting lets the platform send only the most recent message of a type. The post says this was enough for most uses and reduced the data sent. The app calls an endpoint every 30 seconds to acknowledge messages, so the server can free the older messages. At peak, the system pushed over 70,000 messages per second and held up to 600,000 concurrent connections. The post describes the system as of 2020. It gives no figure for how often a message arrives twice.",
         "sourceId": "uber"
       }
     },
     {
       "id": "cutover",
-      "question": "You are replacing the notification path while live notifications keep flowing through it. Each of 200 or more notification types has its own rules. How do you move them over?",
+      "question": "You replace the notification path while live notifications keep flowing through it. Each of 200 or more notification types has its own rules. How do you move them?",
       "options": [
         {
-          "label": "Let each product team migrate its own notifications whenever there is room on its own roadmap",
-          "why": "Low coordination, but migrations compete with product work and the old system stays up."
+          "label": "Let each product team migrate its own notifications when it has room on its own roadmap",
+          "why": "Little coordination is necessary. Migrations compete with product work and the old system stays up."
         },
         {
-          "label": "Stop sending the old notifications until the new platform is ready",
-          "why": "A clean cut, but notifications stop for people."
+          "label": "Stop the old notifications until the new platform is ready",
+          "why": "The cut is clean, but notifications stop for people."
         },
         {
-          "label": "Set a company-wide deadline, split work across teams, and keep both paths running to the end",
-          "why": "Finishes, but every platform change must work on both paths for the whole period."
+          "label": "Set a company deadline, split the work across teams, and run both paths to the end",
+          "why": "The migration finishes. Every platform change must work on both paths for the whole period."
         }
       ],
       "answerIndex": 2,
       "realChoice": {
         "company": "Patreon",
-        "text": "Patreon first tried a bottom-up approach where product teams prioritised their own migrations, and it got about 20 percent of the way in six months (2026). It then took engineering leadership alignment on a Q1 2026 deadline and finished the rest in six weeks. The job covered more than 200 notifications, 10 teams and more than 30 engineers. It ran two notification systems in parallel for nine months, so every platform change had to work with both, and it saw a couple of minor incidents from compatibility problems. The post gives the nine months and the six months plus six weeks as separate figures and does not say how they overlap. The post says it built AI skills to produce first-pass migrations, which still needed engineers because AI can hallucinate or miss business logic. A final sweep found 4 net-new migrations and several incomplete ones.",
+        "text": "Patreon first tried a bottom-up approach: product teams set the priority of their own migrations. It got about 20 percent of the way in six months (2026). Then engineering leadership agreed on a deadline in Q1 2026, and the teams finished the rest in six weeks. The job covered more than 200 notifications, 10 teams and more than 30 engineers. Patreon ran two notification systems in parallel for nine months, so every platform change had to work with both. It saw a couple of minor incidents from compatibility problems. The post gives the nine months and the six months plus six weeks as separate figures. It does not say how they overlap. The post says Patreon built AI skills to produce first-pass migrations. Engineers still had to check them, because AI can hallucinate or miss business logic. A final sweep found 4 net-new migrations and several incomplete ones.",
         "sourceId": "patreon"
       }
     }
@@ -262,7 +262,7 @@
       },
       {
         "id": "batch",
-        "label": "Recipients per fanout task (your own number; the Patreon post gives none)",
+        "label": "Recipients per fanout task (your own number, the Patreon post gives none)",
         "min": 100,
         "max": 100000,
         "step": 100,
@@ -271,7 +271,7 @@
       },
       {
         "id": "chan",
-        "label": "Channels used per recipient (Patreon names three: in-app feed, push and email)",
+        "label": "Channels for each recipient (Patreon names three: in-app feed, push and email)",
         "min": 1,
         "max": 3,
         "step": 1,
@@ -289,7 +289,7 @@
       },
       {
         "id": "budget",
-        "label": "Weekly notifications per user (your own number; Pinterest gives no average)",
+        "label": "Weekly notifications for each user (your own number, Pinterest gives no average)",
         "min": 1,
         "max": 30,
         "step": 1,
@@ -298,7 +298,7 @@
       },
       {
         "id": "base_s",
-        "label": "Starting end-to-end latency (your own number, used for both platforms)",
+        "label": "Starting end-to-end latency (your own number, the same for both platforms)",
         "min": 1,
         "max": 600,
         "step": 1,
@@ -313,27 +313,27 @@
         "unit": "tasks"
       },
       {
-        "label": "Notifications to generate for one event if nobody is filtered out (derived; the post says some recipients are filtered)",
+        "label": "Notifications to generate for one event if the system filters out nobody (derived, the post says it filters some recipients)",
         "formula": "rec_m * 1000000 * chan",
         "unit": "notifications"
       },
       {
-        "label": "Notifications per week for the user base at that budget (derived)",
+        "label": "Notifications each week for all users at that budget (derived)",
         "formula": "users_m * 1000000 * budget",
         "unit": "notifications"
       },
       {
-        "label": "Average rate over a week (derived; real traffic is not flat)",
+        "label": "Average rate over a week (derived, real traffic is not flat)",
         "formula": "users_m * 1000000 * budget / 604800",
         "unit": "per second"
       },
       {
-        "label": "Push or feed latency after the audience grows 4x, on the fanout platform (derived from the +33% in the Patreon post, assuming the starting latency above)",
+        "label": "Push or feed latency when the audience grows 4x, new platform (derived from the +33% in the Patreon post, with the starting latency above)",
         "formula": "base_s * 1.33",
         "unit": "seconds"
       },
       {
-        "label": "Same growth on the legacy platform (derived from the +186% in the Patreon post, assuming the same starting latency, which the post does not say)",
+        "label": "The same growth, old platform (derived from the +186% in the Patreon post, with the same starting latency, which the post does not say)",
         "formula": "base_s * 2.86",
         "unit": "seconds"
       }
@@ -347,7 +347,7 @@
         "label": "send_fanout_notifications API",
         "topic": "message-queues",
         "company": "Patreon",
-        "tradeoff": "From the Patreon post (2026). One entry point replaced separate APIs for each channel. It looks up the notification's factory and picks batch size and priority. The post gives no queue technology or batch size.",
+        "tradeoff": "From the Patreon post (2026). One entry point replaced a separate API for each channel. It looks up the factory of the notification and picks the batch size and priority. The post gives no queue technology and no batch size.",
         "to": [
           "pfanout"
         ]
@@ -357,7 +357,7 @@
         "label": "FanoutNotifications tasks (batches of recipients)",
         "topic": "pub-sub",
         "company": "Patreon",
-        "tradeoff": "From the Patreon post. Each task filters its batch, runs eligibility checks and builds channel-specific payloads. This turns one large unit of work into many small ones. The post names recipient list generation as the next bottleneck.",
+        "tradeoff": "From the Patreon post. Each task filters its batch, runs eligibility checks and builds payloads for each channel. This turns one large unit of work into many small units. The post names the generation of the recipient list as the next bottleneck.",
         "to": [
           "pdeliver"
         ]
@@ -367,7 +367,7 @@
         "label": "Delivery tasks per channel (feed, push, email)",
         "topic": "overload-and-cascading-failures",
         "company": "Patreon",
-        "tradeoff": "From the Patreon post. A second fanout into separate delivery tasks gives channel isolation, so a failure or delay in one channel does not block the others. These tasks hand off to the existing delivery systems, whose internals the post does not describe.",
+        "tradeoff": "From the Patreon post. A second fanout into separate delivery tasks gives channel isolation: a failure or delay in one channel does not block the others. These tasks hand off to the existing delivery systems. The post does not describe them.",
         "to": []
       },
       {
@@ -375,7 +375,7 @@
         "label": "Legacy single task (fetch, filter, build, hand off)",
         "topic": "message-queues",
         "company": "Patreon",
-        "tradeoff": "From the Patreon post. One asynchronous task could be responsible for millions of notifications and by early 2025 it consistently timed out. Kept alongside the new path for nine months of migration.",
+        "tradeoff": "From the Patreon post. One asynchronous task could be responsible for millions of notifications, and by early 2025 it timed out each time. It stayed next to the new path for nine months of migration.",
         "to": [
           "pdeliver"
         ]
@@ -385,7 +385,7 @@
         "label": "Per-group utility model (weekly and daily active groups)",
         "topic": "rate-limiting",
         "company": "Pinterest",
-        "tradeoff": "From the Pinterest post (2020). A gradient boosting model predicts activity at each volume, trained separately for low-engagement and high-engagement users. The post names no training cost.",
+        "tradeoff": "From the Pinterest post (2020). A gradient boosting model predicts activity at each volume. Pinterest trained one model for low-engagement users and one for high-engagement users. The post names no training cost.",
         "to": [
           "pinbudget"
         ]
@@ -395,7 +395,7 @@
         "label": "Weekly notification budget per user",
         "topic": "rate-limiting",
         "company": "Pinterest",
-        "tradeoff": "From the Pinterest post. Keeps notifications with the highest added value until the average added value of the rest falls below a threshold. Too many causes fatigue and unsubscribes, too few loses discovery. The post does not say how the budget is enforced at send time.",
+        "tradeoff": "From the Pinterest post. The system keeps the notifications with the highest added value until the average added value of the rest falls below a threshold. Too many notifications cause fatigue and unsubscribes. Too few lose discovery. The post does not say how the system enforces the budget at send time.",
         "to": []
       },
       {
@@ -403,7 +403,7 @@
         "label": "Notification trace (own trace id)",
         "topic": "observability-and-slos",
         "company": "Slack",
-        "tradeoff": "From the Slack post (2023). The trigger span stays in the sender's request trace and links to the notification ids; the other five spans (notify, sent, received, opened, read in app) form the notification's own trace, with the notification_id as trace id. Sampled at 100 percent.",
+        "tradeoff": "From the Slack post (2023). The trigger span stays in the request trace of the sender and links to the notification ids. The other five spans (notify, sent, received, opened, read in app) form the trace of the notification, with the notification_id as trace id. Slack samples these traces at 100 percent.",
         "to": [
           "sstore"
         ]
@@ -413,7 +413,7 @@
         "label": "Sender's message trace (sampled at 1 percent)",
         "topic": "observability-and-slos",
         "company": "Slack",
-        "tradeoff": "From the Slack post. Backend requests were sampled at 1 percent. Notification traces are linked to it so causality is kept without making one huge trace.",
+        "tradeoff": "From the Slack post. Slack sampled backend requests at 1 percent. The notification traces link to this trace, so cause and effect stay visible and no trace becomes huge.",
         "to": [
           "strigger"
         ]
@@ -423,14 +423,14 @@
         "label": "Real-time store and data warehouse",
         "topic": "observability-and-slos",
         "company": "Slack",
-        "tradeoff": "From the Slack post. Traces go to a real-time store (ElasticSearch and Grafana) and a warehouse, used for triage, dashboards and funnel analytics. The post gives no volume or storage figure.",
+        "tradeoff": "From the Slack post. Traces go to a real-time store (ElasticSearch and Grafana) and to a data warehouse. Slack uses them for triage, dashboards and funnel analytics. The post gives no volume or storage figure.",
         "to": []
       }
     ],
     "failures": [
       {
         "id": "legacy-large",
-        "label": "A creator with millions of recipients publishes on the legacy single-task path",
+        "label": "A creator with millions of recipients publishes on the old single-task path",
         "effects": [
           {
             "nodeId": "plegacy",
@@ -440,7 +440,7 @@
       },
       {
         "id": "one-channel",
-        "label": "One delivery channel breaks (our inference: only that channel's delivery is hit on the new path; the post says the legacy path let it block the others)",
+        "label": "One delivery channel breaks (our inference: on the new path, only that channel stops. The post says the old path let it block the others)",
         "effects": [
           {
             "nodeId": "pdeliver",
@@ -450,7 +450,7 @@
       },
       {
         "id": "over-budget",
-        "label": "A user gets more notifications than their budget, or fewer (the post names fatigue and lost discovery as the costs)",
+        "label": "A user gets more notifications than the budget or fewer (the post names fatigue and lost discovery as the costs)",
         "effects": [
           {
             "nodeId": "pinbudget",
@@ -460,7 +460,7 @@
       },
       {
         "id": "trace-flood",
-        "label": "A notification flow is traced inside the sender's trace at full fidelity (the post says a trace with billions of spans would wreak havoc on ingestion and storage)",
+        "label": "The system traces a notification flow in the trace of the sender at full fidelity (the post says billions of spans would wreak havoc on ingestion and storage)",
         "effects": [
           {
             "nodeId": "sstore",
@@ -470,33 +470,33 @@
       }
     ]
   },
-  "compare": "These posts come from four companies, four years and different problems, so read them as snapshots, not one design. LinkedIn's is from March 2018 and covers batching, timing and de-duplication in front of delivery. Uber's is from December 2020 and covers a push platform's delivery promise, lifetimes and priorities. Patreon's is from July 2026 and covers generation and handoff of notifications for a large audience. Pinterest's is from April 2020, more than six years old, and covers how many notifications each person should get in a week. Slack's is from April 2023 and covers how to see what happened to one notification. Nothing here says Pinterest's 2020 design still holds, and none of the posts gives a cost.\n\nThe three meet at the same point, which is that one event becomes a very large number of separate things to account for. Patreon answers with batches and a second fanout so no task holds the whole audience. Slack answers with one trace per notification so no trace holds the whole fanout, and it names @here and @channel as the case that would make a single trace huge. Pinterest answers from the other side: it asks whether a notification should exist at all, and drops the ones with the least added value for that person. Patreon and Slack both put observability next to scale. Patreon records timestamps at each stage and per-recipient outcomes after hours-long investigations; Slack standardised events after multi-day ones.\n\nWhat the sources do not cover is still large. None describes how the phone makers' push services are called. Patreon says the delivery systems already existed and does not describe them; Slack's figure lists third-party services on the path without saying what they do; Pinterest sets a volume budget but does not say how sends are counted against it. LinkedIn and Uber both accept repeats and reordering instead of preventing them, and Uber's message lifetime is the reason a late retry stops. This page teaches generation, volume, grouping, delivery promises and visibility, and leaves the last hop to a phone to sources it has not opened.",
+  "compare": "These posts come from four companies, four years and different problems. Read them as snapshots and not as one design. LinkedIn (March 2018) covers grouping, timing and de-duplication in front of delivery. Uber (December 2020) covers the delivery promise, the lifetimes and the priorities of a push platform. Patreon (July 2026) covers the generation and handoff of notifications for a large audience. Pinterest (April 2020, more than six years old) covers how many notifications each person gets in a week. Slack (April 2023) covers how to see what happened to one notification. Nothing here says that the 2020 design of Pinterest still holds. No post gives a cost.\n\nThe posts meet at one point: one event becomes a very large number of separate items to track. Patreon uses batches and a second fanout, so no task holds the whole audience. Slack uses one trace for each notification, so no trace holds the whole fanout. Slack names @here and @channel as the case that makes one trace huge. Pinterest starts from the other side. It asks if a notification must exist at all, and it drops the notifications with the least added value for that person. Patreon and Slack both put observability next to scale. Patreon records timestamps at each stage and the outcome for each recipient, after investigations that took hours. Slack standardised its events after investigations that took days.\n\nThe posts leave a large part open. None describes how a system calls the push services of the phone makers. Patreon says the delivery systems already existed and does not describe them. The Slack figure lists third-party services on the path and does not say what they do. Pinterest sets a volume budget and does not say how sends count against it. LinkedIn and Uber both accept repeats and reordering and do not try to prevent them. The message lifetime at Uber is the reason that a late retry stops. This page teaches generation, volume, grouping, delivery promises and visibility. It leaves the last hop to a phone to sources that it has not opened.",
   "quiz": [
     {
-      "question": "Why did Patreon's old notification flow stop working for its largest creators?",
+      "question": "Why did the old notification flow of Patreon stop working for its largest creators?",
       "options": [
-        "One task made millions of notifications and kept timing out",
-        "The push provider capped how many notifications it would accept in each minute",
-        "Email delivery had no queue at all, so every message was sent one at a time"
+        "One task made millions of notifications and timed out each time",
+        "The push provider capped how many notifications it accepted each minute",
+        "Email delivery had no queue, so the system sent each message one at a time"
       ],
       "correct": 0,
-      "why": "The legacy flow fetched all recipients, filtered them, built every payload and handed them off in a single task, so it had a hard ceiling that large audiences passed.",
+      "why": "The old flow got all recipients, filtered them, built every payload and handed them off in one task. The task had a hard ceiling, and large audiences passed it.",
       "wrong": [
         "",
         "The post does not mention any limit from a push provider.",
-        "The post does not describe the email delivery systems that way."
+        "The post does not describe the email delivery systems in this way."
       ],
       "teaches": "message-queues"
     },
     {
-      "question": "What does the second stage of Patreon's two-stage fanout do?",
+      "question": "What does the second stage of the two-stage fanout of Patreon do?",
       "options": [
-        "It splits the whole recipient list into smaller batches before anything is built",
+        "It splits the whole recipient list into smaller batches before the system builds anything",
         "It fans the results out into delivery tasks for each channel",
-        "It retries every failed notification again and again until it succeeds"
+        "It retries each failed notification until it succeeds"
       ],
       "correct": 1,
-      "why": "The first stage splits recipients into batches that are filtered and turned into payloads. The second fans the results out again into delivery tasks for each channel, which also gives channel isolation.",
+      "why": "The first stage splits the recipients into batches. The system filters each batch and turns it into payloads. The second stage fans the results out into delivery tasks for each channel. This also gives channel isolation.",
       "wrong": [
         "That is the first stage.",
         "",
@@ -505,50 +505,50 @@
       "teaches": "pub-sub"
     },
     {
-      "question": "What was wrong with the way Patreon's legacy path treated delivery channels?",
+      "question": "What was wrong with the way the old path of Patreon treated delivery channels?",
       "options": [
-        "Push always ran before email, which delayed email by a fixed amount each time",
-        "Feed, push and email were coupled, so one failure could block the rest",
-        "Each channel kept a separate copy of the recipient list, and the copies drifted apart"
+        "Push always ran before email, which delayed email by a fixed time each time",
+        "Feed, push and email depended on each other, so one failure could block the rest",
+        "Each channel kept its own copy of the recipient list, and the copies drifted apart"
       ],
       "correct": 1,
-      "why": "The post says one broken channel could take down the whole flow. The new design runs each channel as separate work.",
+      "why": "The post says one broken channel could stop the whole flow. The new design runs each channel as separate work.",
       "wrong": [
-        "The post does not describe any fixed ordering.",
+        "The post does not describe a fixed order.",
         "",
-        "The post does not say the lists drifted apart."
+        "The post does not say that the lists drifted apart."
       ],
       "teaches": "overload-and-cascading-failures"
     },
     {
-      "question": "How does Pinterest's 2020 system decide how many notifications a person gets in a week?",
+      "question": "How does the 2020 system of Pinterest decide how many notifications a person gets in a week?",
       "options": [
         "It sets one cap for everyone and lowers it when open rates fall",
-        "It lets people pick a number during sign-up and enforces it",
-        "It predicts activity at each volume, using a model per user group, and keeps the notifications with the highest added value"
+        "It lets people pick a number at sign-up and enforces it",
+        "It predicts activity at each volume, with a model for each user group, and keeps the notifications with the highest added value"
       ],
       "correct": 2,
-      "why": "Users are grouped by engagement, a model per group predicts activity at each volume, and the budget stops where the added value of more notifications falls below a threshold.",
+      "why": "The system groups users by engagement. A model for each group predicts activity at each volume. The budget stops where the added value of more notifications falls below a threshold.",
       "wrong": [
-        "The post describes per-user budgets, not one cap.",
-        "The post does not describe a choice made by the user.",
+        "The post describes a budget for each user and not one cap.",
+        "The post does not describe a choice that the user makes.",
         ""
       ],
       "teaches": "rate-limiting"
     },
     {
-      "question": "Why did Slack model each notification as its own trace and not as part of the message's trace?",
+      "question": "Why did Slack make each notification its own trace and not part of the trace of the message?",
       "options": [
         "It needed every notification traced, and one message could make billions of spans",
         "It wanted to keep all traces out of the data warehouse for good",
         "The tracing library could not store more than one span in each trace"
       ],
       "correct": 0,
-      "why": "Notification traces needed full fidelity while backend requests were sampled at 1 percent, and an @here or @channel could fan out to hundreds of thousands of users. Span links keep the causal link to the sender's trace.",
+      "why": "Notification traces needed full fidelity, but Slack sampled backend requests at 1 percent. An @here or @channel could fan out to hundreds of thousands of users. Span links keep the link to the trace of the sender.",
       "wrong": [
         "",
-        "Traces were also sent to the warehouse and used for analytics.",
-        "Traces had many spans; the problem was a single trace becoming too large."
+        "Slack also sent traces to the warehouse and used them for analytics.",
+        "Traces had many spans. The problem was one trace that became too large."
       ],
       "teaches": "observability-and-slos"
     }

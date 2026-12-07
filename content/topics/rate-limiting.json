@@ -3,16 +3,16 @@
   "title": "Rate Limiting",
   "group": "Reliability",
   "interviewRelevance": "common",
-  "concept": "Rate limiting caps how many requests a client can make in a window of time, so one noisy or abusive caller cannot use up capacity that everyone shares. Counting is easy on one machine and hard across many, so real systems trade a little accuracy for speed and keep the shared count off the path of every request.",
+  "concept": "A rate limit caps how many requests a client can make in a period of time. One noisy or abusive caller then cannot use the capacity that all clients share. Counting is easy on one machine and hard across many. Real systems accept a small error to gain speed. They keep the shared count off the path of every request.",
   "prerequisites": [
     "caching",
     "consistent-hashing"
   ],
   "summary": {
     "points": [
-      "Counting is easy on one machine and hard across many, so real systems trade a little accuracy for speed and keep the shared count off the request path.",
-      "Cloudflare chooses the counting algorithm by what its store can do atomically and cheaply, and keeps the block decision as a small flag servers can cache.",
-      "Databricks counts locally, reports in batches and lets each key's owner answer with a time to reject until, accepting some overshoot."
+      "Counting is easy on one machine and hard across many. Real systems accept a small error for speed and keep the shared count off the request path.",
+      "Cloudflare picks the counting algorithm by what its store can do atomically and cheaply. It keeps the block decision as a small flag that servers can cache.",
+      "Databricks counts locally and reports in batches. The owner of each key answers with a time to reject until. The design accepts some overshoot."
     ],
     "figures": [
       {
@@ -27,24 +27,24 @@
       }
     ]
   },
-  "thirtySeconds": "A rate limiter caps each client at so many requests in a period, so one runaway caller cannot use up shared capacity. I count per key, such as an API key, and reject requests over the limit, often with a 429. The hard part is that one key's requests reach many machines, so the count must be shared, and an exact shared count slows every request. I would accept a small overshoot to keep the check cheap. Cloudflare's 2017 post keeps two numbers per key, one increment per request.",
+  "thirtySeconds": "A rate limiter caps each client at a number of requests in a period. One runaway caller then cannot use the shared capacity. I count for each key, such as an API key, and reject requests over the limit, often with a 429. The requests of one key reach many machines, so the machines must share the count, and an exact shared count slows every request. I accept a small overshoot to keep the check cheap. The 2017 post of Cloudflare keeps two numbers for each key and does one increment for each request.",
   "pullQuote": {
     "text": "We had to be more efficient and smarter about this, rather than throwing a huge number of servers at the problem.",
     "postId": "databricks-ratelimiting-2025"
   },
   "prerequisiteReasons": {
-    "caching": "Rate limiting takes from caching the idea of keeping a small piece of state close to the request, and of tolerating a slightly stale copy.",
-    "consistent-hashing": "Rate limiting takes from consistent hashing the way to send every request for one key to the same owner of its counter."
+    "caching": "Rate limiting uses the idea from caching to keep a small piece of state near the request. It also accepts a copy that is a little old.",
+    "consistent-hashing": "Rate limiting uses consistent hashing to send all requests for one key to the same owner of its counter."
   },
   "lesson": {
     "why": {
       "outcome": "After this you can explain why a service limits requests per client and what makes counting hard.",
-      "body": "Caching and consistent hashing help a system serve more traffic, but capacity is still finite. One client stuck in a retry loop, a script that polls too fast, or an attack can send more requests than the service can handle, and every other client pays for it.\n\nA rate limiter puts a cap on each client: at most this many requests in this much time. Requests under the cap go through, and the rest are rejected or delayed. The cap protects shared capacity so that one caller cannot use all of it.\n\nOn a single machine, counting is easy. It gets hard when requests from one client land on many machines, because each machine sees only part of the traffic. A limit of 100 per minute that is enforced separately on four servers allows far more than 100 in total. The design question is where the count lives, and how exact it needs to be.",
+      "body": "Caching and consistent hashing help a system serve more traffic, but capacity has a limit. One client in a retry loop, a script that polls too fast, or an attack can send more requests than the service can handle. Every other client then suffers.\n\nA rate limiter puts a cap on each client: at most this many requests in this much time. Requests under the cap go through. The limiter rejects or delays the rest. The cap protects the shared capacity, so one caller cannot use all of it.\n\nOn one machine, counting is easy. It is hard when the requests of one client reach many machines, because each machine sees only part of the traffic. Four servers that each enforce a limit of 100 per minute allow far more than 100 in total. The design question is where the count lives and how exact it must be.",
       "diagram": "<svg viewBox=\"0 0 560 240\" role=\"img\" aria-labelledby=\"dg-rl-why-t\" class=\"dg\"><title id=\"dg-rl-why-t\">A limit of 100 per minute enforced separately on four servers allows far more than 100 in total, because each machine sees only part of the traffic.</title><defs><marker id=\"dg-rl-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"20\" width=\"100\" height=\"200\" class=\"dg-box\"/><text x=\"62\" y=\"124.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One client</text><rect x=\"170\" y=\"20\" width=\"170\" height=\"44\" class=\"dg-box\"/><text x=\"255\" y=\"38\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 1</text><text x=\"255\" y=\"55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limit 100 per minute</text><path d=\"M112,42 L170,42\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><path d=\"M340,42 L410,42\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><rect x=\"170\" y=\"72\" width=\"170\" height=\"44\" class=\"dg-box\"/><text x=\"255\" y=\"90\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 2</text><text x=\"255\" y=\"107\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limit 100 per minute</text><path d=\"M112,94 L170,94\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><path d=\"M340,94 L410,94\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><rect x=\"170\" y=\"124\" width=\"170\" height=\"44\" class=\"dg-box\"/><text x=\"255\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 3</text><text x=\"255\" y=\"159\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limit 100 per minute</text><path d=\"M112,146 L170,146\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><path d=\"M340,146 L410,146\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><rect x=\"170\" y=\"176\" width=\"170\" height=\"44\" class=\"dg-box\"/><text x=\"255\" y=\"194\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 4</text><text x=\"255\" y=\"211\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limit 100 per minute</text><path d=\"M112,198 L170,198\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><path d=\"M340,198 L410,198\" class=\"dg-line\" marker-end=\"url(#dg-rl-why-a)\"/><rect x=\"410\" y=\"20\" width=\"138\" height=\"200\" class=\"dg-box dg-accent\"/><text x=\"479\" y=\"99\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Allowed in</text><text x=\"479\" y=\"116\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">total</text><text x=\"479\" y=\"133\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">far more</text><text x=\"479\" y=\"150\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">than 100</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a limiter as a counter per client in front of a service, and the two common ways to count.",
-      "body": "Picture a turnstile with a counter and a clock. Each client has its own counter, kept under a key such as an IP address, an API key or a domain. Each request ticks the counter. If the count is under the limit the turnstile opens; if not, the request is turned away.\n\nThere are two common ways to count. A window counts requests in a slice of time, such as one minute, and compares the total with the limit. A token bucket works the other way round: tokens are added at a steady rate, each request spends one, and a client that has been quiet can spend saved-up tokens in a short burst.\n\nEither way, the counter is a small piece of shared state that sits on the path of every request. Almost every design choice in rate limiting is about keeping that state close, cheap to update, and agreed on by every machine that needs it.",
+      "body": "Picture a turnstile with a counter and a clock. Each client has its own counter under a key, such as an IP address, an API key or a domain. Each request adds one to the counter. If the count is under the limit, the turnstile opens. If not, it turns the request away.\n\nThere are two common ways to count. A window counts the requests in a slice of time, such as one minute, and compares the total with the limit. A token bucket works the other way. The bucket gets tokens at a steady rate, and each request spends one. A client that was quiet has saved tokens and can send a short burst.\n\nIn both ways, the counter is a small piece of shared state on the path of every request. Almost every design choice in rate limiting keeps that state close, cheap to update, and the same on every machine that needs it.",
       "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-rl-model-t\" class=\"dg\"><title id=\"dg-rl-model-t\">A rate limiter sits in front of a service: each request is counted against its client's key, then allowed through if the count is under the limit or rejected if it is over.</title><defs><marker id=\"dg-rl-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"76\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"97.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests</text><text x=\"69\" y=\"113.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">from clients</text><rect x=\"176\" y=\"62\" width=\"150\" height=\"78\" class=\"dg-box dg-accent\"/><text x=\"251\" y=\"97.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Limiter</text><text x=\"251\" y=\"113.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">count per key</text><rect x=\"400\" y=\"24\" width=\"146\" height=\"50\" class=\"dg-box\"/><text x=\"473\" y=\"45.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service</text><text x=\"473\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">under the limit</text><rect x=\"400\" y=\"126\" width=\"146\" height=\"50\" class=\"dg-box\"/><text x=\"473\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Rejected</text><text x=\"473\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">over the limit</text><path d=\"M124,101 L176,101\" class=\"dg-line\" marker-end=\"url(#dg-rl-model-a)\"/><path d=\"M326,84 L400,52\" class=\"dg-line\" marker-end=\"url(#dg-rl-model-a)\"/><path d=\"M326,118 L400,150\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-rl-model-a)\"/><text x=\"251\" y=\"160\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">key: client IP, API key, domain</text><text x=\"280\" y=\"198\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The counter is the whole job: where it lives and how exact it is.</text></svg>"
     },
     "howItWorks": {
@@ -52,27 +52,27 @@
       "steps": [
         {
           "step": "Pick a key",
-          "explanation": "Decide who is being limited: a client IP, an API key, a user, a domain. Everything is counted per key."
+          "explanation": "Decide who you limit: a client IP, an API key, a user or a domain. The system counts for each key."
         },
         {
           "step": "Count in a window",
-          "explanation": "Add the request to that key's count for the current period. A fixed window resets the count at each boundary; a sliding window blends the previous period in; a token bucket adds tokens at a steady rate instead."
+          "explanation": "Add the request to the count of that key for the current period. A fixed window resets the count at each boundary. A sliding window adds part of the previous period. A token bucket adds tokens at a steady rate."
         },
         {
           "step": "Compare with the limit",
-          "explanation": "If the count is under the limit the request passes. If it is over, the request is rejected, often with an HTTP 429 status (Too Many Requests), or delayed."
+          "explanation": "If the count is under the limit, the request passes. If it is over, the system rejects the request, often with an HTTP 429 status (Too Many Requests), or delays it."
         },
         {
           "step": "Remember the verdict",
-          "explanation": "Once a key is over the limit, the system can remember until when it is blocked and skip counting for later requests, which saves work during an attack."
+          "explanation": "When a key is over the limit, the system can save the time when the block ends. It then skips the count for later requests. This saves work during an attack."
         },
         {
           "step": "Share the count",
-          "explanation": "When requests for one key reach many machines, the count must be shared: in a central store, in shards chosen by hashing the key, or counted locally and reported in batches."
+          "explanation": "If requests for one key reach many machines, the machines must share the count. They can use a central store, or shards chosen by a hash of the key. They can also count locally and report in batches."
         },
         {
           "step": "Accept some error",
-          "explanation": "An exact shared count costs time on every request. Most designs allow a small overshoot in return for keeping the check off the slow path."
+          "explanation": "An exact shared count costs time on every request. Most designs allow a small overshoot, so the check stays off the slow path."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 150\" role=\"img\" aria-labelledby=\"dg-rl-how-t\" class=\"dg\"><title id=\"dg-rl-how-t\">Five steps of rate limiting: pick a key, count the request in a window, compare with the limit, allow or reject, and share the count across machines.</title><defs><marker id=\"dg-rl-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"88\" height=\"50\" class=\"dg-box\"/><text x=\"56\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Pick a</text><text x=\"56\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">key</text><rect x=\"124\" y=\"36\" width=\"88\" height=\"50\" class=\"dg-box\"/><text x=\"168\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Count in</text><text x=\"168\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a window</text><rect x=\"236\" y=\"36\" width=\"88\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Compare</text><text x=\"280\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to limit</text><rect x=\"348\" y=\"36\" width=\"88\" height=\"50\" class=\"dg-box\"/><text x=\"392\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Allow or</text><text x=\"392\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reject</text><rect x=\"460\" y=\"36\" width=\"88\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"504\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Share the</text><text x=\"504\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">count</text><path d=\"M100,61 L124,61\" class=\"dg-line\" marker-end=\"url(#dg-rl-how-a)\"/><path d=\"M212,61 L236,61\" class=\"dg-line\" marker-end=\"url(#dg-rl-how-a)\"/><path d=\"M324,61 L348,61\" class=\"dg-line\" marker-end=\"url(#dg-rl-how-a)\"/><path d=\"M436,61 L460,61\" class=\"dg-line\" marker-end=\"url(#dg-rl-how-a)\"/><text x=\"56\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">per client</text><text x=\"168\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">per period</text><text x=\"280\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">one number</text><text x=\"392\" y=\"104\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">429 or delay</text><text x=\"504\" y=\"104\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">the hard part</text><text x=\"280\" y=\"138\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Steps 1 to 4 are simple on one machine; step 5 is where real designs differ.</text></svg>"
@@ -90,24 +90,24 @@
         },
         {
           "step": "Weight the old minute",
-          "explanation": "A window of one minute ending now still covers 45 of the previous minute's 60 seconds, so those 42 requests count with weight 0.75."
+          "explanation": "A window of one minute that ends now still covers 45 of the 60 seconds of the previous minute. So the 42 requests count with weight 0.75."
         },
         {
           "step": "Add them up",
-          "explanation": "42 x 0.75 + 18 = 49.5, which is under 50, so the request passes. One more request at the same moment would make 50.5, and it would be limited. The estimate assumes the previous minute's requests were spread evenly."
+          "explanation": "42 x 0.75 + 18 = 49.5. This is under 50, so the request passes. One more request at the same moment makes 50.5, and the limiter blocks it. The estimate assumes an even spread of the requests of the previous minute."
         },
         {
           "step": "Keep it cheap",
-          "explanation": "Cloudflare keeps just two numbers per key and adds one increment per request, and counts each location's traffic with a shard of memcache servers (in-memory cache servers) chosen by consistent hashing."
+          "explanation": "Cloudflare keeps two numbers for each key and adds one increment for each request. A shard of memcache servers (in-memory cache servers) counts the traffic of each location. Consistent hashing chooses the server."
         },
         {
           "step": "Contrast the other design",
-          "explanation": "Databricks counts in memory on the server that owns the key, and clients report counts in batches, so no request waits on a remote call. It moved to a token bucket."
+          "explanation": "Databricks counts in memory on the server that owns the key. Clients report counts in batches, so no request waits for a remote call. Databricks changed to a token bucket."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-rl-example-t\" class=\"dg\"><title id=\"dg-rl-example-t\">Sliding window estimate: the previous minute had 42 requests and the current minute has 18 after 15 seconds, so the estimate is 42 times 0.75 plus 18, which is 49.5, under a limit of 50.</title><defs><marker id=\"dg-rl-example-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"30\" y=\"50\" width=\"240\" height=\"44\" class=\"dg-box\"/><text x=\"150\" y=\"76.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Previous minute: 42</text><rect x=\"270\" y=\"50\" width=\"260\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"400\" y=\"76.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Current minute: 18 so far</text><path d=\"M90,38 L90,50\" class=\"dg-line dg-dashed\"/><path d=\"M90,94 L90,106\" class=\"dg-line dg-dashed\"/><path d=\"M335,38 L335,50\" class=\"dg-line dg-dashed\"/><path d=\"M335,94 L335,106\" class=\"dg-line dg-dashed\"/><text x=\"90\" y=\"32\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">window starts</text><text x=\"335\" y=\"32\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">now: 15 s in</text><text x=\"180\" y=\"122\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">last 45 s of it count: weight 0.75</text><text x=\"432\" y=\"122\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">counted in full</text><rect x=\"130\" y=\"138\" width=\"300\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"163.25\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"15\">42 x 0.75 + 18 = 49.5</text><text x=\"280\" y=\"198\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">49.5 is under 50, so the request passes; one more at the same moment gives 50.5.</text></svg>"
     },
-    "mistakesOutcome": "After this you can spot three ways rate limiters go wrong.",
+    "mistakesOutcome": "After this you can spot three ways in which rate limiters go wrong.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-rl-mist-t\" class=\"dg\"><title id=\"dg-rl-mist-t\">Three rate limiter mistakes and what happens: counting per server, treating a fixed window as smooth, and calling a remote counter store on every request.</title><defs><marker id=\"dg-rl-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Counting per server</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A client can send up to the</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">limit on each server</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-rl-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Fixed window treated as</text><text x=\"134\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a smooth limit</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Burst on a window boundary:</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">nearly twice the limit</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-rl-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Remote counter store called</text><text x=\"134\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">on every request</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Adds latency to all traffic; its</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">failure takes everything down</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-rl-mist-a)\"/></svg>",
     "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
     "quiz": [
@@ -131,14 +131,14 @@
         "question": "What does a token bucket allow that a plain count per second does not?",
         "options": [
           "Unlimited requests from clients that behave well, because the bucket never runs dry for them",
-          "Counting without any shared state, since each token is held by the client",
+          "Counting with no shared state, because the client holds each token",
           "Short bursts, up to the tokens saved up while the client was quiet"
         ],
         "correct": 2,
         "why": "Tokens arrive at a steady rate and can pile up, so a quiet client can spend them at once, while the average rate stays capped.",
         "wrong": [
           "The bucket still caps the average rate, however well a client behaves.",
-          "A bucket still keeps a token count per key; whether that count is shared is a separate decision.",
+          "A bucket still has a token count for each key. Whether machines share that count is a separate decision.",
           ""
         ],
         "teaches": "model"
@@ -151,9 +151,9 @@
           "A burst split across a reset can pass at twice the limit"
         ],
         "correct": 2,
-        "why": "Requests just before a boundary and just after it are counted in different windows, so a short span can hold nearly two windows' worth.",
+        "why": "A fixed window counts requests just before a boundary and just after it in different windows. A short span can hold nearly two windows of requests.",
         "wrong": [
-          "It counts every request; the weakness is where the boundary falls.",
+          "It counts every request. The weakness is where the boundary falls.",
           "That describes keeping a log of timestamps, which is accurate but needs much more memory.",
           ""
         ],
@@ -167,7 +167,7 @@
           "18"
         ],
         "correct": 1,
-        "why": "The previous minute is weighted by the 45 seconds of it still in the window: 42 x 0.75 + 18 = 49.5.",
+        "why": "The estimate weights the previous minute by the 45 seconds of it that are still in the window: 42 x 0.75 + 18 = 49.5.",
         "wrong": [
           "That adds the whole previous minute, although part of it is outside the window.",
           "",
@@ -186,8 +186,8 @@
         "why": "A lookup on the hot path costs time for every request, and if the store is slow or down, every request suffers.",
         "wrong": [
           "",
-          "Remote stores can count; the cost is in asking on each request.",
-          "A remote store can give an exact count; the cost is latency and availability."
+          "Remote stores can count. The cost is in the call on each request.",
+          "A remote store can give an exact count. The cost is latency and availability."
         ],
         "teaches": "mistakes"
       },
@@ -195,13 +195,13 @@
         "question": "A client is over its limit. How can servers avoid checking the counter for each later request?",
         "options": [
           "Ask the client to slow down",
-          "Remember until when the client is blocked and skip the check until then",
+          "Save the time when the block ends and skip the check until then",
           "Double the limit"
         ],
         "correct": 1,
-        "why": "If the end of the block is known, servers can keep it in memory and reject straight away, which saves work during an attack.",
+        "why": "If servers know when the block ends, they can keep that time in memory and reject at once. This saves work during an attack.",
         "wrong": [
-          "A client under attack will not cooperate; the server has to enforce the limit itself.",
+          "A client that sends too much traffic does not cooperate. The server must enforce the limit itself.",
           "",
           "Raising the limit lets more traffic through, the opposite of the goal."
         ],
@@ -209,15 +209,15 @@
       }
     ],
     "postsOutcome": "After this you can describe how two companies counted requests across many machines without slowing each one down.",
-    "differOutcome": "After this you can explain when consistent hashing belongs in a rate limiter and when it was dropped.",
+    "differOutcome": "After this you can explain when consistent hashing belongs in a rate limiter and when a team dropped it.",
     "exercisesOutcome": "After this you can apply the concept to a leak in a limit, design a limiter, and plan for ten times the traffic.",
     "exercises": [
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 275\" role=\"img\" aria-labelledby=\"dg-rl-ex1-sk-t\" class=\"dg\"><title id=\"dg-rl-ex1-sk-t\">Model answer: all four servers send each key&#x27;s count to one place chosen by hashing the key, so they update the same number.</title><defs><marker id=\"dg-rl-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"18\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"79\" y=\"44.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 1</text><rect x=\"14\" y=\"78\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"79\" y=\"104.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 2</text><rect x=\"14\" y=\"138\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"79\" y=\"164.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 3</text><rect x=\"14\" y=\"198\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"79\" y=\"224.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 4</text><rect x=\"380\" y=\"18\" width=\"166\" height=\"224\" class=\"dg-box dg-accent\"/><text x=\"463\" y=\"110.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One counter per</text><text x=\"463\" y=\"126.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">key, in one place</text><text x=\"463\" y=\"142.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">chosen by hashing</text><text x=\"463\" y=\"158.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the key</text><path d=\"M144,40 L380,40\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex1-sk-a)\"/><path d=\"M144,100 L380,100\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex1-sk-a)\"/><path d=\"M144,160 L380,160\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex1-sk-a)\"/><path d=\"M144,220 L380,220\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex1-sk-a)\"/><text x=\"262\" y=\"264\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">all four servers update the same number</text></svg>",
-        "prompt": "Your API is limited to 100 requests per minute per key. It runs on four servers, each counting separately, and one client sends 300 per minute spread evenly. Is it limited? What do you change?",
-        "answer": "No: each server sees 75, under its own limit of 100, so all 300 pass and the real limit is up to four times higher. Share the count, for example by sending each key's counter to one place chosen by hashing the key, so all four servers update the same number.",
-        "tradeoffs": "A shared count costs a network call per request unless it is kept off the request path; a local count with periodic reports is faster but allows some overshoot.",
+        "prompt": "Your API has a limit of 100 requests per minute for each key. It runs on four servers, and each server counts separately. One client sends 300 requests per minute, spread evenly. Does the limiter block it? What do you change?",
+        "answer": "No. Each server sees 75 requests, which is under its own limit of 100, so all 300 pass. The real limit is up to four times higher. Share the count. For example, send the counter of each key to one place that a hash of the key chooses. Then all four servers update the same number.",
+        "tradeoffs": "A shared count costs a network call for each request, unless you keep it off the request path. A local count with periodic reports is faster but allows some overshoot.",
         "wrongAnswers": [
           "Divide the limit by four on each server, which breaks when traffic is not spread evenly.",
           "Raise the limit so no client is ever blocked.",
@@ -228,9 +228,9 @@
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 245\" role=\"img\" aria-labelledby=\"dg-rl-ex2-sk-t\" class=\"dg\"><title id=\"dg-rl-ex2-sk-t\">Model answer: count per location; spread keys over cache servers by hashing, use a sliding window estimate, and when a key goes over store a block flag with its end time that every server reads and caches.</title><defs><marker id=\"dg-rl-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request in one</text><text x=\"89\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">location, no trip</text><text x=\"89\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to another region</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cache servers:</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">keys spread by</text><text x=\"280\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hashing the key</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sliding window</text><text x=\"471\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">estimate: two</text><text x=\"471\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">numbers per key</text><path d=\"M164,53 L205,53\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex2-sk-a)\"/><path d=\"M355,53 L396,53\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex2-sk-a)\"/><rect x=\"205\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Over the limit:</text><text x=\"280\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">block flag with</text><text x=\"280\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">its end time</text><rect x=\"396\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every server</text><text x=\"471\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reads and caches</text><text x=\"471\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the flag</text><path d=\"M280,86 L280,130\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex2-sk-a)\"/><path d=\"M355,163 L396,163\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex2-sk-a)\"/><text x=\"280\" y=\"226\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">later requests skip counting while the flag stands</text></svg>",
-        "prompt": "Design a per-key limiter for an API served from several locations, where adding latency to each request is not acceptable. State where counts live, how they are updated, and what you give up.",
-        "answer": "Count per location rather than globally, so no request crosses to another region. Inside a location, spread keys over cache servers by hashing the key, update the count with one increment per request off the request path, and use a sliding window estimate with two numbers per key. When a key goes over, store a block flag with its end time that every server reads and caches, so later requests skip counting.",
-        "tradeoffs": "Per-location counting means a client that spreads traffic across locations is limited per location, and the estimate is approximate: expect some requests wrongly allowed or limited, and measure how many.",
+        "prompt": "Design a limiter for each key for an API that runs in several locations. A request must not get more latency. Say where counts live, how they change, and what you give up.",
+        "answer": "Count in each location, not globally, so no request goes to another region. Inside a location, spread the keys over cache servers with a hash of the key. Update the count with one increment for each request, off the request path. Use a sliding window estimate with two numbers for each key. When a key goes over the limit, store a block flag with its end time. Every server reads and caches the flag, so later requests skip the count.",
+        "tradeoffs": "A client that spreads traffic across locations has a limit in each location. The estimate is approximate. The limiter wrongly allows or limits some requests, so measure how many.",
         "wrongAnswers": [
           "One global counter in a single region.",
           "Exact timestamps for every request.",
@@ -241,9 +241,9 @@
       {
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 215\" role=\"img\" aria-labelledby=\"dg-rl-ex3-sk-t\" class=\"dg\"><title id=\"dg-rl-ex3-sk-t\">Model answer: clients count locally and report in batches to the key&#x27;s owner, which sends back a reject-until time; track overshoot.</title><defs><marker id=\"dg-rl-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"40\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients:</text><text x=\"89\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">local count and</text><text x=\"89\" y=\"93.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a cheap check</text><rect x=\"396\" y=\"40\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"61.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Key owner,</text><text x=\"471\" y=\"77.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">found by</text><text x=\"471\" y=\"93.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hashing the key</text><path d=\"M164,61 L396,61\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex3-sk-a)\"/><path d=\"M396,85 L164,85\" class=\"dg-line\" marker-end=\"url(#dg-rl-ex3-sk-a)\"/><text x=\"280\" y=\"51\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">batch of counts</text><text x=\"280\" y=\"108\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">reject-until time</text><text x=\"280\" y=\"150\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">token bucket or sliding window: tolerates small errors</text><text x=\"280\" y=\"172\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">track overshoot: how far over the limit before traffic is stopped</text></svg>",
-        "prompt": "Traffic grows tenfold and your central counter store, called on every request, is now the slowest and riskiest part. How do you change the design, and how do you know it still works?",
-        "answer": "Take the store off the request path. Either shard counters across many nodes by hashing the key, or give each key an owner and have clients count locally and report in batches, receiving a reject-until time in return. Move to a token bucket or sliding window that tolerates small errors, add a client-side check to cut off obvious excess, and track overshoot: how far over the limit traffic gets before it is stopped.",
-        "tradeoffs": "Each step trades exactness for speed and availability. Batching means traffic inside one reporting interval can exceed the limit, and owner assignments must be kept in step with machines joining and leaving.",
+        "prompt": "Traffic grows ten times. Every request calls your central counter store, and it is now the slowest and riskiest part. How do you change the design, and how do you know that it still works?",
+        "answer": "Take the store off the request path. Shard the counters across many nodes with a hash of the key. Or give each key an owner, and let clients count locally and report in batches. The owner answers with a reject-until time. Change to a token bucket or sliding window that accepts small errors. Add a client-side check to cut off obvious excess. Track overshoot: how far over the limit traffic goes before the limiter stops it.",
+        "tradeoffs": "Each step gives up some exactness for speed and availability. In a batch, the traffic of one report interval can exceed the limit. You must keep the owner assignments in step with machines that join and leave.",
         "wrongAnswers": [
           "Buy a bigger single store and keep calling it every time.",
           "Remove the limits during peak load.",
@@ -254,7 +254,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "A rate limiter protects a service from too much traffic. The next topics, Circuit Breakers and Load Shedding and then Failover, cover what to do when a dependency is already failing. Overload and Cascading Failures then covers what happens when limits and breakers are not enough and a failure spreads. Safe Deployments then borrows the same habit of capping what one change can touch, applied to releases."
+      "body": "A rate limiter protects a service from too much traffic. The next topics, Circuit Breakers and Load Shedding and then Failover, cover what to do when a dependency already fails. Overload and Cascading Failures covers what happens when limits and breakers are not enough and a failure spreads. Safe Deployments uses the same habit: it caps what one change can touch, and applies this to releases."
     }
   },
   "posts": [
@@ -265,37 +265,37 @@
       "company": "Cloudflare",
       "verifiedOn": "2026-10-13",
       "published": "2017-06-07",
-      "ageNote": "From June 2017. It is here for fundamentals that do not depend on Cloudflare's current setup: how a sliding window estimate counts with two numbers, and why shared counters should stay off the request path. No newer Cloudflare source cited here confirms this design is still in use, so its details, such as Twemproxy and Twemcache, may have changed.",
+      "ageNote": "From June 2017. It teaches fundamentals that do not depend on the current setup of Cloudflare. A sliding window estimate counts with two numbers. Shared counters must stay off the request path. No newer Cloudflare source here confirms this design. Details such as Twemproxy and Twemcache may have changed.",
       "related": [
         "consistent-hashing"
       ],
       "digest": {
-        "problem": "Cloudflare offered rate limiting to every customer: count the requests that match a rule per client IP, and block once a threshold is passed. The stock NGINX limit_req module counts per server, so it fails when a client's requests are spread across many servers. A single central counter store was rejected because its latency would be too high and its availability hard to guarantee.",
-        "constraints": "The counting store gave only GET, SET and INCR (an atomic increment). The count could not slow down requests, and it had to work for very many domains and rules. The post's title says millions of domains, and it gives no count of servers, locations or rules.",
+        "problem": "Cloudflare offered rate limiting to every customer. It counts the requests that match a rule for each client IP and blocks them after a threshold. The stock NGINX limit_req module counts for each server. It fails when the requests of a client go to many servers. The team rejected a single central counter store. Its latency would be too high, and its availability is hard to guarantee.",
+        "constraints": "The counting store gave only GET, SET and INCR (an atomic increment). The count could not slow down requests. It had to work for very many domains and rules. The title of the post says millions of domains. The post gives no count of servers, locations or rules.",
         "walkthrough": [
           {
             "step": "Count per location",
-            "explanation": "Anycast announces the same IP from many places and sends traffic to the closest live data centre, so one client IP normally reaches the same location. Each location gets its own counting system, with no counts shared between locations. The post assumes route changes are rare."
+            "explanation": "Anycast announces the same IP from many places and sends traffic to the closest live data centre. So one client IP normally reaches the same location. Each location has its own counting system, and locations share no counts. The post assumes that route changes are rare."
           },
           {
             "step": "Share counters inside a location",
-            "explanation": "A Twemproxy cluster in each location splits a memcache database across the servers there, with each server holding a shard. Consistent hashing means resizing the cluster remaps only a few keys. The team reused this from an earlier system for SSL session IDs."
+            "explanation": "In each location, a Twemproxy cluster splits a memcache database across the servers there. Each server holds a shard. With consistent hashing, a resize of the cluster remaps only a few keys. The team reused this from an earlier system for SSL session IDs."
           },
           {
             "step": "Choose a cheap algorithm",
-            "explanation": "Fixed windows let spikes through, a timestamp log needs too much memory, and a leaky bucket needs two parameters and several operations that cannot be done atomically. A compare-and-set approach would fail often under attack. They chose a sliding window estimate that needs two numbers per counter."
+            "explanation": "Fixed windows let spikes through. A timestamp log needs too much memory. A leaky bucket needs two parameters and several operations that the store cannot do atomically. A compare-and-set method would fail often under attack. The team chose a sliding window estimate that needs two numbers for each counter."
           },
           {
             "step": "Estimate the rate",
-            "explanation": "The rate is the previous period's count, weighted by how much of it still lies inside the window, plus the current count. With 42 requests last minute, 18 so far and 15 seconds elapsed, that is 42 x 0.75 + 18 = 49.5. It assumes the previous period's requests were evenly spread."
+            "explanation": "The rate is the count of the previous period, weighted by how much of it is still inside the window, plus the current count. Last minute had 42 requests, the current minute has 18 so far, and 15 seconds have passed. That gives 42 x 0.75 + 18 = 49.5. The method assumes an even spread of the requests of the previous period."
           },
           {
             "step": "Count off the request path",
-            "explanation": "Each request adds one increment, done asynchronously so it does not slow the request. One read returns both counters when the rate is computed."
+            "explanation": "Each request adds one increment. The system runs it asynchronously, so it does not slow the request. One read returns both counters when the system computes the rate."
           },
           {
             "step": "Flag instead of recount",
-            "explanation": "When a client goes over, a separate record tells all servers in the location to mitigate it. Its end time is known, so servers keep it in memory and skip further lookups for that client, and only this flag is checked while serving requests."
+            "explanation": "When a client goes over the limit, a separate record tells all servers in the location to mitigate it. The record has an end time. Servers keep it in memory and skip more lookups for that client. They check only this flag when they serve requests."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-rl-cf-t\" class=\"dg\"><title id=\"dg-rl-cf-t\">Cloudflare's design: traffic reaches one location, a Twemproxy layer there shards counters across memcache servers using consistent hashing, each request adds to two counters, and a flag tells every server in the location to block a client that went over.</title><defs><marker id=\"dg-rl-cf-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"100\" width=\"96\" height=\"50\" class=\"dg-box\"/><text x=\"62\" y=\"129.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"150\" y=\"100\" width=\"112\" height=\"50\" class=\"dg-box\"/><text x=\"206\" y=\"121.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One location</text><text x=\"206\" y=\"137.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(PoP)</text><path d=\"M110,125 L150,125\" class=\"dg-line\" marker-end=\"url(#dg-rl-cf-a)\"/><text x=\"130\" y=\"92\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">anycast</text><rect x=\"310\" y=\"24\" width=\"236\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"428\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Twemproxy</text><text x=\"428\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">consistent hashing</text><path d=\"M262,112 L310,56\" class=\"dg-line\" marker-end=\"url(#dg-rl-cf-a)\"/><rect x=\"310\" y=\"104\" width=\"68\" height=\"40\" class=\"dg-box\"/><text x=\"344\" y=\"128.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 1</text><rect x=\"394\" y=\"104\" width=\"68\" height=\"40\" class=\"dg-box\"/><text x=\"428\" y=\"128.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 2</text><rect x=\"478\" y=\"104\" width=\"68\" height=\"40\" class=\"dg-box\"/><text x=\"512\" y=\"128.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard 3</text><path d=\"M428,70 L344,104\" class=\"dg-line\" marker-end=\"url(#dg-rl-cf-a)\"/><path d=\"M428,70 L428,104\" class=\"dg-line\" marker-end=\"url(#dg-rl-cf-a)\"/><path d=\"M428,70 L512,104\" class=\"dg-line\" marker-end=\"url(#dg-rl-cf-a)\"/><rect x=\"310\" y=\"192\" width=\"236\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"428\" y=\"210.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Block flag for the client</text><text x=\"428\" y=\"226.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">read by every server</text><path d=\"M428,144 L428,192\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-rl-cf-a)\"/><text x=\"436\" y=\"174\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">over the limit</text><path d=\"M262,140 L310,210\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-rl-cf-a)\"/><text x=\"150\" y=\"214\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">later requests read the flag,</text><text x=\"150\" y=\"230\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">not the counters</text><text x=\"280\" y=\"268\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Counters: 2 numbers per key, one increment per request, updated off the request path.</text></svg>",
@@ -314,7 +314,7 @@
           },
           {
             "value": "3 sources",
-            "meaning": "Allowed through despite traffic slightly above the threshold, each less than 15% over"
+            "meaning": "Sources that the limiter allowed despite traffic slightly above the threshold, each less than 15% over"
           },
           {
             "value": "none",
@@ -322,7 +322,7 @@
           },
           {
             "value": "several billion requests per day",
-            "meaning": "Requests the rate limiter already handled when the post was written"
+            "meaning": "Requests that the rate limiter already handled when the author wrote the post"
           },
           {
             "value": "400,000 per second",
@@ -350,12 +350,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Counts kept separately in each location, spread over memcache shards by consistent hashing, with a sliding window estimate, increments off the request path, and a cached block flag.",
+          "chosen": "Counts kept in each location separately, spread over memcache shards by consistent hashing. A sliding window estimate. Increments off the request path. A cached block flag.",
           "rejected": "A central counter store, fixed windows, a timestamp log, a leaky bucket, and compare-and-set updates.",
-          "why": "A central store would be slow and hard to keep available, and the other algorithms were too inaccurate, too memory hungry, or needed operations the store could not do atomically. The estimate is cheap and, in the post's test, close enough to the real rate."
+          "why": "A central store would be slow and hard to keep available. The other algorithms were too inaccurate, used too much memory, or needed operations that the store could not do atomically. The estimate is cheap. In the test of the post, it is close to the real rate."
         },
-        "failures": "The estimate is approximate: in the test, 3 sources got through despite being slightly over the limit. Compare-and-set updates would have failed often under attack. The post says the team had just started to explore how to protect customers with the limiter and was looking into more optimisations and new features. It gives no latency, memory or time-to-live figures.",
-        "takeaways": "Choose the counting algorithm by what your store can do atomically and cheaply. Keep counting off the request path, and keep the block decision as a small flag that servers can cache. Measure the error of an approximate count instead of assuming it is small.",
+        "failures": "The estimate is approximate. In the test, 3 sources got through although they were slightly over the limit. Compare-and-set updates would fail often under attack. The post says the team had just started to explore how to protect customers with the limiter. It was looking at more optimisations and new features. The post gives no latency, memory or time-to-live figures.",
+        "takeaways": "Choose the counting algorithm by what your store can do atomically and cheaply. Keep counting off the request path. Keep the block decision as a small flag that servers can cache. Measure the error of an approximate count. Do not assume that it is small.",
         "figure": {
           "id": "sliding-window",
           "rows": {
@@ -378,32 +378,32 @@
         "consistent-hashing"
       ],
       "digest": {
-        "problem": "Databricks' ingress gateway, built on Envoy, called a Ratelimit Service backed by a single Redis instance. The post names three problems: high tail latency, with a P99 network latency of 10 ms to 20 ms in one of the cloud providers; throughput that stopped growing with more machines and point optimisations; and the single Redis instance as a single point of failure. It gives no request volumes or instance counts.",
-        "constraints": "Envoy is third-party code the team could not change, so new logic had to live in a sidecar on localhost. The backend services could tolerate some traffic over the limit, so exact counts were not required, though the team still wanted a bound on overshoot (the post's example is 5%).",
+        "problem": "The ingress gateway of Databricks used Envoy. It called a Ratelimit Service with a single Redis instance behind it. The post names three problems. Tail latency was high, with a P99 network latency of 10 ms to 20 ms in one of the cloud providers. Throughput stopped growing when the team added machines or made point optimisations. The single Redis instance was a single point of failure. The post gives no request volumes or instance counts.",
+        "constraints": "The team could not change Envoy, which is third-party code, so new logic had to live in a sidecar on localhost. The backend services could tolerate some traffic over the limit, so the team did not need exact counts. It still wanted a bound on overshoot. The example in the post is 5%.",
         "walkthrough": [
           {
             "step": "Try Envoy's consistent hashing",
-            "explanation": "Sending the same keys to the same machine improved cache hit rates. The post lists three drawbacks: it could not be shared with services that do not use Envoy, assignments churned when machines resized or restarted so counts had to be synced with Redis regularly, and it was prone to hotspotting."
+            "explanation": "Sending the same keys to the same machine improved cache hit rates. The post lists three drawbacks. The team could not share it with services that do not use Envoy. Assignments changed when machines resized or restarted, so counts needed regular sync with Redis. It also caused hotspotting."
           },
           {
             "step": "Count in memory with Dicer",
-            "explanation": "With Dicer, an autosharding technology, clients ask where a key belongs and the server checks that it is the proper owner. Counting in memory removed Redis, the single point of failure. The post does not describe Dicer's routing in more detail."
+            "explanation": "Dicer is an autosharding technology. With Dicer, clients ask where a key belongs. The server checks that it is the proper owner. Counting in memory removed Redis, the single point of failure. The post does not describe the routing of Dicer in more detail."
           },
           {
             "step": "Count locally, report in batches",
-            "explanation": "Clients make no remote call on the critical path. They count locally and report periodically (the post's example is every 100 ms), sending outstanding hits and rejected hits per key and getting back a time to reject until and a rejection rate."
+            "explanation": "Clients make no remote call on the critical path. They count locally and report periodically. The post gives 100 ms as an example. A report has the outstanding hits and rejected hits for each key. The reply has a time to reject until and a rejection rate."
           },
           {
             "step": "Group by assignment",
-            "explanation": "One batched request could fan out to 500+ remote calls. Grouping keys by Dicer assignment means each server replica handles at most one remote request from a client replica per batch cycle."
+            "explanation": "One batched request could fan out to 500+ remote calls. The team groups keys by Dicer assignment. Then each server replica gets at most one remote request from a client replica for each batch cycle."
           },
           {
             "step": "Add a sidecar",
-            "explanation": "A sidecar next to the Envoy ingress, reached over localhost, carries the new client logic."
+            "explanation": "A sidecar next to the Envoy ingress holds the new client logic. The ingress reaches it over localhost."
           },
           {
             "step": "Move to a token bucket",
-            "explanation": "A token bucket allows controlled bursts, remembers overage by going negative, and can approximate a sliding window. It made the earlier rejection-rate prediction unnecessary, and all limits were converted."
+            "explanation": "A token bucket allows controlled bursts. It remembers overage because the count can go negative. It can approximate a sliding window. It made the earlier rejection-rate prediction unnecessary. The team converted all limits."
           },
           {
             "step": "Add defence in depth",
@@ -418,15 +418,15 @@
           },
           {
             "value": "up to 10x in some cases",
-            "meaning": "Tail latency improvement, Databricks' own headline; the post gives no baseline, percentile, traffic level or time period"
+            "meaning": "Improvement in tail latency. This is the headline of Databricks. The post gives no baseline, percentile, traffic level or time period"
           },
           {
             "value": "100ms",
-            "meaning": "The post's example batching interval"
+            "meaning": "The example batching interval of the post"
           },
           {
             "value": "5%",
-            "meaning": "The post's example of how far over the limit the team wanted to bound traffic"
+            "meaning": "The example of the post for how far over the limit the team wanted to bound traffic"
           },
           {
             "value": "500+",
@@ -438,12 +438,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "In-memory counting on the server that owns each key, clients counting locally and reporting in batches, and a token bucket.",
-          "rejected": "Counting in a single Redis instance, and Envoy's consistent hashing for routing keys.",
-          "why": "A remote call on every request and one Redis instance limited latency, throughput and availability. The team accepted no strict guarantees on limits because backends could tolerate some traffic over the limit."
+          "chosen": "In-memory counting on the server that owns each key. Clients count locally and report in batches. A token bucket.",
+          "rejected": "Counting in a single Redis instance, and the consistent hashing of Envoy to route keys.",
+          "why": "A remote call on every request and one Redis instance limited latency, throughput and availability. The team accepted no strict guarantees on limits, because backends could tolerate some traffic over the limit."
         },
-        "failures": "Traffic inside one batching window can exceed the limit, and fixed-window resets can let overshoot repeat every second under constant high traffic. The team answered with rejection-rate prediction, later replaced by the token bucket, and a client-side limiter. The post does not cover what happens when Dicer or the sidecar fails, how counts survive restarts, or what happens to a lost report.",
-        "takeaways": "If the limit can tolerate some overshoot, take the remote call off the request path: count locally, report in batches, and let the owner of each key answer with a time to reject until. Treat the 10x as the company's headline, not as a measurement you can reuse.",
+        "failures": "Traffic inside one batching window can exceed the limit. Fixed-window resets can let overshoot repeat every second under constant high traffic. The team added rejection-rate prediction, which the token bucket later replaced. It also added a client-side limiter. The post does not cover what happens when Dicer or the sidecar fails. It does not say how counts survive restarts or what happens to a lost report.",
+        "takeaways": "If the limit can tolerate some overshoot, take the remote call off the request path. Count locally and report in batches. Let the owner of each key answer with a time to reject until. Treat the 10x as the headline of the company. It is not a measurement that you can reuse.",
         "figure": {
           "id": "token-bucket",
           "rows": {
@@ -453,7 +453,7 @@
       }
     }
   ],
-  "comparison": "Both companies keep a shared counter store off the path of each request, but they get there differently, and the difference is the one the prerequisites point at.\n\nCloudflare keeps shared counters in each location and spreads keys over memcache servers with consistent hashing, so the ring is what keeps the design stable when the cluster is resized. Databricks starts from the consistent hashing built into Envoy, a proxy that sits beside services, and drops it: its post lists three drawbacks, that it could not be shared with services that do not use Envoy, that assignments churned on resizes and restarts, and that it was prone to hotspotting. It routes by Dicer's assignments instead and has clients count locally and report in batches. So the edge from Consistent Hashing holds for Cloudflare, not for Databricks, and the contrast is the lesson.\n\nThey also differ in evidence. Cloudflare tested accuracy on 400 million requests and reports the error. Databricks gives an example bound of 5% and a tail latency improvement of up to 10x in some cases, which is the company's own headline with no baseline or detail. Cloudflare's post is from 2017, Databricks' from 2025, so treat Cloudflare's details as possibly changed.",
+  "comparison": "Both companies keep a shared counter store off the path of each request. They do it in different ways, and the difference is the one that the prerequisites point at.\n\nCloudflare keeps shared counters in each location. It spreads keys over memcache servers with consistent hashing, so the ring keeps the design stable when the cluster resizes. Databricks starts from the consistent hashing in Envoy, a proxy that sits beside services, and drops it. Its post lists three drawbacks. Services that do not use Envoy cannot share it. Assignments changed on resizes and restarts. It is prone to hotspotting. Databricks routes by the assignments of Dicer instead. Its clients count locally and report in batches. So the link from Consistent Hashing holds for Cloudflare and not for Databricks. The contrast is the lesson.\n\nThe evidence also differs. Cloudflare tested accuracy on 400 million requests and reports the error. Databricks gives an example bound of 5% and a tail latency improvement of up to 10x in some cases. This is the headline of the company, with no baseline or detail. The post of Cloudflare is from 2017 and the post of Databricks is from 2025. Cloudflare's details may have changed.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-rl-cmp-t\" class=\"dg\"><title id=\"dg-rl-cmp-t\">Cloudflare counts per location and spreads keys over memcache servers with consistent hashing. Databricks drops consistent hashing: clients count locally, report in batches, and keys are routed by Dicer assignments.</title><defs><marker id=\"dg-rl-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CLOUDFLARE 2017: counters in each location</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Count per</text><text x=\"88.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">location</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Each request adds</text><text x=\"280.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one increment,</text><text x=\"280.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">done async</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-rl-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"472.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Keys spread by</text><text x=\"472.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">consistent hashing</text><text x=\"472.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">over memcache</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-rl-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DATABRICKS 2025: counters on the key owner</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients count</text><text x=\"88.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">locally</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Report in batches</text><text x=\"280.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(example: 100ms)</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-rl-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"472.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Route by Dicer</text><text x=\"472.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">assignments, not</text><text x=\"472.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">consistent hashing</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-rl-cmp-a)\"/><path d=\"M14,238 L546,238\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"268\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on routing keys: a hash ring or Dicer assignments.</text></svg>",
   "glossary": [
     {
@@ -462,25 +462,25 @@
     },
     {
       "term": "Key",
-      "definition": "What requests are counted under: a client IP, an API key, a user, a domain."
+      "definition": "The value that the limiter counts requests under: a client IP, an API key, a user or a domain."
     },
     {
       "term": "Fixed window",
-      "definition": "A count that resets at each boundary, such as every minute. Simple, but bursts that straddle a reset can pass.",
+      "definition": "A count that resets at each boundary, such as every minute. It is simple, but a burst that crosses a reset can pass.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-rl-gl-fw-t\" class=\"dg\"><title id=\"dg-rl-gl-fw-t\">Two fixed windows meet at a reset; a burst of requests that straddles the reset is counted in two windows and can pass.</title><defs><marker id=\"dg-rl-gl-fw-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"266\" height=\"34\" class=\"dg-box\"/><text x=\"147\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Window: count up to the limit</text><rect x=\"280\" y=\"30\" width=\"266\" height=\"34\" class=\"dg-box\"/><text x=\"413\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Next window: count starts again</text><text x=\"280\" y=\"20\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">reset</text><rect x=\"185\" y=\"76\" width=\"190\" height=\"28\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"94.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">burst across the reset</text></svg>"
     },
     {
       "term": "Sliding window",
-      "definition": "A count over the last period ending now. An estimate can be made from two fixed windows, weighting the older one by how much of it is still inside."
+      "definition": "A count over the last period that ends now. You can estimate it from two fixed windows. Weight the older window by how much of it is still inside."
     },
     {
       "term": "Token bucket",
-      "definition": "A limiter where tokens are added at a steady rate and each request spends one, so quiet clients can send short bursts.",
+      "definition": "A limiter that adds tokens at a steady rate. Each request spends one token, so quiet clients can send short bursts.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-rl-gl-tb-t\" class=\"dg\"><title id=\"dg-rl-gl-tb-t\">Tokens are added to a bucket at a steady rate and each request spends one, so a quiet client can send a short burst.</title><defs><marker id=\"dg-rl-gl-tb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"62\" height=\"46\" class=\"dg-box\"/><text x=\"45\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Tokens</text><text x=\"45\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">added</text><path d=\"M76,39 L245.5,39\" class=\"dg-line\" marker-end=\"url(#dg-rl-gl-tb-a)\"/><text x=\"160.75\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">steady rate</text><rect x=\"245.5\" y=\"16\" width=\"62\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"276.5\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Bucket</text><path d=\"M307.5,39 L477,39\" class=\"dg-line\" marker-end=\"url(#dg-rl-gl-tb-a)\"/><text x=\"392.25\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">spends one</text><rect x=\"477\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box\"/><text x=\"511.5\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request</text><text x=\"511.5\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">allowed</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">quiet clients can send short bursts</text></svg>"
     },
     {
       "term": "Overshoot",
-      "definition": "How far traffic gets over the limit before it is stopped, usually because counts are approximate or reported late."
+      "definition": "How far traffic goes over the limit before the limiter stops it. Counts that are approximate or late cause it."
     },
     {
       "term": "Tail latency",
@@ -492,13 +492,13 @@
     },
     {
       "term": "Sidecar",
-      "definition": "A helper process that runs next to a service and handles a job for it, here reached over localhost.",
+      "definition": "A helper process that runs next to a service and does a job for it. Here the service reaches it over localhost.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-rl-gl-sc-t\" class=\"dg\"><title id=\"dg-rl-gl-sc-t\">A sidecar is a helper process that runs next to a service and handles a job for it, reached over localhost.</title><defs><marker id=\"dg-rl-gl-sc-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box\"/><text x=\"89\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service</text><rect x=\"396\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sidecar</text><path d=\"M164,39 L396,39\" class=\"dg-line\" marker-end=\"url(#dg-rl-gl-sc-a)\"/><text x=\"280\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">localhost</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">runs next to the service and does one job for it</text></svg>"
     }
   ],
   "mistakes": [
-    "Counting per server and assuming the limit holds overall. With several servers each counting only its own traffic, a client can send up to the limit on each of them.",
-    "Treating a fixed window as a smooth limit. A burst that straddles a window boundary is counted in two windows, so a short span can carry nearly twice the limit.",
-    "Calling a remote counter store on every request. It adds latency to all traffic and makes the store one more thing whose failure takes everything down with it."
+    "Counting on each server and assuming that the limit holds overall. If several servers each count only their own traffic, a client can send up to the limit on each of them.",
+    "Treating a fixed window as a smooth limit. A burst that crosses a window boundary falls in two windows. A short span can carry nearly twice the limit.",
+    "Calling a remote counter store on every request. It adds latency to all traffic. It is also one more part that can fail, and then all requests fail with it."
   ]
 }
