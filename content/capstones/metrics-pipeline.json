@@ -1,27 +1,27 @@
 {
   "slug": "metrics-pipeline",
   "title": "Metrics and monitoring pipeline",
-  "summary": "Design the system that collects millions of data points a minute, keeps recent ones fast to read and still alerts when parts of it fail. Compare Facebook's Gorilla, Google's Monarch and Uber's M3.",
+  "summary": "Design the system that collects millions of data points each minute, It keeps recent points fast to read and still sends alerts when parts fail. Compare Gorilla of Facebook, Monarch of Google and M3 of Uber.",
   "topics": [
     {
       "slug": "sharding",
-      "role": "Splits the series across machines so no single node holds them all, and lets a query fan out."
+      "role": "Splits the series across machines so that no one node holds them all, and lets a query fan out."
     },
     {
       "slug": "replication",
-      "role": "Keeps a second copy so a lost node or region does not lose recent data."
+      "role": "Keeps a second copy, so that the loss of a node or a region does not lose recent data."
     },
     {
       "slug": "cap",
-      "role": "Frames the choice between a complete answer and an answer now when parts are unreachable."
+      "role": "Frames the choice between a complete answer and an answer now when some parts are unreachable."
     },
     {
       "slug": "failover",
-      "role": "Moves reads and shards to healthy machines when one fails."
+      "role": "Moves reads and shards to healthy machines when one machine fails."
     },
     {
       "slug": "storage-engines",
-      "role": "Decides how points are encoded in memory and on disk."
+      "role": "Decides how the system encodes points in memory and on disk."
     },
     {
       "slug": "caching",
@@ -29,11 +29,11 @@
     },
     {
       "slug": "stream-vs-batch-processing",
-      "role": "Decides whether data is reduced as it arrives or in a later pass."
+      "role": "Decides if the system reduces data when it arrives or in a later pass."
     },
     {
       "slug": "overload-and-cascading-failures",
-      "role": "Covers what writers do when the system cannot keep up: buffer, then drop."
+      "role": "Covers what writers do when the system cannot keep up: they buffer, then drop."
     },
     {
       "slug": "consensus",
@@ -41,7 +41,7 @@
     }
   ],
   "brief": {
-    "text": "A company runs thousands of services, and each one reports numbers about itself every few seconds. Engineers read them on dashboards, and automated checks watch them to raise alerts. Design the store behind this. It has to take a huge, steady stream of writes, answer recent queries almost instantly, and keep working when machines or a whole region fail, because it is what tells you that other things are failing.",
+    "text": "A company runs thousands of services. Each service reports numbers about itself every few seconds. Engineers read the numbers on dashboards, and automated checks watch them to raise alerts. Design the store behind this. It must take a huge, steady stream of writes and answer recent queries almost at once. It must keep working when machines or a whole region fail, because it tells you when other systems fail.",
     "requirements": [
       {
         "label": "1. Write volume",
@@ -83,40 +83,40 @@
   "decisions": [
     {
       "id": "memory",
-      "question": "Where should the recent data live?",
+      "question": "Where must the recent data live?",
       "options": [
         {
           "label": "In memory, as a write-through window of recent data, with history kept elsewhere",
-          "why": "New points land in fast memory as they arrive, so the common recent query never touches the slow store."
+          "why": "New points go into fast memory when they arrive, so the usual recent query never touches the slow store."
         },
         {
           "label": "On disk behind a read-through cache",
-          "why": "Cheap, but a dashboard asking for the newest point can miss the cache and fall through to the slow store."
+          "why": "This is cheap. A dashboard that asks for the newest point can miss the cache and go to the slow store."
         },
         {
-          "label": "In memory for everything, forever",
-          "why": "Fast for all queries, but the cost of holding years of data in RAM is far beyond what the queries need."
+          "label": "In memory for all data, forever",
+          "why": "All queries are fast. The cost of years of data in RAM is far more than the queries need."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Facebook",
-        "text": "Gorilla acts as a write-through cache of the most recent 26 hours. The team saw that at least 85% of queries to its older store asked for data from the past 26 hours, so a window that size serves most reads.",
+        "text": "Gorilla works as a write-through cache of the most recent 26 hours. The team saw that at least 85% of the queries to its older store asked for data from the past 26 hours. A window of that size serves most reads.",
         "sourceId": "gorilla"
       },
       "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-cap-d1-t\" class=\"dg\"><title id=\"dg-cap-d1-t\">Gorilla keeps the newest 26 hours in memory as a write-through cache in front of the older store; queries for recent data are answered from memory.</title><defs><marker id=\"dg-cap-d1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Writes</text><rect x=\"222\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"281\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Gorilla memory</text><text x=\"281\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">26 hours</text><rect x=\"430\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Older store</text><text x=\"489\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">history</text><path d=\"M132,55 L222,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d1-a)\"/><path d=\"M340,55 L430,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d1-a)\"/><rect x=\"222\" y=\"130\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"159.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queries</text><path d=\"M281,130 L281,80\" class=\"dg-line\" marker-end=\"url(#dg-cap-d1-a)\"/><text x=\"296\" y=\"105\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">at least 85% of queries</text><text x=\"296\" y=\"121\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">ask for the past 26 hours</text></svg>"
     },
     {
       "id": "consistency",
-      "question": "A zone is cut off and some data cannot be reached. What should a query do?",
+      "question": "A zone drops off the network and the system cannot reach some data. What must a query do?",
       "options": [
         {
-          "label": "Wait until every part has answered, so the result is complete",
-          "why": "Complete, but an outage then takes longer to notice, which defeats the point of monitoring."
+          "label": "Wait until each part answers, so that the result is complete",
+          "why": "The result is complete. An outage then takes longer to notice, and this defeats the purpose of monitoring."
         },
         {
           "label": "Fail the query and ask the user to retry",
-          "why": "Honest, but the dashboard or alert goes blank exactly when it is needed."
+          "why": "This is honest. The dashboard or alert goes blank when you need it most."
         },
         {
           "label": "Return what it has and mark the result as possibly incomplete",
@@ -126,82 +126,82 @@
       "answerIndex": 2,
       "realChoice": {
         "company": "Google",
-        "text": "Monarch trades consistency for availability and partition tolerance. It drops delayed writes, returns partial data for queries when needed, and flags that the data may be incomplete.",
+        "text": "Monarch trades consistency for high availability and partition tolerance. It drops delayed writes and returns partial data for queries when it must. It flags that the data may be incomplete.",
         "sourceId": "monarch"
       },
       "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-cap-d2-t\" class=\"dg\"><title id=\"dg-cap-d2-t\">Monarch fans a query out to zones. A zone that answers returns data, a zone that is cut off returns nothing, and the result is partial and flagged as possibly incomplete.</title><defs><marker id=\"dg-cap-d2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"90\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"119.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query</text><rect x=\"222\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Zone answers</text><text x=\"281\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">data returned</text><rect x=\"222\" y=\"150\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Zone cut off</text><text x=\"281\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">data missing</text><rect x=\"430\" y=\"90\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"489\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Partial result</text><text x=\"489\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">flagged</text><path d=\"M132,105 L170,105 L170,55 L222,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d2-a)\"/><path d=\"M132,125 L186,125 L186,175 L222,175\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cap-d2-a)\"/><path d=\"M340,55 L385,55 L385,105 L430,105\" class=\"dg-line\" marker-end=\"url(#dg-cap-d2-a)\"/><path d=\"M340,175 L400,175 L400,125 L430,125\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cap-d2-a)\"/><text x=\"281\" y=\"218\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">late writes are dropped, the answer is not held back</text></svg>"
     },
     {
       "id": "copies",
-      "question": "How should the copies be arranged?",
+      "question": "How do you arrange the copies?",
       "options": [
         {
-          "label": "Three replicas in one region written by quorum, with queries fanning out to other regions",
-          "why": "Strong inside the region and cheap across regions, but a whole region loss takes its data with it until you query elsewhere."
+          "label": "Three replicas in one region written by quorum, with queries that fan out to other regions",
+          "why": "This is strong inside the region and cheap across regions. If a whole region fails, its data is gone until you query elsewhere."
         },
         {
           "label": "Two independent full copies in different regions, each fed in parallel",
-          "why": "Either region can answer alone, and a region failure is handled by reading from the other."
+          "why": "Each region can answer alone. If one region fails, the reads go to the other."
         },
         {
           "label": "One copy in memory, rebuilt from disk after a failure",
-          "why": "Simplest and cheapest, but a crash leaves a gap where reads cannot be served."
+          "why": "This is the simplest and cheapest option. After a crash, there is a gap where the system cannot serve reads."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Facebook",
-        "text": "Gorilla keeps two completely independent instances in separate regions. A write is streamed to each with no attempt to guarantee consistency, and reads go to the closest available one. When one region fails, reads are retried in the other.",
+        "text": "Gorilla runs two independent instances in separate regions. The system streams each write to both instances and does not try to guarantee consistency. Reads go to the closest available instance. When one region fails, the system retries the reads in the other region.",
         "sourceId": "gorilla"
       },
       "diagram": "<svg viewBox=\"0 0 560 245\" role=\"img\" aria-labelledby=\"dg-cap-d3-t\" class=\"dg\"><title id=\"dg-cap-d3-t\">Gorilla streams each write to two independent full instances in separate regions. Reads go to the closest one and retry in the other region if it fails.</title><defs><marker id=\"dg-cap-d3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"90\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"73\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Writes</text><text x=\"73\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to both</text><rect x=\"222\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Region A</text><text x=\"281\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">full copy</text><rect x=\"222\" y=\"150\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Region B</text><text x=\"281\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">full copy</text><rect x=\"430\" y=\"90\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Reads</text><text x=\"489\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">closest first</text><path d=\"M132,105 L170,105 L170,55 L222,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d3-a)\"/><path d=\"M132,125 L186,125 L186,175 L222,175\" class=\"dg-line\" marker-end=\"url(#dg-cap-d3-a)\"/><path d=\"M430,105 L385,105 L385,55 L340,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d3-a)\"/><path d=\"M430,125 L400,125 L400,175 L340,175\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cap-d3-a)\"/><text x=\"281\" y=\"218\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">no attempt to keep the two copies consistent</text><text x=\"281\" y=\"235\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">dashed: read retried here when the other region fails</text></svg>"
     },
     {
       "id": "collect",
-      "question": "How does data get from the thing being measured into the store?",
+      "question": "How does data go from the measured system into the store?",
       "options": [
         {
-          "label": "The store discovers each source and pulls from it",
-          "why": "The store controls the pace, but it needs discovery services and proxies for every source."
+          "label": "The store finds each source and pulls from it",
+          "why": "The store controls the pace. It needs discovery services and proxies for each source."
         },
         {
           "label": "Each source pushes its data to the store",
-          "why": "Sources only need an address to send to, which removes the discovery machinery."
+          "why": "A source only needs an address to send to. This removes the discovery machinery."
         },
         {
-          "label": "A central poller scrapes every source on a schedule",
-          "why": "Easy to reason about, but one poller becomes the bottleneck and the single point of failure."
+          "label": "A central poller scrapes each source on a schedule",
+          "why": "This is easy to understand. One poller limits throughput and is the single point of failure."
         }
       ],
       "answerIndex": 1,
       "realChoice": {
         "company": "Google",
-        "text": "Early versions of Monarch discovered monitored entities and pulled from them, which needed discovery services and proxies and hurt scalability. Moving to push removed those dependencies.",
+        "text": "Early versions of Monarch found the monitored entities and pulled data from them. This needed discovery services and proxies, and it hurt scalability. A move to push removed those dependencies.",
         "sourceId": "monarch"
       },
       "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-cap-d4-t\" class=\"dg\"><title id=\"dg-cap-d4-t\">Early Monarch discovered sources and pulled from them through discovery services and proxies. Moving to push, each source sends its data to the store with no discovery step.</title><defs><marker id=\"dg-cap-d4-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">EARLY: the store pulls</text><rect x=\"14\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Store</text><rect x=\"222\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Discovery</text><text x=\"281\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and proxies</text><rect x=\"430\" y=\"34\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sources</text><path d=\"M132,59 L222,59\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cap-d4-a)\"/><path d=\"M340,59 L430,59\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-cap-d4-a)\"/><text x=\"177\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">finds</text><text x=\"385\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">pulls</text><path d=\"M14,108 L546,108\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"130\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MOVED TO: sources push</text><rect x=\"14\" y=\"144\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"73\" y=\"173.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Store</text><rect x=\"430\" y=\"144\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"173.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sources</text><path d=\"M430,169 L132,169\" class=\"dg-line\" marker-end=\"url(#dg-cap-d4-a)\"/><text x=\"281\" y=\"160\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">push</text><text x=\"281\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">removes the discovery and proxy dependencies</text></svg>"
     },
     {
       "id": "aggregate",
-      "question": "Where should the data be reduced to a coarser form?",
+      "question": "Where must the system reduce the data to a coarser form?",
       "options": [
         {
-          "label": "At collection time, as the points arrive",
-          "why": "The reduction happens once, and nothing has to be pulled back out of storage to do it."
+          "label": "At collection time, when the points arrive",
+          "why": "The reduction happens once. The system does not read data back out of storage to do it."
         },
         {
           "label": "In a nightly batch job that reads back the stored data",
-          "why": "Easy to run, but every point is stored raw first and the job must read it all back."
+          "why": "This is easy to run. The system stores each point raw first, and the job must read all of them back."
         },
         {
           "label": "At query time, over the raw points",
-          "why": "Nothing is lost, but each dashboard repeats the same expensive reduction."
+          "why": "Nothing goes missing. Each dashboard repeats the same costly reduction."
         }
       ],
       "answerIndex": 0,
       "realChoice": {
         "company": "Uber",
-        "text": "M3 downsamples at the time of collection. Doing it later would mean pulling large volumes of stored data back out, which costs network, CPU and disk. Storage policies pick retention and downsampling by matching a metric's tags.",
+        "text": "M3 downsamples at the time of collection. A later step must pull large volumes of stored data back out, and this costs network, CPU and disk. Storage policies choose the retention and the downsampling when they match the tags of a metric.",
         "sourceId": "m3"
       },
       "diagram": "<svg viewBox=\"0 0 560 215\" role=\"img\" aria-labelledby=\"dg-cap-d5-t\" class=\"dg\"><title id=\"dg-cap-d5-t\">M3 downsamples metrics at collection time. A storage policy matches a metric by its tags and sets retention and downsampling, so nothing is pulled back out of storage later.</title><defs><marker id=\"dg-cap-d5-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Metrics</text><text x=\"73\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">arrive</text><rect x=\"222\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"281\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Collection</text><text x=\"281\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">downsample</text><rect x=\"430\" y=\"30\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"489\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Storage</text><text x=\"489\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">coarser data</text><path d=\"M132,55 L222,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d5-a)\"/><path d=\"M340,55 L430,55\" class=\"dg-line\" marker-end=\"url(#dg-cap-d5-a)\"/><rect x=\"222\" y=\"130\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"281\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Storage policy</text><text x=\"281\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">matches tags</text><path d=\"M281,130 L281,80\" class=\"dg-line\" marker-end=\"url(#dg-cap-d5-a)\"/><text x=\"296\" y=\"110\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">sets retention and downsampling</text><text x=\"281\" y=\"205\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">no later pull of stored data back out</text></svg>"
@@ -211,7 +211,7 @@
     "inputs": [
       {
         "id": "points_per_min",
-        "label": "Data points added per minute",
+        "label": "Data points added each minute",
         "min": 1000000,
         "max": 2000000000,
         "step": 1000000,
@@ -220,7 +220,7 @@
       },
       {
         "id": "bytes_per_point",
-        "label": "Bytes per point, stored (16 uncompressed, 1.37 in Gorilla)",
+        "label": "Bytes for each stored point (16 uncompressed, 1.37 in Gorilla)",
         "min": 0.5,
         "max": 16,
         "step": 0.01,
@@ -247,7 +247,7 @@
       },
       {
         "id": "node_ram_gb",
-        "label": "RAM per machine (your assumption)",
+        "label": "RAM for each machine (your assumption)",
         "min": 8,
         "max": 1024,
         "step": 8,
@@ -257,7 +257,7 @@
     ],
     "outputs": [
       {
-        "label": "Points held per copy",
+        "label": "Points held in each copy",
         "formula": "points_per_min * 60 * retention_hours / 1000000000",
         "unit": "billion points"
       },
@@ -272,7 +272,7 @@
         "unit": "TB"
       },
       {
-        "label": "The same copy at 16 bytes per point",
+        "label": "The same copy at 16 bytes for each point",
         "formula": "points_per_min * 60 * retention_hours * 16 / 1000000000000",
         "unit": "TB"
       },
@@ -291,7 +291,7 @@
         "label": "Writers and agents",
         "topic": "overload-and-cascading-failures",
         "company": "Facebook",
-        "tradeoff": "Gorilla's write clients buffer one minute of data while shards move and drop older points to make room for newer ones. It prefers recent data over complete data.",
+        "tradeoff": "The write clients of Gorilla buffer one minute of data while shards move. They drop older points to make room for newer points. Gorilla prefers recent data to complete data.",
         "to": [
           "ingest"
         ]
@@ -301,7 +301,7 @@
         "label": "Ingest (push)",
         "topic": "cap",
         "company": "Google",
-        "tradeoff": "Sources push to Monarch, which removes the discovery services and proxies that pulling needed. Separately, Monarch drops delayed writes rather than wait on them.",
+        "tradeoff": "Sources push to Monarch. This removes the discovery services and proxies that pull needed. Monarch also drops delayed writes and does not wait for them.",
         "to": [
           "aggregator"
         ]
@@ -311,7 +311,7 @@
         "label": "Aggregation at collection",
         "topic": "stream-vs-batch-processing",
         "company": "Uber",
-        "tradeoff": "M3 downsamples as data is collected, so nothing is read back later. The cost is that a rule can only roll up metrics from one Prometheus instance for now, as of the 2018 post.",
+        "tradeoff": "M3 downsamples when it collects data, so it does not read data back later. The cost is that a rule can only roll up metrics from one Prometheus instance for now, as of the 2018 post.",
         "to": [
           "memstore"
         ]
@@ -321,7 +321,7 @@
         "label": "Shard map",
         "topic": "consensus",
         "company": "Facebook",
-        "tradeoff": "A Paxos-based ShardManager assigns shards to nodes and spreads a failed node's shards over the rest. Writers wait in a buffer during the move.",
+        "tradeoff": "A Paxos-based ShardManager assigns shards to nodes. If a node fails, it spreads the shards of that node over the other nodes. Writers hold data in a buffer during the move.",
         "to": [
           "memstore"
         ]
@@ -331,7 +331,7 @@
         "label": "In-memory store",
         "topic": "caching",
         "company": "Facebook",
-        "tradeoff": "Recent data is held in RAM, compressed to an average of 1.37 bytes per point instead of 16. Anything older has to come from another store.",
+        "tradeoff": "Recent data is in RAM, compressed to an average of 1.37 bytes for each point instead of 16. Older data must come from another store.",
         "to": [
           "replica",
           "longterm"
@@ -342,7 +342,7 @@
         "label": "Second copy, other region",
         "topic": "replication",
         "company": "Facebook",
-        "tradeoff": "Each region gets every write with no attempt at consistency, so either can answer alone. The two copies can disagree.",
+        "tradeoff": "Each region gets every write and the system does not try to make them consistent, so each region can answer alone. The two copies can disagree.",
         "to": []
       },
       {
@@ -350,7 +350,7 @@
         "label": "Long-term store",
         "topic": "storage-engines",
         "company": "Uber",
-        "tradeoff": "M3 lets a metric's tags choose its retention and resolution, such as 2 days raw or 30 days at one minute. Coarser data lasts longer but loses detail.",
+        "tradeoff": "In M3, the tags of a metric choose its retention and resolution, such as 2 days raw or 30 days at one minute. Coarser data lasts longer and has less detail.",
         "to": []
       },
       {
@@ -358,7 +358,7 @@
         "label": "Query tier",
         "topic": "sharding",
         "company": "Google",
-        "tradeoff": "Monarch queries run through a root, zone and leaf tree and can return partial results. A result may be fast and incomplete.",
+        "tradeoff": "A Monarch query runs through a tree of a root, zones and leaves, and it can return partial results. A result can be fast and incomplete.",
         "to": [
           "memstore"
         ]
@@ -368,7 +368,7 @@
         "label": "Alerting",
         "topic": "failover",
         "company": "Google",
-        "tradeoff": "Monarch keeps data in memory so alerts do not depend on storage systems that themselves rely on monitoring. The price is the cost of RAM.",
+        "tradeoff": "Monarch keeps data in memory, so alerts do not depend on storage systems that need monitoring themselves. The price is the cost of RAM.",
         "to": [
           "query"
         ]
@@ -377,7 +377,7 @@
     "failures": [
       {
         "id": "node-lost",
-        "label": "One in-memory node is lost",
+        "label": "One in-memory node fails",
         "effects": [
           {
             "nodeId": "memstore",
@@ -391,7 +391,7 @@
       },
       {
         "id": "region-lost",
-        "label": "A whole region is lost",
+        "label": "A whole region fails",
         "effects": [
           {
             "nodeId": "memstore",
@@ -409,7 +409,7 @@
       },
       {
         "id": "ingest-spike",
-        "label": "A write spike overwhelms ingest",
+        "label": "A write spike overloads ingest",
         "effects": [
           {
             "nodeId": "ingest",
@@ -441,67 +441,67 @@
       }
     ]
   },
-  "compare": "Gorilla and Monarch both keep the newest data in memory, and both accept an incomplete answer sooner than a blocked one. Gorilla writes to two regions without trying to make them agree, and Monarch drops late writes and returns partial query results. M3 adds a third design for retention: it downsamples as data arrives.\n\nThey split on copies and reach. Gorilla keeps two independent full instances in separate regions. M3 writes each metric to three replicas inside one region by quorum and sends queries out to remote regions rather than replicating across them. Monarch splits its data into 38 zones and joins them with a global query tree, and its recovery log is written on a best-effort basis so the system keeps running if the file systems behind it are down.\n\nRead the dates with care. Gorilla is a 2015 paper and holds a 26-hour window in front of a separate long-term store. Monarch is a 2020 paper describing Google's system. M3 is a 2018 post. Each describes its system at that time.",
+  "compare": "Gorilla and Monarch both keep the newest data in memory. Both accept an incomplete answer before a blocked answer. Gorilla writes to two regions and does not try to make them agree. Monarch drops late writes and returns partial query results. M3 adds a third design for retention: it downsamples data when the data arrives.\n\nThe systems differ in copies and reach. Gorilla keeps two independent full instances in separate regions. M3 writes each metric by quorum to three replicas in one region. It sends queries to remote regions and does not replicate across them. Monarch splits its data into 38 zones and joins them with a global query tree. It writes its recovery log on a best-effort basis, so the system keeps running if the file systems behind the log are down.\n\nCheck the dates. Gorilla is a paper of 2015. It holds a window of 26 hours in front of a separate long-term store. Monarch is a paper of 2020 about the system of Google. M3 is a post of 2018. Each source describes its system at that time.",
   "quiz": [
     {
-      "question": "Why did Gorilla's team reject a separate Memcache write-through cache for recent data?",
+      "question": "Why did the Gorilla team reject a separate Memcache write-through cache for recent data?",
       "options": [
-        "It could not hold data for 26 hours",
-        "Appending to a series needs a read and a write, which would flood the cache server with traffic",
-        "It did not support replication across regions"
+        "The cache cannot hold data for 26 hours at all",
+        "A new point needs a read and a write, which floods the cache server",
+        "The cache did not support replication across several regions"
       ],
       "correct": 1,
-      "why": "Adding a point to an existing series would require a read/write cycle, and that causes extremely high traffic to the cache server.",
+      "why": "To add a point to an existing series, the cache needs a read and write cycle. This causes extremely high traffic to the cache server.",
       "wrong": [
-        "The reason given is traffic, not capacity.",
+        "The paper gives traffic as the reason, not capacity.",
         "",
-        "The paper's objection is the append cycle, not regions."
+        "The objection of the paper is the append cycle, not regions."
       ],
       "teaches": "caching"
     },
     {
       "question": "Monarch cannot reach part of its data during a network partition. What does it do with a query?",
       "options": [
-        "Blocks until every zone has answered, so the result is complete",
-        "Rejects the query so that nobody acts on a partial picture",
-        "Returns partial data and flags it as possibly incomplete"
+        "It waits until each zone answers, so the result is complete",
+        "It rejects the query, so nobody acts on a partial picture",
+        "It returns partial data and flags it as possibly incomplete"
       ],
       "correct": 2,
-      "why": "Monarch drops delayed writes and returns partial data, with a mechanism to show that the data may be incomplete.",
+      "why": "Monarch drops delayed writes and returns partial data. It has a mechanism to show that the data may be incomplete.",
       "wrong": [
-        "Blocking would delay detection of the very outage being investigated.",
-        "Rejecting leaves dashboards and alerts blank when they are most needed.",
+        "A wait delays the detection of the outage that the engineers investigate.",
+        "A rejection leaves dashboards and alerts blank when they are most needed.",
         ""
       ],
       "teaches": "cap"
     },
     {
-      "question": "A Gorilla node dies and its shards are being reassigned. What happens to the points still arriving?",
+      "question": "A Gorilla node dies and the system reassigns its shards. What happens to the points that still arrive?",
       "options": [
-        "Writers buffer about a minute and drop older points",
-        "They queue on disk for as long as the node stays down, then replay",
-        "They go only to the instance in the other region and nowhere else"
+        "Writers buffer about one minute and drop older points",
+        "They wait on disk for as long as the node is down, then replay",
+        "They go only to the instance in the other region"
       ],
       "correct": 0,
-      "why": "The buffers hold one minute of data and discard older points to make room for newer ones, which usually covers the shard move.",
+      "why": "The buffers hold one minute of data and discard older points to make room for newer points. This usually covers the shard move.",
       "wrong": [
         "",
-        "Gorilla favours recent data over a full backlog.",
-        "Writes are streamed to both instances; the buffer covers the move in the same region."
+        "Gorilla prefers recent data to a full backlog.",
+        "The system streams writes to both instances. The buffer covers the move in the same region."
       ],
       "teaches": "failover"
     },
     {
       "question": "What lets Gorilla fit a point in an average of 1.37 bytes instead of 16?",
       "options": [
-        "Sampling less often than the 15-second granularity it requires",
-        "Keeping only the newest value of each series, since older ones live elsewhere",
+        "It samples less often than the 15-second granularity that it needs",
+        "It keeps only the newest value of each series, because other stores hold older values",
         "Delta-of-delta timestamps and XOR of values"
       ],
       "correct": 2,
-      "why": "These two encodings compress each series as a stream, down to 1.37 bytes per point on average, a 12x reduction.",
+      "why": "These two encodings compress each series as a stream, to 1.37 bytes for each point on average. This is a 12x reduction.",
       "wrong": [
-        "The 15-second granularity is a stated requirement, not a saving.",
+        "The 15-second granularity is a stated need. It does not save space.",
         "Gorilla keeps a window of points for each series.",
         ""
       ],
@@ -510,32 +510,32 @@
     {
       "question": "Why does M3 downsample at the time of collection?",
       "options": [
-        "Raw points cannot be stored in M3DB at all, so they must be reduced first",
-        "Later rollups mean pulling large volumes of stored data back out",
-        "It removes the need for any per-metric retention rules at all"
+        "M3DB cannot store raw points at all, so it must reduce them first",
+        "Later rollups need the system to pull large volumes of stored data back out",
+        "It removes the need for per-metric retention rules"
       ],
       "correct": 1,
-      "why": "Downsampling later needs the same read-then-aggregate work as a compaction, so M3 avoids it by reducing data as it arrives and saves network, CPU and disk IO.",
+      "why": "A later downsample needs the same read-then-aggregate work as a compaction. M3 avoids it when it reduces data on arrival, and this saves network, CPU and disk IO.",
       "wrong": [
-        "M3 has a policy of 2 days with no downsampling, so raw data is kept.",
+        "M3 has a policy of 2 days with no downsampling, so it keeps raw data.",
         "",
-        "Rules still pick retention and resolution by matching tags."
+        "Rules still choose the retention and resolution when they match tags."
       ],
       "teaches": "stream-vs-batch-processing"
     },
     {
-      "question": "How does Uber's M3 give one view across regions without replicating across them?",
+      "question": "How does M3 of Uber give one view across regions without replication across them?",
       "options": [
-        "Metrics stay in the local region, and queries fan out to remote ones",
-        "Every region writes synchronously to every other region, so each holds a full copy",
-        "A central region copies all of the data each night for global queries"
+        "Metrics stay in the local region, and queries fan out to remote regions",
+        "Each region writes synchronously to each other region, so each holds a full copy",
+        "A central region copies all data each night for global queries"
       ],
       "correct": 0,
-      "why": "Replication stays inside a region, and a query fans out to local and remote M3DB instances and coordinators and returns compressed blocks.",
+      "why": "Replication stays inside a region. A query fans out to local and remote M3DB instances and coordinators and returns compressed blocks.",
       "wrong": [
         "",
-        "Cross-region replication is the cost M3 avoids.",
-        "M3 does not describe a nightly copy."
+        "Replication across regions is the cost that M3 avoids.",
+        "M3 does not describe a copy each night."
       ],
       "teaches": "replication"
     }

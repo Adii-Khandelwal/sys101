@@ -3,22 +3,22 @@
   "title": "Load Balancing",
   "group": "Scaling",
   "interviewRelevance": "core",
-  "concept": "Load balancing spreads requests across a pool of backends so that no single instance saturates. The hard parts are choosing which backends each client may talk to (subsetting), deciding where each request goes (round-robin, least-loaded, power of two choices), and reacting to load and health signals that are always slightly stale.",
+  "concept": "Load balancing spreads requests across a pool of backends, so that no single instance is overloaded. It has three hard parts. First, subsetting: which backends each client can use. Second, the choice of where each request goes, for example round-robin, least-loaded or power of two choices. Third, the reaction to load and health signals that are always a little old.",
   "prerequisites": [
     "dns",
     "http-tcp-tls"
   ],
   "summary": {
     "points": [
-      "The hard parts are choosing which backends each client may talk to, deciding where each request goes, and reacting to load signals that are always slightly stale.",
-      "Uber found that a subsetting design needing no coordination between clients scales and fails more gracefully, and that subsets too large are safer than too small.",
-      "Dropbox found CPU alone looked healthy on servers stuck on disk I/O, so it balances on the higher of CPU and in-flight requests."
+      "The hard parts are which backends each client can use, where each request goes, and load signals that are always a little old.",
+      "Uber found that subsetting with no coordination between clients scales and fails more gracefully. Subsets that are too large are safer than too small.",
+      "Dropbox found that CPU alone looked healthy on servers that waited on disk I/O. It now balances on the higher of CPU and in-flight requests."
     ],
     "figures": [
       {
         "postId": "uber-dynamic-subsetting-2022",
         "row": 0,
-        "label": "100,000,000 connections needed if two 10,000-task services were fully meshed"
+        "label": "100,000,000 connections needed if two 10,000-task services connect every task to every task"
       },
       {
         "postId": "dropbox-robinhood-2024",
@@ -27,10 +27,10 @@
       }
     ]
   },
-  "thirtySeconds": "DNS cannot react when a server is overloaded, so a load balancer makes a fresh choice for each request and keeps servers about equally busy. Each caller gets a bounded subset of servers, because connections grow with callers times servers, and a rule such as picking two at random and using the less busy one chooses within it. Round robin spreads requests, not load, because requests differ in cost. Uber's 2022 post says fully meshing two services of 10,000 tasks needs 100,000,000 connections.",
+  "thirtySeconds": "DNS cannot react when a server is overloaded. A load balancer makes a new choice for each request and keeps servers about equally busy. Each caller gets a bounded subset of servers, because connections grow with callers times servers. A rule chooses within the subset, for example: pick two servers at random and use the less busy one. Round-robin spreads requests, not load, because requests have different costs. Uber's 2022 post says that a full mesh of two services with 10,000 tasks each needs 100,000,000 connections.",
   "prerequisiteReasons": {
-    "dns": "Load balancing takes from DNS the idea of one name that stands for many servers, and the staleness of answers that clients keep using.",
-    "http-tcp-tls": "Balancing at the transport layer or the application layer only makes sense once you know what a TCP connection and an HTTP request are, and what each costs."
+    "dns": "Load balancing uses two ideas from DNS. One name stands for many servers. Clients keep old answers, so answers are stale.",
+    "http-tcp-tls": "Balancing at the transport layer or the application layer needs knowledge of a TCP connection and an HTTP request. You must also know what each one costs."
   },
   "posts": [
     {
@@ -41,43 +41,43 @@
       "verifiedOn": "2026-10-13",
       "published": "2022-05-17",
       "digest": {
-        "problem": "In Uber's service mesh, each host's proxy connects to only a subset of a backend service's tasks, chosen at random, and that subset had a fixed size. Callers sending heavy traffic squeezed it through the same small subset as quiet callers, so some backend tasks ran hot while others sat idle. Each case was fixed by hand-tuning subset sizes, and the right size kept drifting as traffic changed.",
-        "constraints": "The mesh spans thousands of services in millions of containers, with services from tens to tens of thousands of tasks and traffic that can swing from 100 to 100,000 requests per second within minutes. Fully connecting two 10,000-task services would need about 100,000,000 connections. One proxy is shared by every task on a host and must be ready for any destination. The fix had to reuse the existing control plane and load reports, and avoid reserving capacity per service. The chosen design kept task selection random, with no coordination between proxies.",
+        "problem": "In the service mesh of Uber, the proxy of each host connects to a subset of the tasks of a backend service. The subset is random and has a fixed size. Callers with heavy traffic sent it through the same small subset as quiet callers. Some backend tasks were hot and others were idle. Engineers fixed each case by hand with a new subset size, and the right size changed as traffic changed.",
+        "constraints": "The mesh has thousands of services in millions of containers. A service has from tens to tens of thousands of tasks. Traffic can change from 100 to 100,000 requests per second in minutes. \n\nA full mesh of two services with 10,000 tasks each needs about 100,000,000 connections. One proxy serves all tasks on a host and must be ready for any destination. The fix had to use the existing control plane and load reports, and not reserve capacity for each service. The chosen design kept the choice of tasks random, with no coordination between proxies.",
         "walkthrough": [
           {
             "step": "Report load",
-            "explanation": "Each proxy periodically reports how much traffic it sends to each destination service."
+            "explanation": "Each proxy reports at intervals how much traffic it sends to each destination service."
           },
           {
             "step": "Aggregate it",
-            "explanation": "Aggregators combine the reports, and a few global controllers build a view of total traffic per service."
+            "explanation": "Aggregators combine the reports. A few global controllers build a view of the total traffic for each service."
           },
           {
             "step": "Send totals back",
-            "explanation": "The total for each service is pushed back to every proxy within seconds. It does not need to be perfectly consistent across the fleet."
+            "explanation": "The system pushes the total for each service to every proxy in seconds. The totals do not need to be exactly the same across the fleet."
           },
           {
             "step": "Size the subset",
-            "explanation": "Each proxy compares its own smoothed traffic to a service against that service's total and sizes its subset in proportion, so a proxy carrying a bigger share connects to more of the service's tasks."
+            "explanation": "Each proxy compares its own smoothed traffic to a service with the total for that service. It sizes its subset in proportion. A proxy with a bigger share connects to more tasks of the service."
           },
           {
             "step": "Guard the extremes",
-            "explanation": "A tunable constant scales the result, with a minimum subset size for quiet callers and a cap on total connections."
+            "explanation": "A constant that engineers can tune scales the result. A minimum subset size protects quiet callers, and a cap limits the total connections."
           },
           {
             "step": "Keep picking at random",
-            "explanation": "Which tasks go in the subset is still random, so proxies never need to coordinate."
+            "explanation": "The choice of tasks for the subset stays random, so proxies do not need to coordinate."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 316\" role=\"img\" aria-labelledby=\"dg-uber-subset-t\" class=\"dg\"><title id=\"dg-uber-subset-t\">Dynamic subsetting at Uber: proxies report load to Traffic Control and get service totals back; a proxy that sends more traffic connects to a larger subset of backend tasks.</title><defs><marker id=\"dg-uber-subset-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"14\" width=\"170\" height=\"44\" class=\"dg-box\"/><text x=\"105\" y=\"41\" class=\"dg-label\" text-anchor=\"middle\">Traffic Control</text><text x=\"200\" y=\"32\" class=\"dg-note\" text-anchor=\"start\">load reports up,</text><text x=\"200\" y=\"46\" class=\"dg-note\" text-anchor=\"start\">service totals back</text><path d=\"M50,62 L50,106\" class=\"dg-line dg-dashed\" marker-start=\"url(#dg-uber-subset-a)\" marker-end=\"url(#dg-uber-subset-a)\"/><path d=\"M30,62 L30,230\" class=\"dg-line dg-dashed\" marker-start=\"url(#dg-uber-subset-a)\" marker-end=\"url(#dg-uber-subset-a)\"/><rect x=\"40\" y=\"110\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"95\" y=\"137\" class=\"dg-label\" text-anchor=\"middle\">Proxy A</text><text x=\"95\" y=\"172\" class=\"dg-note\" text-anchor=\"middle\">sends a lot</text><rect x=\"40\" y=\"234\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"95\" y=\"261\" class=\"dg-label\" text-anchor=\"middle\">Proxy B</text><text x=\"95\" y=\"296\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">sends a little</text><text x=\"500\" y=\"26\" class=\"dg-label\" text-anchor=\"middle\">Backend tasks</text><circle cx=\"500\" cy=\"50\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"84\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"118\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"152\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"186\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"220\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"254\" r=\"9\" class=\"dg-box\"/><circle cx=\"500\" cy=\"288\" r=\"9\" class=\"dg-box\"/><path d=\"M150,132 C280,132 360,50 490,50\" class=\"dg-line\"/><path d=\"M150,132 C280,132 360,84 490,84\" class=\"dg-line\"/><path d=\"M150,132 C280,132 360,118 490,118\" class=\"dg-line\"/><path d=\"M150,132 C280,132 360,152 490,152\" class=\"dg-line\"/><path d=\"M150,132 C280,132 360,186 490,186\" class=\"dg-line\"/><path d=\"M150,256 C280,256 360,220 490,220\" class=\"dg-line dg-accent\"/><path d=\"M150,256 C280,256 360,254 490,254\" class=\"dg-line dg-accent\"/><text x=\"320\" y=\"204\" class=\"dg-note\" text-anchor=\"middle\">subset of 5</text><text x=\"320\" y=\"290\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">subset of 2</text></svg>",
         "numbers": [
           {
             "value": "100,000,000",
-            "meaning": "Connections needed if two 10,000-task services were fully meshed"
+            "meaning": "Connections that a full mesh of two services with 10,000 tasks each needs"
           },
           {
             "value": "100 to 100,000 QPS",
-            "meaning": "How far one service's traffic can move minute to minute"
+            "meaning": "The range of traffic of one service from minute to minute"
           },
           {
             "value": "15 to 30%",
@@ -85,15 +85,15 @@
           },
           {
             "value": "17 of 36",
-            "meaning": "Of the 36 last-onboarded power services, those whose p99 CPU fell by 10% or more; the post says it has no precise data for the wider rollout"
+            "meaning": "Of the 36 services onboarded last, the services where p99 CPU fell by 10% or more. The post has no precise data for the wider rollout"
           },
           {
             "value": "up to 40%",
-            "meaning": "Largest p99 CPU reduction seen"
+            "meaning": "Largest reduction of p99 CPU that Uber saw"
           },
           {
             "value": "under 0.01%",
-            "meaning": "Hosts hit by a later connection memory problem"
+            "meaning": "Hosts that a later connection memory problem affected"
           },
           {
             "value": "about 6 months",
@@ -101,12 +101,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Subset size computed per proxy from its share of total traffic, with random task selection and no coordination between proxies.",
-          "rejected": "Fixed subset sizes with manual tuning, and least-pending-request balancing alone, which helped too little. Considered but not built: deterministic subsets that need proxies to coordinate, and tracking load per caller or procedure.",
-          "why": "Reusing load reports the control plane already had made the fix cheap to build, and keeping proxies independent kept it simple and resilient. The price is a few seconds of lag, some leftover imbalance from random picks, and more connections per proxy, which they capped."
+          "chosen": "Each proxy computes its subset size from its share of the total traffic. The choice of tasks stays random, with no coordination between proxies.",
+          "rejected": "Fixed subset sizes with manual tuning, and balancing on least-pending requests alone, which helped too little. Uber considered but did not build deterministic subsets that need proxies to coordinate, and tracking of load for each caller or procedure.",
+          "why": "The control plane already had the load reports, so the fix was cheap to build. Independent proxies kept it simple and resilient. The cost is a lag of a few seconds, some imbalance from random picks, and more connections for each proxy. Uber put a cap on the connections."
         },
-        "failures": "Static subsets had already failed for the largest services, and least-pending-request balancing helped too little because each proxy only knew about its own requests. Months after rollout, during a protocol migration, a few hosts running many busy callers against large pools opened thousands of connections and hit a memory problem in Go's HTTP/2 code; capping connections fixed it. The first scaling constant was picked fairly arbitrarily and raised a year later once they could measure better.",
-        "takeaways": "Look for signals the system already collects before building new ones. A design that needs no coordination between clients scales and fails more gracefully. Erring toward subsets that are too large is safer than too small. Record a baseline before a fleet-wide rollout, because gains are hard to prove afterwards."
+        "failures": "Static subsets failed for the largest services. Balancing on least-pending requests helped too little, because each proxy knew only its own requests. Months after the rollout, during a protocol migration, a few hosts ran many busy callers against large pools. They opened thousands of connections and hit a memory problem in the HTTP/2 code of Go. A cap on connections fixed it. Uber chose the first scaling constant fairly arbitrarily and raised it a year later, when it had better measurements.",
+        "takeaways": "Look for signals that the system already collects before you build new signals. A design with no coordination between clients scales and fails more gracefully. Subsets that are too large are safer than subsets that are too small. Record a baseline before a fleet-wide rollout, because gains are hard to prove afterwards."
       }
     },
     {
@@ -117,32 +117,32 @@
       "verifiedOn": "2026-10-13",
       "published": "2024-10-23",
       "digest": {
-        "problem": "Dropbox clients spread requests round-robin across the servers they knew about, with no idea how busy each one was. The fleet mixes hardware generations, so the same request costs more on some machines than others, and some servers overloaded while others idled.",
-        "constraints": "Some services have millions of clients, so each client only talks to a subset of servers. Clients use both Envoy and gRPC, and client changes take months to reach everyone because some clients rarely deploy. The system also had to survive restarts, new servers, missing load reports, and traffic split across data centres, and the move off the old strategy had to be gradual.",
+        "problem": "Dropbox clients spread requests round-robin across the servers they knew. They did not know how busy each server was. The fleet has several generations of hardware, so the same request costs more on some machines. Some servers had too much load and others had none.",
+        "constraints": "Some services have millions of clients, so each client talks to a subset of servers. Clients use both Envoy and gRPC. A client change takes months to reach everyone, because some clients rarely deploy. The system also had to survive restarts, new servers, missing load reports, and traffic split across data centres. The move from the old strategy had to be gradual.",
         "walkthrough": [
           {
             "step": "Collect load",
-            "explanation": "Servers send load reports through a per-data-centre proxy to a load balancing service that is sharded by the service being balanced."
+            "explanation": "Servers send load reports through a proxy in each data centre to a load balancing service. The service splits its work into shards, one for each service that it balances."
           },
           {
             "step": "Run a controller per server",
-            "explanation": "For each server, a PID controller compares its utilisation with the service's average and nudges that server's weight up or down."
+            "explanation": "For each server, a PID controller compares the utilisation of the server with the average of the service. It moves the weight of the server up or down."
           },
           {
             "step": "Publish weights",
-            "explanation": "Weights are normalised across the service and stored in a ZooKeeper or etcd-based routing database, which pushes changes to anyone watching."
+            "explanation": "The service normalises weights across the service and stores them in a routing database based on ZooKeeper or etcd. The database pushes changes to all watchers."
           },
           {
             "step": "Weight the clients",
-            "explanation": "Clients receive weights through Envoy's endpoint discovery and do weighted round-robin. For gRPC, Dropbox wrote its own picker based on earliest-deadline-first scheduling."
+            "explanation": "Clients get weights through the endpoint discovery of Envoy and do weighted round-robin. For gRPC, Dropbox wrote its own picker, based on earliest-deadline-first scheduling."
           },
           {
             "step": "Route across zones",
-            "explanation": "A locality config sets how much traffic each zone sends to each other zone, so clients pick a zone first and a server second."
+            "explanation": "A locality config sets how much traffic each zone sends to each other zone. Clients pick a zone first and a server second."
           },
           {
             "step": "Handle the edge cases",
-            "explanation": "After a restart, controller state is restored from the routing database; new servers start at a low weight; if 15% of load reports are missing, the update is skipped."
+            "explanation": "After a restart, the controller restores its state from the routing database. New servers start at a low weight. If 15% of load reports are missing, the system skips the update."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-dbx-robinhood-t\" class=\"dg\"><title id=\"dg-dbx-robinhood-t\">Robinhood at Dropbox: servers report load through a proxy to the load balancing service, where a PID controller per server sets weights; weights go through the routing database to clients, which send weighted round-robin traffic back to the servers.</title><defs><marker id=\"dg-dbx-robinhood-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"30\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"80\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\">Servers</text><rect x=\"210\" y=\"30\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"270\" y=\"57\" class=\"dg-label\" text-anchor=\"middle\">Proxy</text><rect x=\"390\" y=\"22\" width=\"150\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"465\" y=\"48.5\" class=\"dg-label\" text-anchor=\"middle\">Load balancer</text><text x=\"465\" y=\"65.5\" class=\"dg-label\" text-anchor=\"middle\">service</text><text x=\"465\" y=\"100\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">PID per server</text><path d=\"M140,52 L206,52\" class=\"dg-line\" marker-end=\"url(#dg-dbx-robinhood-a)\"/><text x=\"173\" y=\"44\" class=\"dg-note\" text-anchor=\"middle\">load</text><path d=\"M330,52 L386,52\" class=\"dg-line\" marker-end=\"url(#dg-dbx-robinhood-a)\"/><path d=\"M465,108 L465,196\" class=\"dg-line\" marker-end=\"url(#dg-dbx-robinhood-a)\"/><text x=\"474\" y=\"156\" class=\"dg-note\" text-anchor=\"start\">weights</text><rect x=\"390\" y=\"200\" width=\"150\" height=\"44\" class=\"dg-box\"/><text x=\"465\" y=\"227\" class=\"dg-label\" text-anchor=\"middle\">Routing DB</text><path d=\"M390,222 L264,222\" class=\"dg-line\" marker-end=\"url(#dg-dbx-robinhood-a)\"/><text x=\"327\" y=\"214\" class=\"dg-note\" text-anchor=\"middle\">push</text><rect x=\"140\" y=\"200\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"200\" y=\"227\" class=\"dg-label\" text-anchor=\"middle\">Clients</text><path d=\"M160,200 C120,150 90,120 82,78\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-dbx-robinhood-a)\"/><text x=\"46\" y=\"150\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">weighted</text><text x=\"46\" y=\"164\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">round-robin</text><text x=\"280\" y=\"280\" class=\"dg-note\" text-anchor=\"middle\">target: every server near the service average</text></svg>",
@@ -157,85 +157,85 @@
           },
           {
             "value": "25%",
-            "meaning": "Fleet size reduction for some of the largest services"
+            "meaning": "Reduction of fleet size for some of the largest services"
           },
           {
             "value": "15%",
-            "meaning": "Share of missing load reports at which weight updates are skipped"
+            "meaning": "Share of missing load reports where the system skips weight updates"
           },
           {
             "value": "100 and 200 at 30% give 170",
-            "meaning": "How old and new weights were blended during migration"
+            "meaning": "How the migration blended old weights and new weights"
           }
         ],
         "tradeoffs": {
-          "chosen": "A central service that sets per-server weights from measured utilisation, with clients doing weighted round-robin.",
-          "rejected": "Server load in response headers with clients choosing the least loaded server, larger subsets as a tuning knob, and balancing on CPU alone.",
-          "why": "Logic in one central service can change and roll back in minutes, while client changes take months. The cost is a feedback loop that needs steady traffic, so very quiet services and requests that take minutes balance poorly."
+          "chosen": "A central service sets the weight of each server from measured utilisation. Clients do weighted round-robin.",
+          "rejected": "Server load in response headers with clients that choose the least loaded server, larger subsets as a tuning knob, and balancing on CPU alone.",
+          "why": "Engineers can change logic in one central service and roll it back in minutes. A client change takes months. The cost is a feedback loop that needs steady traffic. Very quiet services and requests that take minutes balance poorly."
         },
-        "failures": "The header-based approach worked but needed code changes on every server and client and was hard to roll out everywhere. Servers with stalled disk I/O showed low CPU, so the controller kept sending them more traffic; they now balance on the higher of CPU and in-flight requests. The migration process was not well designed from the start, so Dropbox spent much more time than expected reimplementing it and redesigning the configuration.",
-        "takeaways": "Keep configuration minimal with good defaults. Put logic where it can be changed and rolled back fastest. Dropbox found that CPU alone can look healthy on a stuck server, so it uses the higher of CPU and in-flight requests. Plan the migration while designing the system, and count migration effort as part of the cost.",
+        "failures": "The approach with headers worked, but it needed code changes on every server and client. It was hard to roll out everywhere. Servers with stalled disk I/O showed low CPU, so the controller sent them more traffic. The controller now balances on the higher of CPU and in-flight requests. Dropbox did not design the migration process well at the start. It spent much more time than expected to reimplement it and redesign the configuration.",
+        "takeaways": "Keep configuration minimal with good defaults. Put logic where you can change it and roll it back fastest. Dropbox found that CPU alone can look healthy on a stuck server, so it uses the higher of CPU and in-flight requests. Plan the migration when you design the system, and count migration effort as part of the cost.",
         "chart": "<svg viewBox=\"0 0 560 166\" role=\"img\" aria-labelledby=\"dg-lb-dr-chart-t\" class=\"dg\"><title id=\"dg-lb-dr-chart-t\">Max-to-average CPU on an Envoy proxy cluster fell from 1.26 to 1.01, and on a database frontend cluster from 1.4 to 1.05.</title><text x=\"14\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Envoy proxy, before</text><rect x=\"200\" y=\"14\" width=\"261.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"467.0\" y=\"26.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">1.26</text><text x=\"14\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Envoy proxy, after</text><rect x=\"200\" y=\"42\" width=\"209.2\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"415.2\" y=\"54.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">1.01</text><text x=\"14\" y=\"82.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">DB frontend, before</text><rect x=\"200\" y=\"70\" width=\"290.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"496.0\" y=\"82.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">1.4</text><text x=\"14\" y=\"110.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">DB frontend, after</text><rect x=\"200\" y=\"98\" width=\"217.5\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"423.5\" y=\"110.5\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">1.05</text><text x=\"14\" y=\"140\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Max-to-average CPU, before and after, on an Envoy proxy cluster and a</text><text x=\"14\" y=\"155\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">database frontend cluster.</text></svg>"
       }
     }
   ],
-  "comparison": "Uber and Dropbox started from the same problem: clients spreading requests over a subset of servers still left some servers running much hotter than others.\n\nUber changed who each proxy talks to, resizing its subset in near real time from load reports gathered by the control plane, so a caller that sends more traffic spreads it over more backends.\n\nDropbox decided that tuning subset size only added another knob and instead changed how much traffic each server gets, with weights driven by measured utilisation, which absorbs its mix of hardware generations and keeps the logic in one central service rather than in every client.",
+  "comparison": "Uber and Dropbox started from the same problem. Clients spread requests over a subset of servers, and some servers still ran much hotter than others.\n\nUber changed who each proxy talks to. The control plane gathers load reports, and each proxy resizes its subset in near real time. A caller that sends more traffic spreads it over more backends.\n\nDropbox decided that a tuned subset size only adds another knob. It changed how much traffic each server gets. Weights from measured utilisation handle the mix of hardware generations. The logic stays in one central service and not in every client.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-lb-cmp-t\" class=\"dg\"><title id=\"dg-lb-cmp-t\">Two lanes: Uber resizes each proxy subset from load reports; Dropbox sets a weight for each server from measured utilisation.</title><defs><marker id=\"dg-lb-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER: change who each proxy talks to</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Control plane sums</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">load reports</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-lb-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Each proxy sizes</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">its own subset</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-lb-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Picks tasks at</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">random in the subset</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DROPBOX: change how much each server gets</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Measure utilisation</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">of each server</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-lb-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Central service sets</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per-server weights</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-lb-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Clients use weighted</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">round-robin</text><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Both start from servers running much hotter than others</text>",
   "glossary": [
     {
       "term": "Subset",
-      "definition": "The slice of a service's servers that one client is allowed to connect to.",
+      "definition": "The part of the servers of a service that one client can connect to.",
       "diagram": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-lb-gl-sub-t\" class=\"dg\"><title id=\"dg-lb-gl-sub-t\">A subset: a client may connect only to a slice of the service servers, here servers 1 and 2 out of four.</title><defs><marker id=\"dg-lb-gl-sub-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"28\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"300\" y=\"3\" width=\"100\" height=\"22\" class=\"dg-box dg-accent\"/><text x=\"350\" y=\"18.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 1</text><rect x=\"300\" y=\"29\" width=\"100\" height=\"22\" class=\"dg-box dg-accent\"/><text x=\"350\" y=\"44.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 2</text><rect x=\"300\" y=\"55\" width=\"100\" height=\"22\" class=\"dg-box\"/><text x=\"350\" y=\"70.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 3</text><rect x=\"300\" y=\"81\" width=\"100\" height=\"22\" class=\"dg-box\"/><text x=\"350\" y=\"96.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server 4</text><path d=\"M124,43 L190,43 L190,14 L300,14\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-sub-a)\"/><path d=\"M124,63 L190,63 L190,40 L300,40\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-sub-a)\"/><text x=\"412\" y=\"32\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">its subset</text><text x=\"412\" y=\"86\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">no connection</text></svg>"
     },
     {
       "term": "Round-robin",
-      "definition": "Sending each new request to the next server in a list, in turn.",
+      "definition": "A method that sends each new request to the next server in a list, in turn.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-lb-gl-rr-t\" class=\"dg\"><title id=\"dg-lb-gl-rr-t\">Round-robin: the load balancer sends the first request to the first server, the second to the next, the third to the one after, and then starts again at the first.</title><defs><marker id=\"dg-lb-gl-rr-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"21\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"42.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load</text><text x=\"69\" y=\"58.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">balancer</text><rect x=\"300\" y=\"6\" width=\"120\" height=\"24\" class=\"dg-box\"/><text x=\"360\" y=\"22.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server A</text><rect x=\"300\" y=\"34\" width=\"120\" height=\"24\" class=\"dg-box\"/><text x=\"360\" y=\"50.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server B</text><rect x=\"300\" y=\"62\" width=\"120\" height=\"24\" class=\"dg-box\"/><text x=\"360\" y=\"78.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server C</text><path d=\"M124,36 L190,36 L190,18 L300,18\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-rr-a)\"/><path d=\"M124,46 L300,46\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-rr-a)\"/><path d=\"M124,56 L190,56 L190,74 L300,74\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-rr-a)\"/><text x=\"245\" y=\"12\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">1st</text><text x=\"245\" y=\"40\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">2nd</text><text x=\"245\" y=\"68\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">3rd</text><text x=\"280\" y=\"102\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">then the 4th request goes back to the first server</text></svg>"
     },
     {
       "term": "Weighted round-robin",
-      "definition": "Round-robin where servers with higher weights receive proportionally more requests."
+      "definition": "Round-robin where servers with higher weights get proportionally more requests."
     },
     {
       "term": "p99",
-      "definition": "The value below which 99% of measurements fall, used to describe the slow or busy tail."
+      "definition": "The value below which 99% of measurements fall. It describes the slow or busy tail."
     },
     {
       "term": "Control plane",
-      "definition": "The part of a system that computes and distributes configuration, as opposed to the data plane that carries requests."
+      "definition": "The part of a system that computes and distributes configuration. The data plane carries requests."
     },
     {
       "term": "PID controller",
-      "definition": "A feedback loop that adjusts an output based on the current error, its accumulation over time, and how fast it is changing.",
+      "definition": "A feedback loop that changes an output from the current error, the error over time, and the rate of change of the error.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-lb-gl-pid-t\" class=\"dg\"><title id=\"dg-lb-gl-pid-t\">A PID controller: it combines the current error, the error accumulated over time and how fast the error is changing to adjust its output.</title><defs><marker id=\"dg-lb-gl-pid-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"8\" width=\"190\" height=\"28\" class=\"dg-box\"/><text x=\"109\" y=\"26.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Current error</text><rect x=\"14\" y=\"41\" width=\"190\" height=\"28\" class=\"dg-box\"/><text x=\"109\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Error built up over time</text><rect x=\"14\" y=\"74\" width=\"190\" height=\"28\" class=\"dg-box\"/><text x=\"109\" y=\"92.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">How fast it is changing</text><rect x=\"360\" y=\"30\" width=\"186\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"453\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Output</text><text x=\"453\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">adjusted</text><path d=\"M204,22 L282,22 L282,45 L360,45\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-pid-a)\"/><path d=\"M204,55 L360,55\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-pid-a)\"/><path d=\"M204,88 L282,88 L282,65 L360,65\" class=\"dg-line\" marker-end=\"url(#dg-lb-gl-pid-a)\"/></svg>"
     }
   ],
   "mistakes": [
-    "Assuming round-robin spreads load evenly. It spreads requests evenly, but requests differ in cost and servers differ in hardware, so load does not.",
-    "Balancing on a signal that can look healthy while the server is stuck, such as CPU on a server waiting on slow disks.",
-    "Letting every client connect to every server. Connection counts grow with clients times servers, so at scale each client needs a bounded subset."
+    "The belief that round-robin spreads load evenly. It spreads requests evenly. But requests have different costs and servers have different hardware, so the load is not even.",
+    "Balancing on a signal that can look healthy while the server waits on a stalled disk. CPU on such a server is an example.",
+    "Every client connects to every server. Connection counts grow with clients times servers, so at large scale each client needs a bounded subset."
   ],
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why a service needs a load balancer once it runs on more than one server.",
-      "body": "DNS can give out several addresses for a name, but resolvers cache answers for the length of the TTL, so DNS cannot react when one server is overloaded or down. Something closer to the traffic has to make a fresh choice for each connection or request.\n\nThat choice decides whether the fleet is used well. If some servers run hot while others sit idle, the hot ones get slow, and teams buy extra capacity just to stay safe. A good load balancer keeps every server about equally busy, so the fleet can be smaller and still handle the peaks.",
+      "outcome": "After this you can explain why a service needs a load balancer when it runs on more than one server.",
+      "body": "DNS can give several addresses for a name. But resolvers cache answers for the length of the TTL, so DNS cannot react when one server is overloaded or down. Something closer to the traffic must make a new choice for each connection or request.\n\nThis choice decides if the fleet is used well. If some servers are hot and others are idle, the hot servers become slow. Teams then buy extra capacity to stay safe. A good load balancer keeps every server about equally busy. The fleet can then be smaller and still handle the peaks.",
       "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-lb-why-t\" class=\"dg\"><title id=\"dg-lb-why-t\">DNS caches answers for the TTL, so it cannot react to a down server; a load balancer makes a fresh choice for each connection or request and keeps the servers about equally busy.</title><defs><marker id=\"dg-lb-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"18\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DNS ALONE</text><rect x=\"12.0\" y=\"26\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"96.65\" y=\"47.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Name with</text><text x=\"96.65\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">several addresses</text><rect x=\"195.3\" y=\"26\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"279.95\" y=\"47.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Resolvers cache</text><text x=\"279.95\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">for the TTL</text><path d=\"M181.3,51 L195.3,51\" class=\"dg-line\" marker-end=\"url(#dg-lb-why-a)\"/><rect x=\"378.7\" y=\"26\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"463.35\" y=\"47.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cannot react to</text><text x=\"463.35\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a down server</text><path d=\"M364.7,51 L378.7,51\" class=\"dg-line\" marker-end=\"url(#dg-lb-why-a)\"/><text x=\"12\" y=\"128\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">LOAD BALANCER</text><rect x=\"12.0\" y=\"136\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"96.65\" y=\"165.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Each request</text><rect x=\"195.3\" y=\"136\" width=\"169.3\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"279.95\" y=\"157.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load balancer</text><text x=\"279.95\" y=\"173.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fresh choice</text><path d=\"M181.3,161 L195.3,161\" class=\"dg-line\" marker-end=\"url(#dg-lb-why-a)\"/><rect x=\"378.7\" y=\"136\" width=\"169.3\" height=\"50\" class=\"dg-box\"/><text x=\"463.35\" y=\"157.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Servers about</text><text x=\"463.35\" y=\"173.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">equally busy</text><path d=\"M364.7,161 L378.7,161\" class=\"dg-line\" marker-end=\"url(#dg-lb-why-a)\"/></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture who decides where a request goes and what information they use.",
-      "body": "Think of a load balancer as a dispatcher between callers and a pool of identical servers. For each connection or request it answers one question: which server now? It can answer blindly, in turn, which is round-robin, or using what it knows about each server's load and health.\n\nTwo things make this harder than it sounds. The load it sees is always a little out of date, because reports take time to arrive. And at scale no caller can connect to every server, so each caller only talks to a subset, and the balancer can only spread work within that subset.",
+      "body": "Think of a load balancer as a dispatcher between callers and a pool of identical servers. For each connection or request it answers one question: which server now? It can answer blindly, in turn. This is round-robin. Or it can use what it knows about the load and health of each server.\n\nTwo things make this harder. First, the load that the balancer sees is always a little old, because reports take time to arrive. Second, at large scale no caller can connect to every server. Each caller talks to a subset, and the balancer can spread work only within that subset.",
       "diagram": "<svg viewBox=\"0 0 560 316\" role=\"img\" aria-labelledby=\"dg-c-lb-t\" class=\"dg\"><title id=\"dg-c-lb-t\">Load balancing: clients send traffic to a load balancer, which picks one of several servers for each connection or request using load and health information reported back by the servers.</title><defs><marker id=\"dg-c-lb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"125\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"69\" y=\"152\" class=\"dg-label\" text-anchor=\"middle\">Clients</text><rect x=\"190\" y=\"113\" width=\"150\" height=\"68\" class=\"dg-box dg-accent\"/><text x=\"265\" y=\"143.5\" class=\"dg-label\" text-anchor=\"middle\">Load</text><text x=\"265\" y=\"160.5\" class=\"dg-label\" text-anchor=\"middle\">balancer</text><path d=\"M124,147 L186,147\" class=\"dg-line\" marker-end=\"url(#dg-c-lb-a)\"/><text x=\"265\" y=\"200\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">picks a server per</text><text x=\"265\" y=\"214\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">connection or request</text><rect x=\"420\" y=\"20\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"480\" y=\"45\" class=\"dg-label\" text-anchor=\"middle\">Server 1</text><path d=\"M340,147 C380,147 390,40 416,40\" class=\"dg-line\" marker-end=\"url(#dg-c-lb-a)\"/><rect x=\"420\" y=\"92\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"480\" y=\"117\" class=\"dg-label\" text-anchor=\"middle\">Server 2</text><path d=\"M340,147 C380,147 390,112 416,112\" class=\"dg-line\" marker-end=\"url(#dg-c-lb-a)\"/><rect x=\"420\" y=\"164\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"480\" y=\"189\" class=\"dg-label\" text-anchor=\"middle\">Server 3</text><path d=\"M340,147 C380,147 390,184 416,184\" class=\"dg-line\" marker-end=\"url(#dg-c-lb-a)\"/><rect x=\"420\" y=\"236\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"480\" y=\"261\" class=\"dg-label\" text-anchor=\"middle\">Server 4</text><path d=\"M340,147 C380,147 390,256 416,256\" class=\"dg-line\" marker-end=\"url(#dg-c-lb-a)\"/><text x=\"280\" y=\"304\" class=\"dg-note\" text-anchor=\"middle\">servers report load and health back to the balancer</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through how a request is routed and how the balancer learns about load.",
+      "outcome": "After this you can walk through how the system routes a request and how the balancer learns about load.",
       "steps": [
         {
           "step": "Pick a subset",
-          "explanation": "Each caller, or the proxy beside it, connects to a bounded set of the service's servers instead of all of them, because connection counts grow with callers times servers."
+          "explanation": "Each caller, or the proxy next to it, connects to a bounded set of servers and not to all servers. Connections grow with callers times servers."
         },
         {
           "step": "Choose a server per request",
-          "explanation": "Within the subset, a rule picks the server: in turn (round-robin), in proportion to weights (weighted round-robin), or by comparing load, for example picking two servers at random and sending the request to the less busy one."
+          "explanation": "In the subset, a rule picks the server. The rule can be in turn (round-robin), in proportion to weights (weighted round-robin), or from a comparison of load. For example: pick two servers at random and send the request to the less busy one."
         },
         {
           "step": "Report load",
@@ -243,74 +243,74 @@
         },
         {
           "step": "Adjust",
-          "explanation": "A control plane turns those reports into new subset sizes or new weights and pushes them out. The data is a few seconds old when it is used."
+          "explanation": "A control plane turns the reports into new subset sizes or new weights and pushes them out. The data is a few seconds old when the system uses it."
         },
         {
           "step": "Drop unhealthy servers",
-          "explanation": "Health checks take failing servers out of rotation and bring them back when they recover."
+          "explanation": "Health checks take servers that fail out of rotation. They bring the servers back when the servers recover."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 136\" role=\"img\" aria-labelledby=\"dg-lb-how-t\" class=\"dg\"><title id=\"dg-lb-how-t\">Balancing a request: the balancer picks a subset of servers, chooses one per request, learns their load, adjusts, and drops servers that fail health checks.</title><defs><marker id=\"dg-lb-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"55\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Pick a</text><text x=\"55\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">subset</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box dg-accent\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Choose a</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">server</text><text x=\"167\" y=\"99\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">per request</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"279\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Report</text><text x=\"279\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">load</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Adjust</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Drop</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">unhealthy</text><text x=\"503\" y=\"99\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">health checks</text><path d=\"M98,60 L124,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M210,60 L236,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M322,60 L348,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><path d=\"M434,60 L460,60\" class=\"dg-line\" marker-end=\"url(#dg-lb-how-a)\"/><text x=\"280\" y=\"126\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Each request is placed, and failing servers leave the rotation.</text></svg>"
     },
     "workedExample": {
-      "outcome": "After this you can follow how two companies evened out load on real fleets.",
+      "outcome": "After this you can follow how two companies made the load even on real fleets.",
       "steps": [
         {
           "step": "See the imbalance",
-          "explanation": "At Dropbox, clients sent requests round-robin over the servers they knew. Because the fleet mixed hardware generations, the same request cost more on some machines, and the busiest server in a database frontend cluster ran at 1.4 times the average CPU."
+          "explanation": "At Dropbox, clients sent requests round-robin to the servers they knew. The fleet had several generations of hardware, so the same request cost more on some machines. The busiest server in a database frontend cluster had 1.4 times the average CPU."
         },
         {
           "step": "Measure each server",
-          "explanation": "Dropbox's Robinhood service collects load reports and runs a controller per server that nudges its weight up when it is less busy than average and down when it is busier."
+          "explanation": "The Robinhood service of Dropbox collects load reports. A controller for each server lowers its weight if it is busier than average, and raises it if not."
         },
         {
           "step": "Push weights to clients",
-          "explanation": "Weights go into a routing database that pushes changes to clients, which then do weighted round-robin. The busiest server dropped to 1.05 times the average."
+          "explanation": "Weights go into a routing database. The database pushes changes to clients, and clients do weighted round-robin. The busiest server fell to 1.05 times the average."
         },
         {
           "step": "Pick a better signal",
-          "explanation": "Servers with stalled disks showed low CPU and kept getting more traffic, so Robinhood now balances on the higher of CPU and requests in flight."
+          "explanation": "Servers with stalled disks showed low CPU and still received more traffic. Robinhood now balances on the higher of CPU and requests in flight."
         },
         {
           "step": "Change the subset instead",
-          "explanation": "Uber attacked the same problem from the other side. Busy callers squeezed their traffic through the same fixed-size subset as quiet callers, so each proxy now sizes its subset from its share of the service's total traffic."
+          "explanation": "Uber solved the same problem from the other side. Busy callers sent their traffic through the same fixed-size subset as quiet callers. Each proxy now sizes its subset from its share of the total traffic of the service."
         },
         {
           "step": "Reuse existing signals",
-          "explanation": "Uber's proxies already reported traffic per destination, so the control plane sent the totals back within seconds. Of the 36 last-onboarded power services, 17 saw p99 CPU fall by 10% or more."
+          "explanation": "The proxies of Uber already reported traffic for each destination. The control plane sent the totals back in seconds. Of the 36 services onboarded last, 17 had a p99 CPU fall of 10% or more."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-lb-ex-t\" class=\"dg\"><title id=\"dg-lb-ex-t\">Evening out a fleet: measure each server, push weights to clients, pick a better load signal, and change the subset rather than overload one machine.</title><defs><marker id=\"dg-lb-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">See</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">imbalance</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"167\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Measure</text><text x=\"167\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">servers</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"279\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Push</text><text x=\"279\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">weights</text><text x=\"279\" y=\"116\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">to clients</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Better</text><text x=\"391\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">signal</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Change</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">the</text><text x=\"503\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">subset</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A better signal and smaller subsets even the load.</text></svg>"
     },
-    "mistakesOutcome": "After this you can avoid three ways load balancing goes wrong.",
+    "mistakesOutcome": "After this you can avoid three ways in which load balancing goes wrong.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 306\" role=\"img\" aria-labelledby=\"dg-lb-mist-t\" class=\"dg\"><title id=\"dg-lb-mist-t\">Three load balancing mistakes as paths: trusting round-robin, balancing on a misleading signal, and connecting every client to every server.</title><defs><marker id=\"dg-lb-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Round-robin</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests differ in</text><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">cost; servers in</text><text x=\"280\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hardware</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Load is not</text><text x=\"474\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">even</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Balance on CPU</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server waits on</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">slow disks</text><rect x=\"402\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Looks healthy</text><text x=\"474\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">while stuck</text><rect x=\"14\" y=\"222\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"251.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Every client to</text><text x=\"86\" y=\"267.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">every server</text><rect x=\"208\" y=\"222\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Connections =</text><text x=\"280\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">clients times</text><text x=\"280\" y=\"275.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">servers</text><rect x=\"402\" y=\"222\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Too many at scale</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/><path d=\"M158,151 L208,151\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/><path d=\"M352,151 L402,151\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/><path d=\"M158,255 L208,255\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/><path d=\"M352,255 L402,255\" class=\"dg-line\" marker-end=\"url(#dg-lb-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "Why can't DNS alone keep servers evenly loaded?",
+        "question": "Why can DNS alone not keep servers evenly loaded?",
         "options": [
-          "It can only return one address",
-          "It does not work inside a data centre",
-          "Resolvers cache its answers, so it cannot react quickly to one server being busy or down"
+          "It can only return one address for each name, so it cannot split traffic",
+          "It does not work inside a data centre, so it cannot reach internal servers",
+          "Resolvers cache its answers, so it cannot react quickly to a busy or down server"
         ],
         "correct": 2,
-        "why": "DNS answers are reused until their TTL runs out, so a change in load is not seen in time.",
+        "why": "Resolvers reuse DNS answers until the TTL ends, so DNS does not react to a change in load in time.",
         "wrong": [
           "DNS can return several addresses for one name.",
-          "Where DNS runs is not the issue; caching is.",
+          "The place where DNS runs is not the issue. Caching is the issue.",
           ""
         ],
         "teaches": "why"
       },
       {
-        "question": "Round-robin sends the same number of requests to each server. Why can load still be uneven?",
+        "question": "Round-robin sends the same number of requests to each server. Why can the load still be uneven?",
         "options": [
           "Requests differ in cost and servers differ in hardware",
           "Round-robin skips servers at random whenever one of them looks busy",
           "It only works with two servers, so larger pools fall back to random choice"
         ],
         "correct": 0,
-        "why": "Equal request counts are not equal work when some requests or machines are more expensive.",
+        "why": "Equal request counts are not equal work if some requests or machines cost more.",
         "wrong": [
           "",
           "Round-robin takes servers strictly in turn.",
@@ -319,83 +319,83 @@
         "teaches": "mistakes"
       },
       {
-        "question": "Why does each caller connect to only a subset of servers at scale?",
+        "question": "Why does each caller connect to only a subset of servers at large scale?",
         "options": [
-          "Subsets are faster to encrypt because each connection carries fewer handshakes",
-          "Connecting everyone to everyone needs callers times servers connections",
-          "Servers can only accept one caller at a time, so callers are split into groups"
+          "Subsets are faster to encrypt, because each connection carries fewer handshakes and uses less setup work",
+          "Every caller connects to every server, so the number of connections is callers times servers",
+          "Servers can accept only one caller at a time, so callers must take turns in separate small groups"
         ],
         "correct": 1,
-        "why": "Two services with 10,000 tasks each would need on the order of 100 million connections if fully meshed.",
+        "why": "A full mesh of two services with 10,000 tasks each needs about 100 million connections.",
         "wrong": [
-          "Encryption has nothing to do with it.",
+          "Encryption is not the reason.",
           "",
-          "Servers accept many callers; the total connection count is the problem."
+          "Servers accept many callers. The total number of connections is the problem."
         ],
         "teaches": "model"
       },
       {
-        "question": "A server's disk stalls. Its CPU drops and the balancer sends it more traffic. What went wrong?",
+        "question": "The disk of a server stalls. Its CPU drops and the balancer sends it more traffic. What went wrong?",
         "options": [
-          "Round-robin was turned off, so the balancer fell back to sending extra traffic to idle servers",
-          "The subset was too large, so the server was picked by more callers than it could take",
-          "The balancer used a load signal that looks healthy while the server is stuck"
+          "Round-robin was off, so the balancer sent extra traffic to idle servers",
+          "The subset was too large, so more callers picked the server than it can take",
+          "The balancer used a load signal that looks healthy while the server stalls"
         ],
         "correct": 2,
-        "why": "Low CPU looked like spare capacity. Adding requests in flight to the signal shows the server is actually stuck.",
+        "why": "Low CPU looked like spare capacity. If the signal includes requests in flight, it shows that the server stalls.",
         "wrong": [
-          "The problem was the signal, not the rule.",
-          "Subset size does not change what the signal reports.",
+          "The signal was the problem, not the rule.",
+          "The subset size does not change what the signal reports.",
           ""
         ],
         "teaches": "example"
       },
       {
-        "question": "Load reports reach the balancer a few seconds late. What does that mean in practice?",
+        "question": "Load reports reach the balancer a few seconds late. What does this mean in practice?",
         "options": [
-          "Load balancing is impossible",
-          "Decisions are made on slightly stale data, so the system must tolerate some lag and imbalance",
-          "Reports must be sent on every request"
+          "Load balancing is not possible, because the data is never exact",
+          "Decisions use slightly stale data, so the system must accept some lag and imbalance",
+          "Servers must send a report on every request, so the data is never stale"
         ],
         "correct": 1,
-        "why": "Every balancer works from data that is a little old; good designs smooth it and accept a few seconds of lag.",
+        "why": "Every balancer works from data that is a little old. Good designs smooth the data and accept a few seconds of lag.",
         "wrong": [
-          "Real systems balance well with stale data, as long as they expect it.",
+          "Real systems balance well with stale data if they expect it.",
           "",
-          "Per-request reporting would cost more than it saves."
+          "A report on every request costs more than it saves."
         ],
         "teaches": "how"
       },
       {
         "question": "What does weighted round-robin do?",
         "options": [
-          "Sends each server traffic in proportion to its weight",
-          "Picks a server at random, then adjusts the odds after each response arrives",
-          "Sends everything to the heaviest server until it is full, then moves to the next one"
+          "It sends each server traffic in proportion to its weight",
+          "It picks a server at random, then changes the odds after each response arrives",
+          "It sends everything to the heaviest server until it is full, then moves to the next server"
         ],
         "correct": 0,
-        "why": "Higher-weight servers get more turns, so a controller can shift load by changing weights.",
+        "why": "Servers with higher weights get more turns, so a controller can move load if it changes the weights.",
         "wrong": [
           "",
-          "It is deterministic in proportion, not random.",
-          "Weights share traffic out; they do not send it all to one server."
+          "It is deterministic in proportion. It is not random.",
+          "Weights share traffic out. They do not send all traffic to one server."
         ],
         "teaches": "how"
       }
     ],
-    "postsOutcome": "After this you can describe how two companies fixed uneven load, one by resizing subsets and one by weighting servers.",
+    "postsOutcome": "After this you can describe how two companies fixed uneven load. One resized subsets and one weighted servers.",
     "differOutcome": "After this you can explain when to change who a caller talks to and when to change how much each server gets.",
-    "exercisesOutcome": "After this you can apply the concept to a fleet, design a balancer, and plan for ten times the scale.",
+    "exercisesOutcome": "After this you can use the concept on a fleet, design a balancer, and plan for ten times the scale.",
     "exercises": [
       {
         "level": "apply",
-        "prompt": "Your service runs on two hardware generations and the older servers are always the hottest, even with round-robin. What do you change?",
-        "answer": "Give each server a weight and adjust it from measured load, so older servers get fewer requests. Use a signal such as the higher of CPU and requests in flight, so a stuck server cannot look idle.",
-        "tradeoffs": "Weights need a feedback loop and steady traffic to work well, and a bad signal can push traffic to the wrong place.",
+        "prompt": "Your service runs on two generations of hardware. The older servers are always the hottest, even with round-robin. What do you change?",
+        "answer": "Give each server a weight and change it from measured load, so older servers get fewer requests. Use a signal such as the higher of CPU and requests in flight, so a stuck server cannot look idle.",
+        "tradeoffs": "Weights need a feedback loop and steady traffic. A bad signal can push traffic to the wrong place.",
         "wrongAnswers": [
-          "Adding more servers of both kinds and keeping round-robin.",
-          "Balancing on CPU alone.",
-          "Assuming equal request counts mean equal load."
+          "Add more servers of both kinds and keep round-robin.",
+          "Balance on CPU alone.",
+          "Assume that equal request counts mean equal load."
         ],
         "teaches": "mistakes",
         "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-lb-ex0-t\" class=\"dg\"><title id=\"dg-lb-ex0-t\">Weights adjusted from measured load, using the higher of CPU and requests in flight so a stuck server cannot look idle.</title><defs><marker id=\"dg-lb-ex0-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Measure load: the</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">higher of CPU and</text><text x=\"86\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">requests in flight</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Adjust each</text><text x=\"280\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">server's weight</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Older servers</text><text x=\"474\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">get fewer requests</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stuck server</text><text x=\"86\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">(slow disks)</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Requests in flight</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">stay high</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex0-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex0-a)\"/><path d=\"M158,151 L208,151\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex0-a)\"/><text x=\"280\" y=\"200\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Needs a feedback loop and steady traffic</text><text x=\"280\" y=\"218\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A bad signal can push traffic to the wrong place</text></svg>"
@@ -403,11 +403,11 @@
       {
         "level": "design",
         "prompt": "Design a load balancer for a service with tens of thousands of callers and a few thousand servers.",
-        "answer": "Give each caller a bounded random subset, collect load reports in a central service, turn them into weights or subset sizes, and push those out. Clients do weighted round-robin within their subset. Keep the logic central so it can change in minutes, and handle missing reports, restarts and new servers explicitly.",
-        "tradeoffs": "Central logic is easy to change but adds a dependency and a few seconds of lag; changes in clients can take months to roll out.",
+        "answer": "Give each caller a bounded random subset. Collect load reports in a central service, turn them into weights or subset sizes, and push them out. Clients do weighted round-robin in their subset. Keep the logic central, so you can change it in minutes. Handle missing reports, restarts and new servers explicitly.",
+        "tradeoffs": "Central logic is easy to change, but it adds a dependency and a lag of a few seconds. A client change can take months to roll out.",
         "wrongAnswers": [
-          "Full mesh between every caller and server.",
-          "Logic that only lives in clients and needs every client to redeploy.",
+          "A full mesh between every caller and every server.",
+          "Logic only in clients, so every client must redeploy.",
           "No plan for missing load reports."
         ],
         "teaches": "posts",
@@ -416,12 +416,12 @@
       {
         "level": "scale",
         "prompt": "Traffic grows ten times and a few callers now send most of it. What breaks and what do you do?",
-        "answer": "Fixed subsets put heavy callers on too few servers. Size each caller's subset from its share of total traffic, with a minimum for quiet callers and a cap on connections per proxy, and record a baseline before rolling out so you can prove the gain.",
-        "tradeoffs": "Bigger subsets mean more connections and memory per proxy, so the cap matters; too small is worse than too large.",
+        "answer": "Fixed subsets put heavy callers on too few servers. Size the subset of each caller from its share of the total traffic. Use a minimum for quiet callers and a cap on connections for each proxy. Record a baseline before the rollout, so you can prove the gain.",
+        "tradeoffs": "Bigger subsets need more connections and memory for each proxy, so the cap is important. A subset that is too small is worse than a subset that is too large.",
         "wrongAnswers": [
-          "Raising one global subset size for everyone.",
-          "Hand-tuning each busy service.",
-          "Rolling out without a baseline."
+          "Raise one global subset size for everyone.",
+          "Tune each busy service by hand.",
+          "Roll out without a baseline."
         ],
         "teaches": "example",
         "diagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-lb-ex2-t\" class=\"dg\"><title id=\"dg-lb-ex2-t\">A fixed subset leaves heavy callers on too few servers; a subset sized by traffic share spreads them wider.</title><defs><marker id=\"dg-lb-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"24\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">FIXED SUBSET</text><rect x=\"14\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Heavy caller</text><rect x=\"208\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Small fixed subset</text><rect x=\"402\" y=\"34\" width=\"144\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Few servers</text><text x=\"474\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">overloaded</text><text x=\"14\" y=\"140\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SIZED BY TRAFFIC SHARE</text><rect x=\"14\" y=\"150\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Heavy caller</text><rect x=\"208\" y=\"150\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Subset sized by</text><text x=\"280\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">share of traffic</text><rect x=\"402\" y=\"150\" width=\"144\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"474\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Spread over</text><text x=\"474\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">more servers</text><path d=\"M158,59 L208,59\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex2-a)\"/><path d=\"M352,59 L402,59\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex2-a)\"/><path d=\"M158,175 L208,175\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex2-a)\"/><path d=\"M352,175 L402,175\" class=\"dg-line\" marker-end=\"url(#dg-lb-ex2-a)\"/><text x=\"280\" y=\"224\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Minimum for quiet callers, cap per proxy, baseline recorded first</text></svg>"
@@ -429,7 +429,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Once requests spread evenly across many servers, those servers still read from shared databases, often the same data again and again. Caching picks up from there: serving repeated reads from memory, and keeping those copies correct. Three later topics build on it as well: Capacity, on how many servers should sit behind the balancer and how fast to add or remove them, Safe Deployments, on moving traffic to new code in small steps, and Overload and Cascading Failures, on what happens when one server's failure shifts its load onto the rest. Traffic Steering and Draining uses balancer weights to move traffic between sites and drain one of them gently."
+      "body": "After requests spread evenly across many servers, those servers still read from shared databases, often the same data again and again. Caching continues from there. It serves repeated reads from memory and keeps those copies correct. \n\nThree later topics build on it as well. Capacity covers how many servers must be behind the balancer and how fast to add or remove them. Safe Deployments covers how to move traffic to new code in small steps. Overload and Cascading Failures covers what happens when the failure of one server moves its load to the other servers. Traffic Steering and Draining uses balancer weights to move traffic between sites and to drain one of them gently."
     }
   }
 }

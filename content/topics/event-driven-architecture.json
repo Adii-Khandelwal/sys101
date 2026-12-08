@@ -4,23 +4,23 @@
   "shortTitle": "Event-driven design",
   "group": "Messaging",
   "interviewRelevance": "common",
-  "description": "How services announce facts as events on a shared log, and what Grab and Zapier learned about running that backbone.",
-  "concept": "Event-driven architecture turns a system inside out: instead of services calling each other to make things happen, each service announces facts about what already happened, and other services react on their own. The event log becomes the backbone, and state can be rebuilt by replaying it. This buys loose coupling and the freedom to add new reactions without touching the producer, but it moves the hard problems to publishing events reliably, processing them idempotently, and reasoning about a system whose steps are now spread across time.",
+  "description": "How services announce facts as events on a shared log, and what Grab and Zapier learned when they ran that backbone.",
+  "concept": "Event-driven architecture reverses the usual direction of calls. A service does not call other services to make things happen. It announces a fact about something that already happened, and other services react on their own. The event log is the backbone, and a service can rebuild its state if it replays the log. The result is that services depend little on each other, so you can add a new reaction and not change the producer. But three problems become harder: to publish events reliably, to process them idempotently, and to understand a system whose steps run at different times.",
   "prerequisites": [
     "pub-sub"
   ],
   "summary": {
     "points": [
-      "Event-driven architecture has each service announce facts about what already happened, and other services react on their own.",
-      "The event log becomes the backbone and state can be rebuilt by replaying it, but publishing reliably and processing idempotently get harder.",
-      "Zapier wrote events to a local SQLite outbox before Kafka so an outage would not lose them, then decided to move away after running it for years.",
-      "Grab found that cross-AZ traffic, mostly consumers reading a far leader, can be about half the cost of its Kafka platform."
+      "In event-driven architecture, each service announces facts about what already happened. Other services react on their own.",
+      "The event log is the backbone, and a service can rebuild state if it replays the log. But reliable publishing and idempotent processing are harder.",
+      "Zapier wrote events to a local SQLite outbox before Kafka, so an outage did not lose them. After years of use, the team decided to move away.",
+      "Grab found that cross-AZ traffic can be about half the cost of its Kafka platform. Consumers that read from a far leader cause most of it."
     ],
     "figures": [
       {
         "postId": "grab-plumbing-at-scale-2020",
         "row": 0,
-        "label": "over 300 billion events a week the platform was scaled to service"
+        "label": "over 300 billion events a week, the load the team scaled the platform to handle"
       },
       {
         "postId": "grab-zero-traffic-cost-2023",
@@ -29,113 +29,113 @@
       }
     ]
   },
-  "thirtySeconds": "Instead of a checkout calling every other service in order, it publishes one fact, such as OrderPlaced, and subscribers react on their own schedule. The producer no longer knows or waits for them. To publish reliably, I write the event to an outbox table in the same transaction as the state change, and a separate process ships it to a durable log. Delivery is at least once, so every consumer must be idempotent. Zapier's 2026 post split its outbox into 50 SQLite shard files per pod.",
+  "thirtySeconds": "A checkout does not call every other service in order. It publishes one fact, such as OrderPlaced, and subscribers react on their own schedule. To publish reliably, I write the event to an outbox table in the same transaction as the state change. A separate process sends it to a durable log. Delivery is at least once, so every consumer must be idempotent. In its 2026 post, Zapier split its outbox into 50 SQLite shard files for each pod.",
   "prerequisiteReasons": {
-    "pub-sub": "Event-driven architecture takes from pub-sub the fan-out of one fact to every interested reader, with the producer unaware of who reads it."
+    "pub-sub": "Event-driven architecture uses the fan-out of pub-sub. One fact goes to every interested reader, and the producer does not know who reads it."
   },
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why a system would publish events as facts instead of calling services to trigger each step.",
-      "body": "A checkout that calls payment, then inventory, then email, then analytics, in order, is only as fast and as available as the slowest, flakiest callee. The checkout service also has to know all of them, and adding a fraud check next quarter means changing and redeploying checkout.\n\nEvent-driven architecture inverts the direction. Checkout publishes one fact, \"OrderPlaced\", and returns. Payment, inventory, email, analytics and next quarter's fraud check each subscribe and react on their own schedule. The producer no longer knows or waits for its consumers. The cost is that the work is now spread across time and services: you have to make publishing the event reliable, make each consumer safe to run twice, and accept that the whole thing is eventually consistent (readers catch up with a change a little later) rather than finished the moment checkout returns.",
+      "outcome": "After this you can explain why a system publishes events as facts and does not call services to start each step.",
+      "body": "A checkout calls payment, then inventory, then email, then analytics, in order. It is only as fast and as available as the slowest and least reliable callee. The checkout service must also know all of them. If a team adds a fraud check next quarter, it must change and deploy checkout again.\n\nEvent-driven architecture reverses the direction. Checkout publishes one fact, \"OrderPlaced\", and returns. Payment, inventory, email, analytics and the later fraud check each subscribe and react on their own schedule. The producer does not know or wait for its consumers.\n\nThe cost is that the work is now spread across time and services. You must make the publishing of the event reliable. You must make each consumer safe to run twice. The system is also eventually consistent. Readers catch up with a change a little later. The work is not finished when checkout returns.",
       "diagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-eda-why-t\" class=\"dg\"><title id=\"dg-eda-why-t\">Calling services in order makes checkout wait on each one and know all of them; publishing one fact lets each consumer react on its own schedule without checkout knowing them.</title><defs><marker id=\"dg-eda-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">CALL IN ORDER</text><text x=\"292\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">PUBLISH A FACT</text><rect x=\"12\" y=\"34\" width=\"150\" height=\"30\" class=\"dg-box dg-accent\"/><text x=\"87\" y=\"53.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Checkout</text><rect x=\"12\" y=\"88\" width=\"150\" height=\"30\" class=\"dg-box\"/><text x=\"87\" y=\"107.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Payment</text><path d=\"M87,64 L87,88\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><rect x=\"12\" y=\"142\" width=\"150\" height=\"30\" class=\"dg-box\"/><text x=\"87\" y=\"161.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Inventory</text><path d=\"M87,118 L87,142\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><rect x=\"12\" y=\"196\" width=\"150\" height=\"30\" class=\"dg-box\"/><text x=\"87\" y=\"215.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email</text><path d=\"M87,172 L87,196\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><path d=\"M250,24 L250,230\" class=\"dg-line dg-dashed\"/><rect x=\"292\" y=\"34\" width=\"120\" height=\"34\" class=\"dg-box\"/><text x=\"352\" y=\"55.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Checkout</text><rect x=\"292\" y=\"100\" width=\"120\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"352\" y=\"121.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">OrderPlaced</text><path d=\"M352,68 L352,100\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><path d=\"M352,134 L352,164\" class=\"dg-line\"/><path d=\"M330,164 L506,164\" class=\"dg-line\"/><rect x=\"292\" y=\"190\" width=\"76\" height=\"34\" class=\"dg-box\"/><text x=\"330\" y=\"211.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Payment</text><path d=\"M330,164 L330,190\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><rect x=\"380\" y=\"190\" width=\"76\" height=\"34\" class=\"dg-box\"/><text x=\"418\" y=\"211.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Inventory</text><path d=\"M418,164 L418,190\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><rect x=\"468\" y=\"190\" width=\"76\" height=\"34\" class=\"dg-box\"/><text x=\"506\" y=\"211.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email</text><path d=\"M506,164 L506,190\" class=\"dg-line\" marker-end=\"url(#dg-eda-why-a)\"/><text x=\"420\" y=\"252\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Consumers react later; no waiting.</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture an event log as the backbone and services as independent reactions to facts on it.",
-      "body": "Think of the system as a newspaper of record rather than a switchboard. Every time something happens, a line is appended to a shared, durable log: \"order 42 placed\", \"payment 42 captured\". The log is the source of truth. Each service reads the log at its own pace and reacts: billing reads payment facts, search reads product facts, analytics reads everything.\n\nTwo ideas fall out of this. First, event sourcing: because the log holds every change as an immutable fact, you can rebuild a service's state by replaying the log from the start, or rewind to reprocess after a bug. Second, the producer is decoupled in time: it writes a fact and moves on, and a reader that was down simply catches up later. Pub-sub is how one fact fans out to every interested reader; event-driven architecture is what you build on top of that fan-out once facts, not commands, are the unit.",
+      "body": "Think of the system as a newspaper of record, not a switchboard. Each time something happens, a service appends a line to a shared, durable log: \"order 42 placed\", \"payment 42 captured\". The log is the source of truth.\n\nEach service reads the log at its own speed and reacts. The billing service reads the payment facts. The search service reads the product facts. The analytics service reads everything.\n\nTwo ideas follow from this. The first is event sourcing. The log keeps every change as an immutable fact. So you can rebuild the state of a service if you replay the log from the start. You can also rewind and process again after a bug.\n\nThe second idea is that the producer does not depend on time. It writes a fact and continues. A reader that was down catches up later. Pub-sub sends one fact to every interested reader. Event-driven architecture is what you build on that fan-out when facts, not commands, are the unit.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-eda-model-t\" class=\"dg\"><title id=\"dg-c-eda-model-t\">Event-driven architecture: producers append facts to a durable event log; independent consumer services each read the log at their own position and react, and state can be rebuilt by replaying the log.</title><defs><marker id=\"dg-c-eda-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"40\" width=\"110\" height=\"38\" class=\"dg-box\"/><text x=\"69\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\">Checkout</text><rect x=\"14\" y=\"130\" width=\"110\" height=\"38\" class=\"dg-box\"/><text x=\"69\" y=\"153.5\" class=\"dg-label\" text-anchor=\"middle\">Payments</text><path d=\"M124,59 L186,120\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-model-a)\"/><path d=\"M124,149 L186,140\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-model-a)\"/><rect x=\"190\" y=\"96\" width=\"150\" height=\"88\" class=\"dg-box dg-accent\"/><text x=\"265\" y=\"130\" class=\"dg-label\" text-anchor=\"middle\">Event log</text><text x=\"265\" y=\"150\" class=\"dg-label\" text-anchor=\"middle\">append-only facts</text><text x=\"265\" y=\"80\" class=\"dg-note\" text-anchor=\"middle\">source of truth</text><path d=\"M340,120 L402,58\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-model-a)\"/><path d=\"M340,140 L402,140\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-model-a)\"/><path d=\"M340,160 L402,222\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-model-a)\"/><rect x=\"406\" y=\"38\" width=\"140\" height=\"40\" class=\"dg-box\"/><text x=\"476\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\">Email</text><rect x=\"406\" y=\"120\" width=\"140\" height=\"40\" class=\"dg-box\"/><text x=\"476\" y=\"144.5\" class=\"dg-label\" text-anchor=\"middle\">Analytics</text><rect x=\"400\" y=\"202\" width=\"152\" height=\"40\" class=\"dg-box dg-dashed\"/><text x=\"476\" y=\"220\" class=\"dg-label\" text-anchor=\"middle\">Fraud check</text><text x=\"476\" y=\"236\" class=\"dg-label\" text-anchor=\"middle\">(added later)</text><text x=\"280\" y=\"278\" class=\"dg-note\" text-anchor=\"middle\">readers react on their own; replay the log to rebuild state</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through producing a fact reliably, fanning it out, reacting idempotently, and replaying.",
+      "outcome": "After this you can walk through the reliable production of a fact, its fan-out, an idempotent reaction, and a replay.",
       "steps": [
         {
           "step": "Produce a fact, not a command",
-          "explanation": "A service records that something happened, in the past tense: OrderPlaced, PaymentCaptured. It describes a fact, so many readers can interpret it differently, rather than ordering one receiver to do a thing."
+          "explanation": "A service records that something happened, in the past tense: OrderPlaced, PaymentCaptured. The event describes a fact. Many readers can interpret it in different ways. It does not order one receiver to do a task."
         },
         {
-          "step": "Publish it reliably alongside the state change",
-          "explanation": "The event must be published if and only if the local database change committed. Writing to the database and to the broker (the server that holds the log) as two separate steps can succeed on one and fail on the other, losing or inventing events. The usual fix is a transactional outbox: write the event into an outbox table in the same transaction, then a separate process ships it to the log."
+          "step": "Publish it reliably with the state change",
+          "explanation": "The service must publish the event if and only if the local database change committed. The broker is the server that holds the log. Suppose the service writes to the database and the broker in two steps. One step can succeed and the other can fail. Then the system loses or invents events. The usual fix is a transactional outbox. The service writes the event to an outbox table in the same transaction. A separate process then sends it to the log."
         },
         {
           "step": "Append to a durable log and fan out",
-          "explanation": "The event lands on a durable, ordered log, usually partitioned by a key, meaning split into parallel lanes in which order is kept only within each lane. Every subscription gets its own copy, so a new consumer can be added without touching the producer, which is the pub-sub fan-out underneath."
+          "explanation": "The event goes to a durable, ordered log. The log usually has a key that splits it into parallel lanes. Order holds only inside each lane. Every subscription gets its own copy. So you can add a consumer and not change the producer. This is the pub-sub fan-out."
         },
         {
           "step": "React idempotently",
-          "explanation": "Delivery is at-least-once (an event is never lost but may arrive more than once), so a consumer can see the same event twice. Each consumer must be idempotent, usually by recording the event id it has handled, so a redelivery after a crash does no harm."
+          "explanation": "Delivery is at-least-once. The system never drops an event, but an event can arrive more than once. So a consumer can see the same event twice. Each consumer must be idempotent. It usually records the ids of the events that it handled. A redelivery after a crash then does no harm."
         },
         {
           "step": "Derive state and views",
-          "explanation": "Consumers build their own read models from the stream: a materialised view (a precomputed table kept up to date), a search index, a time-windowed aggregate (a total over, say, each hour). The log is the source of truth; these are rebuildable projections of it."
+          "explanation": "Consumers build their own read models from the stream. Examples are a materialised view, a search index and a time-windowed aggregate. A materialised view is a precomputed table that stays up to date. A time-windowed aggregate is a total over a period, for example each hour. The log is the source of truth. These views are projections of it that you can rebuild."
         },
         {
           "step": "Replay to rebuild or fix",
-          "explanation": "Because the log retains the facts, a consumer can rewind and reprocess from an earlier point to rebuild a view or recover from a bug, as long as its processing is idempotent."
+          "explanation": "The log keeps the facts. So a consumer can rewind and process again from an earlier point. It can rebuild a view or recover from a bug. Its processing must be idempotent."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-eda-how-t\" class=\"dg\"><title id=\"dg-c-eda-how-t\">How an event flows: a service commits a state change and an event to an outbox in one transaction; a relay ships it to the durable log; consumers read it, deduplicate by id, and build read models, and can rewind to replay.</title><defs><marker id=\"dg-c-eda-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"110\" width=\"96\" height=\"56\" class=\"dg-box\"/><text x=\"62\" y=\"134\" class=\"dg-label\" text-anchor=\"middle\">Service</text><text x=\"62\" y=\"151\" class=\"dg-label\" text-anchor=\"middle\">+ outbox</text><text x=\"62\" y=\"100\" class=\"dg-note\" text-anchor=\"middle\">one transaction</text><path d=\"M110,138 L160,138\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-how-a)\"/><rect x=\"164\" y=\"112\" width=\"80\" height=\"52\" class=\"dg-box\"/><text x=\"204\" y=\"142.5\" class=\"dg-label\" text-anchor=\"middle\">Relay</text><path d=\"M244,138 L294,138\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-how-a)\"/><rect x=\"298\" y=\"104\" width=\"110\" height=\"68\" class=\"dg-box dg-accent\"/><text x=\"353\" y=\"134\" class=\"dg-label\" text-anchor=\"middle\">Event log</text><text x=\"353\" y=\"151\" class=\"dg-label\" text-anchor=\"middle\">durable</text><path d=\"M408,120 L458,70\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-how-a)\"/><path d=\"M408,156 L458,206\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-how-a)\"/><rect x=\"462\" y=\"50\" width=\"88\" height=\"40\" class=\"dg-box\"/><text x=\"506\" y=\"74.5\" class=\"dg-label\" text-anchor=\"middle\">read model</text><rect x=\"462\" y=\"186\" width=\"88\" height=\"40\" class=\"dg-box\"/><text x=\"506\" y=\"210.5\" class=\"dg-label\" text-anchor=\"middle\">index</text><path d=\"M353,172 L353,238 L298,238\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-eda-how-a)\"/><text x=\"330\" y=\"258\" class=\"dg-note\" text-anchor=\"middle\">rewind to replay</text><text x=\"495\" y=\"120\" class=\"dg-note\" text-anchor=\"middle\">dedupe by event id</text></svg>"
     },
     "workedExample": {
-      "outcome": "After this you can trace one order through an event-driven checkout and see where reliability, replay and duplicates show up.",
+      "outcome": "After this you can trace one order through an event-driven checkout and see where reliability, replay and duplicates appear.",
       "steps": [
         {
           "step": "Checkout commits and emits",
-          "explanation": "In one database transaction, checkout writes the order row and an OrderPlaced row in its outbox table. If the transaction rolls back, neither exists; the event can never disagree with the order."
+          "explanation": "In one database transaction, checkout writes the order row and an OrderPlaced row in its outbox table. If the transaction rolls back, neither row exists. The event can never disagree with the order."
         },
         {
           "step": "A relay ships the event",
-          "explanation": "A separate relay reads unshipped outbox rows and appends them to the event log, marking them shipped. If the relay crashes mid-batch, it re-ships on restart, which is why consumers must tolerate duplicates."
+          "explanation": "A separate relay reads the outbox rows that it did not ship. It appends them to the event log and marks them as shipped. If the relay crashes in the middle of a batch, it ships them again on restart. For this reason, consumers must accept duplicates."
         },
         {
           "step": "Three services react",
-          "explanation": "Email, analytics and a warehouse service each have their own subscription and read OrderPlaced independently. The slow one builds its own backlog without delaying the others."
+          "explanation": "Email, analytics and a warehouse service each have their own subscription. Each reads OrderPlaced independently. The slow service builds its own backlog. It does not delay the others."
         },
         {
           "step": "A duplicate arrives",
-          "explanation": "The relay re-ships one event after a crash, so the warehouse sees OrderPlaced twice. It has already recorded that order id as handled, so it ignores the second copy. The reservation is made once."
+          "explanation": "The relay ships one event again after a crash. The warehouse sees OrderPlaced twice. It already recorded that order id as handled, so it ignores the second copy. The warehouse makes the reservation once."
         },
         {
           "step": "Analytics rebuilds a window",
-          "explanation": "A bug is found in the hourly revenue aggregate. Analytics rewinds its consumer to the start of the day and replays, recomputing the window from the retained facts, with no cooperation from checkout."
+          "explanation": "A team finds a bug in the hourly revenue aggregate. Analytics rewinds its consumer to the start of the day and replays. It computes the window again from the stored facts. It does not need help from checkout."
         },
         {
-          "step": "A new reaction is added",
-          "explanation": "A loyalty service is introduced months later. It subscribes to OrderPlaced and, if needed, replays history to backfill. Checkout is never changed or redeployed."
+          "step": "Add a new reaction",
+          "explanation": "A team adds a loyalty service months later. It subscribes to OrderPlaced. If it needs old data, it replays the history. Nobody changes or deploys checkout again."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-eda-ex-t\" class=\"dg\"><title id=\"dg-c-eda-ex-t\">Worked example: checkout writes an order and an OrderPlaced event to its outbox in one transaction; a relay ships it to the log; email, analytics and warehouse react independently; the warehouse deduplicates a re-shipped event; a loyalty service is added later by replaying history.</title><defs><marker id=\"dg-c-eda-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"120\" width=\"104\" height=\"56\" class=\"dg-box\"/><text x=\"66\" y=\"144\" class=\"dg-label\" text-anchor=\"middle\">Checkout</text><text x=\"66\" y=\"161\" class=\"dg-label\" text-anchor=\"middle\">order + outbox</text><path d=\"M118,148 L176,148\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-ex-a)\"/><rect x=\"180\" y=\"118\" width=\"130\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"245\" y=\"144\" class=\"dg-label\" text-anchor=\"middle\">OrderPlaced</text><text x=\"245\" y=\"161\" class=\"dg-label\" text-anchor=\"middle\">on the log</text><path d=\"M310,135 L366,70\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-ex-a)\"/><path d=\"M310,148 L366,148\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-ex-a)\"/><path d=\"M310,161 L366,226\" class=\"dg-line\" marker-end=\"url(#dg-c-eda-ex-a)\"/><rect x=\"370\" y=\"50\" width=\"120\" height=\"38\" class=\"dg-box\"/><text x=\"430\" y=\"73.5\" class=\"dg-label\" text-anchor=\"middle\">Email</text><rect x=\"370\" y=\"128\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"430\" y=\"152.5\" class=\"dg-label\" text-anchor=\"middle\">Analytics</text><rect x=\"370\" y=\"208\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"430\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">Warehouse</text><text x=\"430\" y=\"202\" class=\"dg-note\" text-anchor=\"middle\">dedupe duplicate</text><text x=\"430\" y=\"118\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">rewind + replay</text><text x=\"245\" y=\"214\" class=\"dg-note\" text-anchor=\"middle\">loyalty added later, no checkout change</text></svg>"
     },
-    "mistakesOutcome": "After this you can spot three mistakes that break event-driven systems.",
+    "mistakesOutcome": "After this you can find three mistakes that break event-driven systems.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 290\" role=\"img\" aria-labelledby=\"dg-eda-mist-t\" class=\"dg\"><title id=\"dg-eda-mist-t\">Three event-driven mistakes as paths: publishing apart from the commit, treating events as commands, and assuming exactly-once in-order delivery.</title><defs><marker id=\"dg-eda-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Commit and</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">publish are</text><text x=\"86\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">separate steps</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One succeeds,</text><text x=\"280\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the other fails</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Change with no</text><text x=\"474\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">event, or event</text><text x=\"474\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with no change</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event sent as a</text><text x=\"86\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">command</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Aimed at one</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">known receiver</text><rect x=\"402\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer tied</text><text x=\"474\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to consumers</text><rect x=\"14\" y=\"222\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assume exactly</text><text x=\"86\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">once, in order</text><rect x=\"208\" y=\"222\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Delivery is</text><text x=\"280\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">at-least-once</text><rect x=\"402\" y=\"222\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Duplicates and</text><text x=\"474\" y=\"259.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">disorder</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/><path d=\"M158,151 L208,151\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/><path d=\"M352,151 L402,151\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/><path d=\"M158,247 L208,247\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/><path d=\"M352,247 L402,247\" class=\"dg-line\" marker-end=\"url(#dg-eda-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "What distinguishes an event in event-driven architecture from a normal service call?",
+        "question": "What is the difference between an event in event-driven architecture and a normal service call?",
         "options": [
-          "An event is a command telling one named service to do something",
-          "An event is a fact about something that already happened, which any number of services may react to",
+          "An event is a command for one named service to do something",
+          "An event is a fact about something that already happened, and any service can react to it",
           "An event is a synchronous request that blocks until every consumer replies"
         ],
         "correct": 1,
-        "why": "Events describe facts in the past tense, so the producer does not know or wait for its consumers, and new reactions can be added later.",
+        "why": "Events describe facts in the past tense. The producer does not know or wait for its consumers. Teams can add new reactions later.",
         "wrong": [
-          "A command names its receiver and tells it what to do; an event just states what happened and leaves interpretation to readers.",
+          "A command names its receiver and tells it what to do. An event states what happened. Readers decide what it means.",
           "",
-          "The producer appends the fact and moves on; it does not block waiting for consumers to reply."
+          "The producer appends the fact and continues. It does not block to wait for replies from consumers."
         ],
         "teaches": "why"
       },
       {
-        "question": "A service writes its database row and then publishes the event in a separate step. The publish fails after the commit succeeds. What has gone wrong?",
+        "question": "A service writes its database row and then publishes the event in a separate step. The publish fails after the commit succeeds. What went wrong?",
         "options": [
-          "Nothing, the event will be inferred automatically from the row",
-          "The database automatically rolls back when a publish fails",
-          "The state changed but no event was published, so downstream services never learn of it"
+          "Nothing. The system infers the event from the row",
+          "The database rolls back when a publish fails",
+          "The state changed but the service published no event, so downstream services never learn of it"
         ],
         "correct": 2,
-        "why": "Writing to the database and the broker as two steps can succeed on one and fail on the other; here the change is committed but the event is lost. A transactional outbox fixes this by writing the event in the same transaction.",
+        "why": "If the service writes to the database and the broker in two steps, one step can succeed and the other can fail. In this case the change commits but the system loses the event. A transactional outbox fixes this. It writes the event in the same transaction.",
         "wrong": [
-          "Nothing reads a committed row and emits an event on its own; the event has to be published deliberately.",
-          "A failed publish after a separate commit does not undo that commit; the two are not in one transaction.",
+          "Nothing reads a committed row and emits an event by itself. The service must publish the event on purpose.",
+          "A failed publish after a separate commit does not undo that commit. The two are not in one transaction.",
           ""
         ],
         "teaches": "how"
@@ -144,31 +144,31 @@
         "question": "Why must a consumer in an event-driven system usually be idempotent?",
         "options": [
           "Because delivery is at-least-once, so the same event can arrive more than once",
-          "Because the log guarantees exactly-once delivery, and idempotency is how that guarantee is implemented",
-          "Because events are delivered in random order on purpose, so handlers must tolerate any order"
+          "Because the log guarantees exactly-once delivery, and idempotency is how the log does it",
+          "Because the log delivers events in random order on purpose, so handlers must accept any order"
         ],
         "correct": 0,
-        "why": "At-least-once delivery means a crash before acknowledgement causes a redelivery, so handling the same event twice must have the same effect as once.",
+        "why": "With at-least-once delivery, a crash before the acknowledgement causes a redelivery. If the consumer handles the same event twice, the effect must be the same as for one event.",
         "wrong": [
           "",
-          "Exactly-once is the costly exception; most logs give at-least-once, which is why duplicates happen.",
-          "Order is kept within a partition and never deliberately randomised; duplicates are the reason for idempotency."
+          "Exactly-once is the costly exception. Most logs give at-least-once, and for this reason duplicates happen.",
+          "The log keeps order inside a partition. It never randomises order on purpose. Duplicates are the reason for idempotency."
         ],
         "teaches": "how"
       },
       {
-        "question": "What does storing changes as an immutable event log let you do that updating rows in place does not?",
+        "question": "An immutable event log lets you do one thing that you cannot do if you update rows in place. What is it?",
         "options": [
-          "Rebuild a service's state by replaying the log, and rewind to reprocess after a bug",
-          "Avoid ever having to think about duplicates, since an append-only log removes redelivery entirely",
-          "Guarantee every consumer sees a single global order across the whole system"
+          "Rebuild service state if you replay the log, and rewind after a bug",
+          "Never think about duplicates, because an append-only log removes all redelivery",
+          "Guarantee that every consumer sees one global order across the whole system"
         ],
         "correct": 0,
-        "why": "Because every change is kept as a fact, state is a projection of the log, so it can be recomputed by replaying from any point.",
+        "why": "The log keeps every change as a fact. So state is a projection of the log. You can compute it again if you replay from any point.",
         "wrong": [
           "",
-          "An append-only log does not remove duplicates; at-least-once delivery still means consumers must deduplicate.",
-          "A log keeps order within a partition, not one global order across the whole system."
+          "An append-only log does not remove duplicates. With at-least-once delivery, consumers must still deduplicate.",
+          "A log keeps order inside a partition. It does not keep one global order across the whole system."
         ],
         "teaches": "model"
       },
@@ -176,60 +176,60 @@
         "question": "A team adds a new fraud-check service that must react to every order. In a well-built event-driven system, what do they change in the checkout service?",
         "options": [
           "Add a direct call from checkout to the fraud service, then deploy both services together",
-          "Nothing: the fraud service subscribes to the existing order events",
+          "Nothing. The fraud service subscribes to the existing order events",
           "Give checkout a list of every consumer to notify, and add the fraud service to it"
         ],
         "correct": 1,
-        "why": "The producer publishes facts without knowing its consumers, so a new reaction is just a new subscription, often backfilled by replaying history.",
+        "why": "The producer publishes facts and does not know its consumers. So a new reaction is only a new subscription. The team can fill it with old data if it replays the history.",
         "wrong": [
-          "A direct call re-couples checkout to the new service and brings back the fan-out problem event-driven design removes.",
+          "A direct call couples checkout to the new service again. It brings back the fan-out problem that event-driven design removes.",
           "",
-          "Keeping a list of consumers in the producer is exactly the coupling the pattern avoids."
+          "A list of consumers in the producer is the coupling that the pattern avoids."
         ],
         "teaches": "why"
       },
       {
-        "question": "In event-driven architecture, when is the overall business operation \"finished\" from the caller's point of view?",
+        "question": "In event-driven architecture, when is the business operation \"finished\" from the point of view of the caller?",
         "options": [
-          "Only once every consumer has finished reacting, with the caller waiting on each one in turn",
-          "As soon as the database row is written, before any event exists",
-          "When the producer publishes the event; the reactions complete afterwards, eventually"
+          "Only when every consumer finishes its reaction, and the caller waits for each one in turn",
+          "When the service writes the database row, before any event exists",
+          "When the producer publishes the event. The reactions finish later, eventually"
         ],
         "correct": 2,
-        "why": "The producer returns after publishing the fact; downstream reactions happen on their own schedule, so the system is eventually consistent.",
+        "why": "The producer returns after it publishes the fact. The downstream reactions happen on their own schedule. So the system is eventually consistent.",
         "wrong": [
-          "Waiting synchronously for every consumer would recreate the tight coupling and the slowest-callee problem the pattern avoids.",
-          "The event must be published, not just the row written, or downstream services never learn of the change.",
+          "If the caller waits for every consumer, the tight coupling comes back. So does the problem of the slowest callee. The pattern avoids both.",
+          "The service must publish the event, not only write the row. If it does not, downstream services never learn of the change.",
           ""
         ],
         "teaches": "why"
       }
     ],
-    "postsOutcome": "After this you can describe how three teams built, published and ran event-driven systems in production, and what each one leaves out.",
-    "differOutcome": "After this you can tell apart the architecture, the reliable-publishing and the operating-cost problems of event-driven systems.",
-    "exercisesOutcome": "After this you can apply events to a coupled flow, design a platform for many event pipelines, and plan for the cost and failure of the backbone at scale.",
+    "postsOutcome": "After this you can describe how three teams built, published and ran event-driven systems in production, and what each team leaves out.",
+    "differOutcome": "After this you can tell apart three problems of event-driven systems: architecture, reliable publishing and operating cost.",
+    "exercisesOutcome": "After this you can use events in a coupled flow, build an event platform, and plan for the cost and failure of the backbone.",
     "exercises": [
       {
         "level": "apply",
-        "prompt": "A signup flow calls an email service, a CRM and an analytics service in turn, and signups are timing out because the CRM is slow. Rework it with events.",
-        "answer": "Have signup commit the user and publish a UserSignedUp fact, then return. Email, CRM and analytics each subscribe and react on their own. Publish the event with a transactional outbox so it cannot be lost if the broker is briefly down, and make each consumer idempotent because delivery is at-least-once. Signup no longer waits on the CRM.",
-        "tradeoffs": "The CRM and analytics now lag behind signup, so the system is eventually consistent. You run a log and three consumers, and anything signup must know immediately still needs a direct call.",
+        "prompt": "A signup flow calls an email service, a CRM and an analytics service in turn. Signups time out because the CRM is slow. Change the flow to use events.",
+        "answer": "Signup commits the user, publishes a UserSignedUp fact, and returns. Email, CRM and analytics each subscribe and react on their own. Publish the event with a transactional outbox, so the system cannot lose it if the broker is down for a short time. Make each consumer idempotent, because delivery is at-least-once. Signup does not wait for the CRM.",
+        "tradeoffs": "The CRM and analytics now lag behind signup, so the system is eventually consistent. You run a log and three consumers. Anything that signup must know at once still needs a direct call.",
         "wrongAnswers": [
-          "Just raise the timeout on the CRM call.",
-          "Publish the event in a separate step after the commit, risking a committed user with no event.",
-          "Assume each consumer sees the event exactly once and skip deduplication."
+          "Increase the timeout of the CRM call.",
+          "Publish the event in a separate step after the commit. A committed user can then have no event.",
+          "Assume that each consumer sees the event exactly once and skip deduplication."
         ],
         "teaches": "why",
         "diagram": "<svg viewBox=\"0 0 560 196\" role=\"img\" aria-labelledby=\"dg-eda-ex0-t\" class=\"dg\"><title id=\"dg-eda-ex0-t\">Signup commits the user and an outbox row, the event goes to a log, and email, CRM and analytics each react on their own.</title><defs><marker id=\"dg-eda-ex0-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Signup commits</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">user and outbox</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Log holds</text><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">UserSignedUp</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email</text><text x=\"474\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">consumer</text><rect x=\"14\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"86\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Signup returns</text><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">at once</text><rect x=\"208\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">CRM consumer</text><rect x=\"402\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Analytics</text><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">consumer</text><path d=\"M158,39 L208,39\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex0-a)\"/><path d=\"M352,39 L402,39\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex0-a)\"/><path d=\"M86,64 L86,110\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex0-a)\"/><path d=\"M255,64 L255,110\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex0-a)\"/><path d=\"M305,64 L305,87 L474,87 L474,110\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex0-a)\"/><text x=\"280\" y=\"184\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Each consumer is idempotent because delivery is at-least-once</text></svg>"
       },
       {
         "level": "design",
-        "prompt": "Many teams want to run their own event pipelines (filter, aggregate over time windows, join two streams, write to a datastore) on a shared event log. Design a platform so they do not each reinvent it.",
-        "answer": "Offer event sourcing plus a stream-processing framework: standard operators for filter, map, windowed aggregation and join, with idempotent reprocessing so pipelines can rewind and replay. Deploy each pipeline as an isolated, multi-tenant unit with its own identity, uptime and cost accounting, and give it a metastore for deduplication and windowed results. Let teams define a pipeline through configuration rather than bespoke infrastructure, as Grab's platform does.",
-        "tradeoffs": "A shared platform must offer explicit processing guarantees and let teams trade completeness against delay and cost. Multi-tenancy adds isolation and accounting overhead, but amortises the platform's cost across many pipelines.",
+        "prompt": "Many teams want to run their own event pipelines on a shared event log. The pipelines filter, aggregate over time windows, join two streams, and write to a datastore. Design a platform, so each team does not build these again.",
+        "answer": "Offer event sourcing and a stream-processing framework. The framework offers standard operators for filter, map, windowed aggregation and join. It supports idempotent reprocessing, so pipelines can rewind and replay. Deploy each pipeline as an isolated, multi-tenant unit with its own identity, uptime and cost accounting. Give it a metastore for deduplication and windowed results. Let teams define a pipeline in configuration and not in custom infrastructure, as the platform of Grab does.",
+        "tradeoffs": "A shared platform must offer clear processing guarantees. Teams can trade completeness against delay and cost. Multi-tenancy adds work for isolation and accounting. But it shares the cost of the platform across many pipelines.",
         "wrongAnswers": [
-          "Let every team hand-roll its own consumers with no shared framework or guarantees.",
-          "Promise exactly-once everywhere regardless of cost.",
+          "Let every team write its own consumers with no shared framework or guarantees.",
+          "Promise exactly-once everywhere, whatever the cost.",
           "Share one pipeline deployment across all teams with no isolation."
         ],
         "teaches": "model",
@@ -237,21 +237,21 @@
       },
       {
         "level": "scale",
-        "prompt": "Your event backbone now carries hundreds of billions of events a week across three availability zones (AZs), and the cloud bill is dominated by network traffic. Where is the cost and what do you do?",
-        "answer": "By default Kafka clients talk to the partition leader, which is in a different AZ most of the time, and most traffic is on the consuming side because a topic has many consumers. That cross-AZ traffic can be about half the platform's cost. Make the cluster rack-aware and let consumers fetch from the closest (same-AZ) replica, so reads stay in-zone. Leave the producer and replication paths alone at first: the post calls their cross-AZ cost minimal and relatively small, and the zone spread is what gives fault tolerance.",
-        "tradeoffs": "Closest-replica reads need broker and consumer configuration and a Kafka version that supports it, and Grab saw up to 500 ms more end-to-end latency, so its most latency-sensitive uses stayed on leader fetch. The saving is large because consumer traffic scales with the number of consumers.",
+        "prompt": "Your event backbone carries hundreds of billions of events a week across three availability zones (AZs). Network traffic is most of the cloud bill. Where is the cost, and what do you do?",
+        "answer": "By default, Kafka clients talk to the partition leader. The leader is in a different AZ most of the time. Most traffic is on the consuming side, because a topic has many consumers. This cross-AZ traffic can be about half the cost of the platform.\n\nMake the cluster rack-aware. Let consumers fetch from the closest replica, in the same AZ. Then reads stay in the zone. At first, do not change the producer and replication paths. The post says their cross-AZ cost is minimal and relatively small. The zone spread gives fault tolerance.",
+        "tradeoffs": "Reads from the closest replica need broker and consumer configuration and a Kafka version that supports it. Grab saw up to 500 ms more end-to-end latency. So its most latency-sensitive uses stayed on leader fetch. The saving is large, because consumer traffic grows with the number of consumers.",
         "wrongAnswers": [
-          "Collapse to a single AZ to avoid cross-AZ traffic, losing fault tolerance.",
-          "Assume producer traffic is the main cost and optimise that first.",
-          "Add more consumers without realising each one multiplies cross-AZ traffic."
+          "Use one AZ to avoid cross-AZ traffic. This loses fault tolerance.",
+          "Assume that producer traffic is the main cost and optimise it first.",
+          "Add more consumers and do not see that each one multiplies cross-AZ traffic."
         ],
         "teaches": "how",
         "diagram": "<svg viewBox=\"0 0 560 254\" role=\"img\" aria-labelledby=\"dg-eda-ex2-t\" class=\"dg\"><title id=\"dg-eda-ex2-t\">Kafka reads by default cross zones to the leader; rack-aware fetching reads from the closest replica in the same zone.</title><defs><marker id=\"dg-eda-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"24\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">DEFAULT: LEADER FETCH</text><rect x=\"14\" y=\"34\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"99\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"99\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in AZ A</text><rect x=\"376\" y=\"34\" width=\"170\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"461\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Partition leader</text><text x=\"461\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in another AZ</text><text x=\"14\" y=\"140\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">RACK-AWARE: CLOSEST REPLICA</text><rect x=\"14\" y=\"150\" width=\"170\" height=\"50\" class=\"dg-box\"/><text x=\"99\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"99\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in AZ A</text><rect x=\"376\" y=\"150\" width=\"170\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"461\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><text x=\"461\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in AZ A</text><path d=\"M184,59 L376,59\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-eda-ex2-a)\"/><text x=\"280\" y=\"50\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">cross-AZ read</text><path d=\"M184,175 L376,175\" class=\"dg-line\" marker-end=\"url(#dg-eda-ex2-a)\"/><text x=\"280\" y=\"166\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">same-AZ read</text><text x=\"280\" y=\"224\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Cross-AZ traffic can be about half the platform's cost</text><text x=\"280\" y=\"242\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Cost: up to 500 ms more end-to-end latency</text></svg>"
       }
     ],
     "next": {
-      "outcome": "After this you can choose where to go once you understand event-driven design.",
-      "body": "Event-driven systems lean on everything earlier in Messaging: Message Queues for the buffer and Publish-Subscribe for the fan-out. When a consumer falls behind or a producer is overwhelmed, Rate Limiting and Circuit Breakers protect the backbone. On the data side, the read models built from the stream are where Indexing and Search and Database Replication come back in."
+      "outcome": "After this you can choose where to go after you understand event-driven design.",
+      "body": "Event-driven systems use everything earlier in Messaging. Message Queues give the buffer and Publish-Subscribe gives the fan-out. If a consumer falls behind or a producer has too much load, Rate Limiting and Circuit Breakers protect the backbone. On the data side, the read models that consumers build from the stream use Indexing and Search and Database Replication again."
     }
   },
   "posts": [
@@ -262,58 +262,58 @@
       "company": "Grab",
       "verifiedOn": "2026-10-13",
       "published": "2020-01-06",
-      "ageNote": "From January 2020. It is here for a fundamental that has not changed: how an event-sourcing and stream-processing platform is structured, with pipelines as isolated tenants, idempotent replay, and explicit trade-offs between completeness, delay and cost. The specific figures, such as 300 billion events a week, and the Go-plugin implementation detail may well have changed since; the post itself describes the plan to move from Go plugins to plugins over RPC.",
+      "ageNote": "This post is from January 2020. It is here for a fundamental that is unchanged. It shows how to structure an event-sourcing and stream-processing platform. Pipelines are isolated tenants, and replay is idempotent. The platform makes clear trade-offs between completeness, delay and cost.\n\nThe specific figures, such as 300 billion events a week, and the Go-plugin detail can be out of date now. The post itself describes a plan to move from Go plugins to plugins over RPC.",
       "related": [
         "pub-sub",
         "message-queues"
       ],
       "digest": {
-        "problem": "Grab's Go backend teams kept hitting the same shape of problem: filter and map one stream into another, aggregate events into time windows and materialise them to databases, and generally process events reliably. Rather than every team reinventing this, the Coban team set out to build an event-sourcing platform with a stream-processing framework on top, similar in spirit to Netflix's Keystone, and scale it to Grab's event volume.",
-        "constraints": "The platform serves many teams at once, so it needs workload isolation, independent uptime guarantees per pipeline, and resource and cost accounting, which pushes it toward multi-tenancy. Pipelines need guarantees on uptime and data completeness, upper bounds on processing delay, alerting, and self-healing, and teams need to trade these off consciously against cost.",
+        "problem": "The Go backend teams of Grab met the same problem again and again. They filter and map one stream into another. They aggregate events into time windows and write them to databases. They must process events reliably.\n\nThe Coban team did not want each team to build this again. It built an event-sourcing platform with a stream-processing framework on top. The idea is like Keystone at Netflix. The team scaled it to the event volume of Grab.",
+        "constraints": "The platform serves many teams at the same time. It needs workload isolation, independent uptime guarantees for each pipeline, and accounting for resources and cost. For this reason, it uses multi-tenancy. Pipelines need guarantees for uptime and data completeness. They need upper limits on processing delay, alerts, and self-healing. Teams must choose between these and cost on purpose.",
         "walkthrough": [
           {
             "step": "Make the event log the source of truth",
-            "explanation": "Event sourcing stores changes as a sequence of immutable events that can be replayed, recomputed and queried for state at any time. The event log is a set of critical Kafka clusters that pipelines poll for incoming events."
+            "explanation": "Event sourcing stores changes as a sequence of immutable events. You can replay them, compute them again, and query the state at any time. The event log is a set of critical Kafka clusters. Pipelines poll them for new events."
           },
           {
             "step": "Run each pipeline as an isolated deployment",
-            "explanation": "Every pipeline is its own deployment with an identity, holding the domain logic and the orchestration the user defined through the Stream Processing Framework, and can connect to upstream and downstream sinks, including the event log itself."
+            "explanation": "Every pipeline is its own deployment with an identity. It holds the domain logic and the orchestration that the user defined in the Stream Processing Framework. It can connect to upstream and downstream sinks, such as the event log."
           },
           {
             "step": "Offer standard stream operators",
-            "explanation": "The framework provides filtering and mapping, windowed aggregation (sum, average, max, min), windowing (tumbling, sliding and session windows) and joins of two streams on a key within a window, so teams compose pipelines instead of building them."
+            "explanation": "The framework has filtering and mapping. It offers windowed aggregation (sum, average, max, min). It supports tumbling, sliding and session windows. It also joins two streams on a key in a window. Teams compose pipelines from these. They do not build them from the start."
           },
           {
             "step": "Give pipelines a metastore",
-            "explanation": "Some pipelines need storage for deduplication and for materialised results of time-windowed aggregations; these use clusters of ScyllaDB reached through the framework's interfaces."
+            "explanation": "Some pipelines need storage for deduplication and for the stored results of time-windowed aggregations. They use clusters of ScyllaDB. They reach them through the interfaces of the framework."
           },
           {
             "step": "Make reprocessing safe",
-            "explanation": "Deduplication lets pipelines idempotently reprocess data during rewinds and replays, and the platform offers processing guarantees within a time window for use cases such as sinking to datastores. A pipeline can be rewound a few hours through configuration."
+            "explanation": "Deduplication lets pipelines reprocess data idempotently during rewinds and replays. The platform offers processing guarantees inside a time window, for example for writes to datastores. You can rewind a pipeline a few hours through configuration."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-grab-plumb-t\" class=\"dg\"><title id=\"dg-grab-plumb-t\">Grab's Coban platform: Kafka clusters hold the event log; each stream-processing pipeline is an isolated deployment running filter, window, aggregate and join operators, using a ScyllaDB metastore for deduplication and windowed results, and can rewind to replay.</title><defs><marker id=\"dg-grab-plumb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"110\" width=\"110\" height=\"70\" class=\"dg-box dg-accent\"/><text x=\"69\" y=\"140\" class=\"dg-label\" text-anchor=\"middle\">Kafka</text><text x=\"69\" y=\"157\" class=\"dg-label\" text-anchor=\"middle\">event log</text><path d=\"M124,135 L186,100\" class=\"dg-line\" marker-end=\"url(#dg-grab-plumb-a)\"/><path d=\"M124,155 L186,200\" class=\"dg-line\" marker-end=\"url(#dg-grab-plumb-a)\"/><rect x=\"190\" y=\"70\" width=\"180\" height=\"52\" class=\"dg-box\"/><text x=\"280\" y=\"92\" class=\"dg-label\" text-anchor=\"middle\">Pipeline A (tenant)</text><text x=\"280\" y=\"110\" class=\"dg-label\" text-anchor=\"middle\">filter, window, aggregate</text><rect x=\"190\" y=\"176\" width=\"180\" height=\"52\" class=\"dg-box\"/><text x=\"280\" y=\"198\" class=\"dg-label\" text-anchor=\"middle\">Pipeline B (tenant)</text><text x=\"280\" y=\"216\" class=\"dg-label\" text-anchor=\"middle\">join on key in window</text><path d=\"M370,96 L430,130\" class=\"dg-line\" marker-end=\"url(#dg-grab-plumb-a)\"/><path d=\"M370,202 L430,166\" class=\"dg-line\" marker-end=\"url(#dg-grab-plumb-a)\"/><rect x=\"434\" y=\"120\" width=\"112\" height=\"56\" class=\"dg-box\"/><text x=\"490\" y=\"144\" class=\"dg-label\" text-anchor=\"middle\">ScyllaDB</text><text x=\"490\" y=\"161\" class=\"dg-label\" text-anchor=\"middle\">metastore</text><path d=\"M240,228 L240,260 L100,260 L100,180\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-grab-plumb-a)\"/><text x=\"300\" y=\"278\" class=\"dg-note\" text-anchor=\"middle\">rewind a few hours to replay; dedupe keeps it idempotent</text></svg>",
         "numbers": [
           {
             "value": "over 300 billion",
-            "meaning": "Events a week the platform was scaled to service"
+            "meaning": "Events a week that the team scaled the platform to handle"
           },
           {
             "value": "terabytes of data ingress each hour",
-            "meaning": "Data ingress the post says the streaming platform operates at"
+            "meaning": "Data ingress that the post says the streaming platform operates at"
           },
           {
             "value": "hundreds",
-            "meaning": "Pipelines the platform scaled to support, driving the need for multi-tenancy"
+            "meaning": "Pipelines that the platform scaled to support. This created the need for multi-tenancy"
           }
         ],
         "tradeoffs": {
           "chosen": "An event-sourcing platform with a reusable stream-processing framework, pipelines as isolated multi-tenant deployments, a ScyllaDB metastore, and idempotent rewind and replay.",
-          "rejected": "Go-only processing logic via Go plugins, which the post lists as a limitation it plans to move away from.",
-          "why": "Common event-processing patterns kept recurring across teams, so standardising scaffolding, configuration and deployment, with explicit processing guarantees, lets teams trade completeness against delay and cost consciously rather than each solving it alone. The post names a planned move from Go plugins to plugins over RPC, HashiCorp-style, to allow non-Go languages."
+          "rejected": "Processing logic only in Go through Go plugins. The post lists this as a limit that the team plans to move away from.",
+          "why": "The same event-processing patterns appeared in many teams. So the team standardised scaffolding, configuration and deployment, with clear processing guarantees. Teams can then choose between completeness, delay and cost on purpose. Each team does not solve it alone. The post names a planned move from Go plugins to plugins over RPC, as HashiCorp does. This allows languages other than Go."
         },
-        "failures": "The post is candid that correct processing has to be bought: pipelines must declare guarantees on uptime and completeness, bounds on delay, alerting and self-healing, and the platform exists partly because getting these right per team is hard. A stated limitation is that processing logic was tied to Go plugins, with a plan to move to plugins over RPC so other languages can be used.",
-        "takeaways": "Event sourcing plus a stream-processing framework turns ad hoc event handling into a platform: standard operators, isolated multi-tenant pipelines, a metastore for deduplication and windowed state, and idempotent replay. The hard parts are the guarantees, isolation and cost accounting around the happy path. The post is from 2020, so treat its figures as of 2020."
+        "failures": "The post states that correct processing has a price. Pipelines must declare guarantees for uptime and completeness, limits on delay, alerts and self-healing. The platform exists partly because each team finds it hard to get these right alone. The post states one limit. Go plugins limited the processing logic. The plan is to move to plugins over RPC, so the platform can support other languages.",
+        "takeaways": "Event sourcing and a stream-processing framework turn one-off handling of events into a platform. The platform offers standard operators, isolated multi-tenant pipelines, a metastore for deduplication and windowed state, and idempotent replay. The hard parts are the guarantees, the isolation and the cost accounting around the normal case. The post is from 2020. Treat its figures as of 2020."
       }
     },
     {
@@ -328,52 +328,52 @@
         "databases"
       ],
       "digest": {
-        "problem": "Zapier's Events API, a high-throughput Go service, published events straight to a large managed Kafka cluster in AWS. Producer latency would spike during security updates and cluster upgrades, which made Kafka a single point of failure: if it went down, critical events could be lost. The team introduced an outbox, which the post says was not the textbook pattern: each event is written to a local database first and shipped to Kafka afterwards.",
-        "constraints": "The delivery goal stayed at-least-once, as before. Zapier's relational database infrastructure was going through a transition, and the team did not want the events service coupled to that work. The service already let teams produce events to Kafka in Avro through a simple API, which the outbox had to preserve.",
+        "problem": "The Events API of Zapier is a Go service with high throughput. It published events directly to a large managed Kafka cluster in AWS. Producer latency increased during security updates and cluster upgrades. Kafka became a single point of failure. A Kafka outage put critical events at risk.\n\nThe team added an outbox. The post says this was not the textbook pattern. The service first writes each event to a local database. It ships the event to Kafka later.",
+        "constraints": "The delivery goal stayed at-least-once, as before. The relational database infrastructure of Zapier was in transition. The team did not want the events service to depend on that work. The service already let teams produce events to Kafka in Avro through a simple API. The outbox had to keep this.",
         "walkthrough": [
           {
             "step": "Write the event locally, not straight to Kafka",
-            "explanation": "After adopting the outbox, each event was written to a local SQLite table (on an EBS-backed volume attached to each Kubernetes StatefulSet pod) instead of being emitted to Kafka directly, so a Kafka blip no longer lost events."
+            "explanation": "With the outbox, the service writes each event to a local SQLite table. The table is on an EBS-backed volume attached to each Kubernetes StatefulSet pod. The service does not emit the event to Kafka directly. So a Kafka problem no longer lost events."
           },
           {
             "step": "Ship from the outbox separately",
-            "explanation": "Kafka emission happened later, only for rows that were successfully written to the outbox. An early version used a scheduled job that scanned the outbox for in-progress events and retried emitting them."
+            "explanation": "The service emitted to Kafka later. It emitted only the rows that it wrote to the outbox. An early version used a scheduled job. The job scanned the outbox for events in progress and tried to emit them again."
           },
           {
             "step": "Enable WAL for concurrency",
-            "explanation": "The default rollback journal mode gave immediate SQLITE_BUSY errors under concurrent reads and writes, so the team switched to write-ahead logging, which lets writers append while readers work on a stable snapshot."
+            "explanation": "The default mode, a rollback journal, gave SQLITE_BUSY errors at once when reads and writes ran at the same time. The team changed to write-ahead logging. Writers append to the log while readers use a stable snapshot."
           },
           {
             "step": "Shard the SQLite database",
-            "explanation": "One outbox could not take the event volume, so the main database was split into 50 files per pod, each with its own file, writer lock and WAL. Hashing picked the shard and spread writes, and the hash could later route related events to the same shard to preserve ordering."
+            "explanation": "One outbox was too small for the event volume. The team split the main database into 50 files for each pod. Each file has its own writer lock and WAL. A hash picked the shard and spread the writes. Later, the hash can send related events to the same shard to keep order."
           },
           {
             "step": "Lock per shard in the app",
-            "explanation": "Because two requests can still hash to the same file and SQLite allows only one writer per database, the team added a per-shard mutex in the service on top of the 50 shards, as SQLite recommends handling with application-level locks."
+            "explanation": "Two requests can still hash to the same file, and SQLite allows only one writer for each database. So the team added a mutex for each shard in the service, on top of the 50 shards. SQLite recommends application-level locks for this."
           },
           {
             "step": "Keep disk under control",
-            "explanation": "The EBS volume kept growing under heavy traffic, so they set journal_size_limit = 0 to truncate the WAL after a checkpoint, and used auto_vacuum = FULL plus a VACUUM on startup to compact the database files."
+            "explanation": "The EBS volume kept growing under heavy traffic. The team set journal_size_limit = 0 to truncate the WAL after a checkpoint. It used auto_vacuum = FULL and a VACUUM at startup to compact the database files."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-zapier-outbox-t\" class=\"dg\"><title id=\"dg-zapier-outbox-t\">Zapier's events service writes each event to a sharded local SQLite outbox (50 files per pod, each with its own WAL and a per-shard mutex) on an EBS volume, and a separate shipper emits successfully written rows to Kafka at-least-once; the team later moved away from this design.</title><defs><marker id=\"dg-zapier-outbox-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"118\" width=\"104\" height=\"56\" class=\"dg-box\"/><text x=\"66\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">Events API</text><text x=\"66\" y=\"159\" class=\"dg-label\" text-anchor=\"middle\">(Go)</text><path d=\"M118,146 L172,146\" class=\"dg-line\" marker-end=\"url(#dg-zapier-outbox-a)\"/><rect x=\"176\" y=\"96\" width=\"150\" height=\"100\" class=\"dg-box dg-accent\"/><text x=\"251\" y=\"120\" class=\"dg-label\" text-anchor=\"middle\">SQLite outbox</text><text x=\"251\" y=\"138\" class=\"dg-label\" text-anchor=\"middle\">50 shards / pod</text><text x=\"251\" y=\"156\" class=\"dg-label\" text-anchor=\"middle\">WAL + mutex</text><text x=\"251\" y=\"186\" class=\"dg-note\" text-anchor=\"middle\">on EBS</text><path d=\"M326,146 L380,146\" class=\"dg-line\" marker-end=\"url(#dg-zapier-outbox-a)\"/><rect x=\"384\" y=\"118\" width=\"90\" height=\"56\" class=\"dg-box\"/><text x=\"429\" y=\"150.5\" class=\"dg-label\" text-anchor=\"middle\">Shipper</text><path d=\"M474,146 L520,146\" class=\"dg-line\" marker-end=\"url(#dg-zapier-outbox-a)\"/><rect x=\"500\" y=\"118\" width=\"52\" height=\"56\" class=\"dg-box\"/><text x=\"526\" y=\"150.5\" class=\"dg-label\" text-anchor=\"middle\">Kafka</text><text x=\"300\" y=\"242\" class=\"dg-note\" text-anchor=\"middle\">write locally first, ship later: a Kafka blip no longer loses events</text><text x=\"300\" y=\"262\" class=\"dg-note\" text-anchor=\"middle\">at-least-once; the team later decided to move away from this design</text></svg>",
         "numbers": [
           {
             "value": "50",
-            "meaning": "SQLite shard files per pod the outbox was split into to take the write volume"
+            "meaning": "SQLite shard files for each pod. The team split the outbox into them to take the write volume"
           },
           {
             "value": "1 writer per database",
-            "meaning": "SQLite's limit, which forced a per-shard mutex on top of the 50 shards"
+            "meaning": "The limit of SQLite. It forced a mutex for each shard on top of the 50 shards"
           }
         ],
         "tradeoffs": {
-          "chosen": "A non-textbook outbox backed by local, sharded SQLite on EBS, with WAL, per-shard mutexes and aggressive vacuuming, shipping to Kafka at-least-once.",
-          "rejected": "Publishing directly to Kafka from the service, and (for the outbox store) a traditional RDS setup rather than local SQLite.",
-          "why": "Direct publishing made Kafka a single point of failure whose latency spikes during upgrades could lose critical events. Local SQLite gave a local durable buffer with no provisioned database or network hop, and kept the service out of the relational database transition. The post is explicit that this was not the textbook transactional outbox, and that the team has since decided to move away from it."
+          "chosen": "A non-textbook outbox on local, sharded SQLite on EBS, with WAL, a mutex for each shard and strong vacuuming. It ships to Kafka at-least-once.",
+          "rejected": "Direct publishing to Kafka from the service. For the outbox store, a traditional RDS setup and not local SQLite.",
+          "why": "Direct publishing made Kafka a single point of failure. Latency increases during upgrades put critical events at risk. Local SQLite gave a local durable buffer with no provisioned database and no network hop. It also kept the service out of the relational database transition. The post states that this was not the textbook transactional outbox. It also states that the team has since decided to move away from it."
         },
-        "failures": "The first version did not scale: one SQLite outbox gave immediate SQLITE_BUSY errors, fixed by WAL mode, then by sharding into 50 files, then by per-shard mutexes because SQLite still allows only one writer per file. The EBS volume grew under load until they tuned journal_size_limit, auto_vacuum and startup VACUUM. The honest headline is the ending: having run it in production, the team decided to move away from this approach.",
-        "takeaways": "Reliable publishing is the hard part of event-driven systems: publishing straight to Kafka made it a single point of failure for Zapier, and writing events to a local outbox first let it keep accepting them. But an outbox is not free, and a local-database outbox brings its own scaling pain (concurrency limits, sharding, disk growth). Weigh it against the failure it prevents, and be willing to walk it back, as Zapier did."
+        "failures": "The first version did not scale. One SQLite outbox gave SQLITE_BUSY errors at once. The team fixed this with WAL mode, then with 50 shard files, then with a mutex for each shard. SQLite still allows only one writer for each file. The EBS volume grew under load until the team tuned journal_size_limit, auto_vacuum and the VACUUM at startup.\n\nThe most honest part is the end. After years in production, the team decided to move away from this approach.",
+        "takeaways": "Reliable publishing is the hard part of event-driven systems. Direct publishing to Kafka made it a single point of failure for Zapier. A local outbox lets the service accept events while Kafka is down.\n\nBut an outbox has a cost. An outbox in a local database brings its own scaling problems: concurrency limits, sharding and disk growth. Compare it with the failure that it prevents. Be ready to remove it, as Zapier did."
       }
     },
     {
@@ -387,108 +387,108 @@
         "pub-sub"
       ],
       "digest": {
-        "problem": "Grab runs Kafka on AWS in one region across three availability zones, with clusters set up to be rack-aware so a topic's three replicas sit in three different AZs. By default Kafka clients talk only to the partition leader, which has a 67% chance of being in a different AZ, so the design generated large cross-AZ network traffic, billed under AWS's pricing. That cross-AZ traffic amounted to about half the total cost of Grab's Kafka platform.",
-        "constraints": "Fault tolerance requires replicas spread across AZs, so the AZ spread cannot be removed. The cost had to come down without collapsing to a single AZ. The fix had to work within AWS's cross-AZ traffic pricing and Kafka's replication model.",
+        "problem": "Grab runs Kafka on AWS in one region across three availability zones. The clusters are rack-aware, so the three replicas of a topic are in three different AZs. By default, Kafka clients talk only to the partition leader. It has a 67% chance to be in a different AZ. So the design caused much cross-AZ network traffic, and AWS bills for it. This cross-AZ traffic was about half of the total cost of the Kafka platform of Grab.",
+        "constraints": "Fault tolerance needs replicas in different AZs, so the team had to keep the AZ spread. The cost had to fall without a move to one AZ. The fix had to work with the AWS pricing for cross-AZ traffic and the replication model of Kafka.",
         "walkthrough": [
           {
             "step": "Find where the traffic is",
-            "explanation": "Cross-AZ traffic breaks into producing, replication and consuming. Producing crosses an AZ at most once per message, so it is minimal. Consuming is the bulk, because a topic has many consumers and, on average, two-thirds of them are in a different AZ from the leader."
+            "explanation": "Cross-AZ traffic has three parts: the producers, the replication and the consumers. Producers cross an AZ at most once for each message, so that part is minimal. Consumers are most of the traffic. A topic has many consumers. On average, two-thirds of them are in a different AZ from the leader."
           },
           {
             "step": "Let consumers read the closest replica",
-            "explanation": "Instead of every consumer reading from the leader, the target design has each consumer fetch from the replica in its own AZ, so most read traffic stays in-zone."
+            "explanation": "In the target design, each consumer fetches from the replica in its own AZ. It does not read from the leader. So most read traffic stays in the zone."
           },
           {
             "step": "Configure rack-awareness end to end",
-            "explanation": "Making this work requires rack-awareness and extra configuration on both the Kafka brokers and the consumers, so each consumer is matched to a same-AZ replica to fetch from."
+            "explanation": "This needs rack-awareness and extra configuration on the Kafka brokers and on the consumers. Each consumer then gets a replica in the same AZ to fetch from."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-grab-ztc-t\" class=\"dg\"><title id=\"dg-grab-ztc-t\">Grab's cross-AZ cost fix: by default consumers fetch from the partition leader, which is usually in another AZ, generating cross-AZ traffic for most of the many consumers; the target design makes consumers fetch from the replica in their own availability zone.</title><defs><marker id=\"dg-grab-ztc-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"150\" y=\"28\" class=\"dg-note\" text-anchor=\"middle\">Before: read the leader</text><text x=\"410\" y=\"28\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">After: read closest replica</text><rect x=\"40\" y=\"50\" width=\"112\" height=\"38\" class=\"dg-box dg-accent\"/><text x=\"96\" y=\"73.5\" class=\"dg-label\" text-anchor=\"middle\">leader AZ-a</text><rect x=\"40\" y=\"150\" width=\"112\" height=\"36\" class=\"dg-box\"/><text x=\"96\" y=\"172.5\" class=\"dg-label\" text-anchor=\"middle\">consumer AZ-b</text><rect x=\"40\" y=\"210\" width=\"112\" height=\"36\" class=\"dg-box\"/><text x=\"96\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">consumer AZ-c</text><path d=\"M96,150 L96,88\" class=\"dg-line\" marker-end=\"url(#dg-grab-ztc-a)\"/><path d=\"M108,210 L104,88\" class=\"dg-line\" marker-end=\"url(#dg-grab-ztc-a)\"/><text x=\"150\" y=\"120\" class=\"dg-note\" text-anchor=\"middle\">cross-AZ</text><rect x=\"300\" y=\"150\" width=\"112\" height=\"36\" class=\"dg-box\"/><text x=\"356\" y=\"172.5\" class=\"dg-label\" text-anchor=\"middle\">consumer AZ-b</text><rect x=\"420\" y=\"150\" width=\"110\" height=\"36\" class=\"dg-box\"/><text x=\"475\" y=\"172.5\" class=\"dg-label\" text-anchor=\"middle\">replica AZ-b</text><path d=\"M420,168 L412,168\" class=\"dg-line\" marker-end=\"url(#dg-grab-ztc-a)\"/><rect x=\"300\" y=\"210\" width=\"112\" height=\"36\" class=\"dg-box\"/><text x=\"356\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">consumer AZ-c</text><rect x=\"420\" y=\"210\" width=\"110\" height=\"36\" class=\"dg-box\"/><text x=\"475\" y=\"232.5\" class=\"dg-label\" text-anchor=\"middle\">replica AZ-c</text><path d=\"M420,228 L412,228\" class=\"dg-line\" marker-end=\"url(#dg-grab-ztc-a)\"/><text x=\"415\" y=\"278\" class=\"dg-note\" text-anchor=\"middle\">in-zone reads: no cross-AZ charge</text></svg>",
         "numbers": [
           {
             "value": "about 67%",
-            "meaning": "Chance the partition leader is in a different AZ from a client, under three-AZ rack-awareness"
+            "meaning": "Chance that the partition leader is in a different AZ from a client, with rack-awareness across three AZs"
           },
           {
             "value": "half of the total cost",
-            "meaning": "Share of the total cost of Grab's Kafka platform that cross-AZ traffic amounted to"
+            "meaning": "Share of the total cost of the Kafka platform of Grab that cross-AZ traffic was"
           },
           {
             "value": "two-thirds",
-            "meaning": "On the consuming side, cross-AZ traffic can occur as many times as there are consumers, which the post puts on average at two-thirds of the number of consumers"
+            "meaning": "On the consuming side, cross-AZ traffic can happen as many times as there are consumers. The post puts this on average at two-thirds of the number of consumers"
           },
           {
             "value": "25% drop",
-            "meaning": "Fall in cross-AZ traffic after three months of closest-replica fetch, compared with December's average, in the post's Impact section; consumption volume was roughly stable and cost follows traffic linearly"
+            "meaning": "Fall in cross-AZ traffic after three months of closest-replica fetch, compared with the average of December, in the Impact section of the post. Consumption volume was about stable and cost follows traffic in a straight line"
           },
           {
             "value": "up to 500 ms",
-            "meaning": "Extra end-to-end latency seen after enabling closest-replica fetch, from the post's Caveats section"
+            "meaning": "Extra end-to-end latency after closest-replica fetch was on, from the Caveats section of the post"
           }
         ],
         "tradeoffs": {
-          "chosen": "Keep three replicas across three AZs for fault tolerance, but let consumers fetch from the closest same-AZ replica to cut cross-AZ read traffic.",
-          "rejected": "The default of every consumer reading from the partition leader, and (implicitly) reducing AZ spread to avoid cross-AZ traffic.",
-          "why": "The AZ spread is needed for fault tolerance, so it stays; the saving comes from the consuming side, which dominates cross-AZ traffic because a topic has many consumers. Closest-replica fetch keeps most read traffic in-zone while preserving the replica layout."
+          "chosen": "Keep three replicas in three AZs for fault tolerance. Let consumers fetch from the closest replica in the same AZ to cut cross-AZ read traffic.",
+          "rejected": "The default, where every consumer reads from the partition leader. Also, implicitly, a smaller AZ spread to avoid cross-AZ traffic.",
+          "why": "Fault tolerance needs the AZ spread, so it stays. The gain comes from the consumers. It is most of the cross-AZ traffic, because a topic has many consumers. Closest-replica fetch keeps most read traffic in the zone and keeps the replica layout."
         },
-        "failures": "The post frames the default design's weakness plainly: communicating only with the leader means about 67% of client traffic crosses an AZ, and with many consumers per topic the consuming side alone was about half the platform's cost. Enabling closest-replica fetch is not automatic; it needs rack-awareness and extra configuration on both brokers and consumers. The post does report a measured result: after three months, cross-AZ traffic was down 25% against December's average, with consumption volume roughly stable. The same section lists the costs: up to 500 ms more end-to-end latency, so the most latency-sensitive uses stayed on leader fetch; consumers still read from a broker that has been demoted for maintenance, so they must retry on connection errors; and load follows where consumers sit, which skewed broker load across zones.",
-        "takeaways": "Running the event backbone has a cost that is easy to miss: cross-AZ network traffic, dominated by consumers reading a far leader, can be about half the bill. Fetching from the closest replica keeps reads in-zone without giving up cross-AZ fault tolerance. The lesson generalises: at scale, the economics of the messaging layer are a design concern from the start."
+        "failures": "The post states the weakness of the default design clearly. Clients talk only to the leader, so about 67% of client traffic crosses an AZ. With many consumers for each topic, the consuming side alone was about half the cost of the platform. Closest-replica fetch is not automatic. It needs rack-awareness and extra configuration on the brokers and the consumers.\n\nThe post reports a measured result. After three months, cross-AZ traffic was down 25% against the average of December, and consumption volume was about stable. The same section lists the costs.\n\nEnd-to-end latency rose by up to 500 ms, so the most latency-sensitive uses stayed on leader fetch. Consumers still read from a broker that the team demoted for maintenance, so they must retry on connection errors. Load follows the place of the consumers. This skewed broker load across zones.",
+        "takeaways": "The event backbone has a cost that is easy to miss. Cross-AZ network traffic can be about half the bill. Consumers that read from a far leader cause most of it. If consumers fetch from the closest replica, reads stay in the zone and fault tolerance across AZs stays. The lesson applies in general. At scale, the cost of the messaging layer is a design concern from the start."
       }
     }
   ],
-  "comparison": "All three posts are about the same backbone, an append-only event log on Kafka, but they answer three different questions, so read them as architecture, then delivery, then economics rather than as three versions of one story. Grab's Plumbing At Scale is about the architecture: how to turn recurring event processing into an event-sourcing platform with a stream-processing framework, isolated multi-tenant pipelines, and idempotent replay. Zapier's outbox post is about getting events onto that backbone reliably in the first place, and Grab's zero-traffic-cost post is about what it costs to run the backbone once it carries everything.\n\nWhere they diverge is in the hard problem each one owns. Grab's platform post owns processing guarantees and multi-tenancy: letting many teams trade completeness against delay and cost on shared infrastructure. Zapier owns the broker-outage problem: publishing straight to Kafka made it a single point of failure, so it writes each event to a local outbox first, and is honest that its SQLite implementation hit concurrency and disk limits and was ultimately walked back. Grab's cost post owns the cloud bill: by default consumers read a leader that is usually in another AZ, so cross-AZ traffic became about half the platform cost until consumers were pointed at the closest replica.\n\nThe evidence is correspondingly different. Grab's platform post gives scale (over 300 billion events a week, terabytes an hour, hundreds of pipelines) but few delivery guarantees; it is a 2020 post, so treat its figures as of then. Zapier gives mechanism and a candid failure arc rather than throughput numbers (50 SQLite shards per pod, per-shard mutexes, a decision to move away). Grab's cost post gives the economic figures that the other two leave out (about 67% of client traffic crossing an AZ, consuming traffic about half the bill) and a measured result: cross-AZ traffic down 25% after three months, at the price of up to 500 ms more latency. Together they say event-driven design is three concerns that each need their own answer.",
+  "comparison": "All three posts are about the same backbone, an append-only event log on Kafka. But they answer three different questions. Read them as architecture, then delivery, then cost. They are not three versions of one story. Plumbing At Scale from Grab is about architecture. It shows how to turn repeated event processing into an event-sourcing platform. The platform has a stream-processing framework, isolated multi-tenant pipelines, and idempotent replay. The outbox post from Zapier is about how to put events on that backbone reliably. The zero-traffic-cost post from Grab is about the cost to run the backbone when it carries everything.\n\nEach post owns a different hard problem. The platform post from Grab owns processing guarantees and multi-tenancy. Many teams trade completeness against delay and cost on shared infrastructure. Zapier owns the broker-outage problem. Direct publishing to Kafka made it a single point of failure. So Zapier writes each event to a local outbox first. The post states that its SQLite version met limits for concurrency and disk, and that the team decided to move away from it. The cost post from Grab owns the cloud bill. By default, consumers read a leader that is usually in another AZ. So cross-AZ traffic became about half the cost of the platform. The fix was to point consumers at the closest replica.\n\nThe evidence is also different. The platform post from Grab gives scale: over 300 billion events a week, terabytes an hour, and hundreds of pipelines. It gives few delivery guarantees. It is a 2020 post, so treat its figures as of 2020. Zapier gives a mechanism and the story of a failure. It does not give throughput numbers. It gives 50 SQLite shards for each pod, a mutex for each shard, and a decision to move away. The cost post from Grab gives the cost figures that the other two posts leave out. About 67% of client traffic crosses an AZ, and traffic from consumers is about half the bill. It also gives a measured result: cross-AZ traffic fell by 25% after three months, with up to 500 ms more latency. Together they show that event-driven design has three concerns, and each needs its own answer.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 358\" role=\"img\" aria-labelledby=\"dg-eda-cmp-t\" class=\"dg\"><title id=\"dg-eda-cmp-t\">Three lanes on one Kafka backbone: Grab owns processing and multi-tenancy, Zapier owns the broker outage, and Grab owns the cloud bill.</title><defs><marker id=\"dg-eda-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GRAB, Plumbing At Scale: processing guarantees</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Many teams share</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one backbone</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Isolated pipelines,</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">idempotent replay</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Over 300 billion</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">events a week</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">ZAPIER: getting events onto the log</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Publishing to Kafka</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">was a single point</text><text x=\"92\" y=\"193.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">of failure</text><path d=\"M170,173 L202,173\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Write to a local</text><text x=\"280\" y=\"185.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">outbox first</text><path d=\"M358,173 L390,173\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"66\" class=\"dg-box\"/><text x=\"468\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">SQLite hit limits,</text><text x=\"468\" y=\"185.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">outbox walked back</text><path d=\"M14,222 L546,222\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"248\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">GRAB, zero traffic cost: running the log</text><rect x=\"14\" y=\"262\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cross-AZ traffic was</text><text x=\"92\" y=\"299.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">about half the cost</text><path d=\"M170,287 L202,287\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"202\" y=\"262\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumers read the</text><text x=\"280\" y=\"299.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">closest replica</text><path d=\"M358,287 L390,287\" class=\"dg-line\" marker-end=\"url(#dg-eda-cmp-a)\"/><rect x=\"390\" y=\"262\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"283.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Cross-AZ down 25%,</text><text x=\"468\" y=\"299.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">up to 500 ms more</text><text x=\"280\" y=\"344\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Three concerns, each needs its own answer</text>",
   "glossary": [
     {
       "term": "Event",
-      "definition": "A record of a fact that already happened, named in the past tense, that any number of services may react to."
+      "definition": "A record of a fact that already happened. Its name is in the past tense. Any number of services can react to it."
     },
     {
       "term": "Event-driven architecture",
-      "definition": "A design where services communicate by publishing and reacting to events instead of calling each other directly."
+      "definition": "A design where services publish events and react to events. They do not call each other directly."
     },
     {
       "term": "Event sourcing",
-      "definition": "Storing state as a sequence of immutable events, so state can be rebuilt by replaying the log and rewound to reprocess."
+      "definition": "A way to store state as a sequence of immutable events. You can rebuild state if you replay the log, and rewind it to process again."
     },
     {
       "term": "Event log",
-      "definition": "The durable, ordered, append-only record of events that acts as the source of truth."
+      "definition": "The durable, ordered, append-only record of events. It is the source of truth."
     },
     {
       "term": "Transactional outbox",
-      "definition": "Writing an event into an outbox table in the same transaction as the state change, then shipping it to the log separately, so the two never disagree."
+      "definition": "A service writes an event to an outbox table in the same transaction as the state change. It sends the event to the log later. So the two never disagree."
     },
     {
       "term": "Dual-write problem",
-      "definition": "The risk that writing to the database and publishing to the broker as two steps succeeds on one and fails on the other, losing or inventing events.",
+      "definition": "The risk that comes from two writes, one to the database and one to the broker. One can succeed and the other can fail. Then the system loses or invents events.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-eda-gl-dwp-t\" class=\"dg\"><title id=\"dg-eda-gl-dwp-t\">The dual-write problem: a service writes to the database, which succeeds, then publishes to the broker, which fails, so the two disagree and an event is lost.</title><defs><marker id=\"dg-eda-gl-dwp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"110\" height=\"50\" class=\"dg-box\"/><text x=\"69\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Service</text><text x=\"69\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">two steps</text><rect x=\"270\" y=\"8\" width=\"132\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"336\" y=\"24.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><text x=\"336\" y=\"40.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">write</text><rect x=\"270\" y=\"62\" width=\"132\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"336\" y=\"78.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Broker</text><text x=\"336\" y=\"94.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">publish</text><path d=\"M124,45 L197,45 L197,28 L270,28\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-dwp-a)\"/><path d=\"M124,65 L197,65 L197,82 L270,82\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-eda-gl-dwp-a)\"/><text x=\"414\" y=\"32\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">step 1 succeeds</text><text x=\"414\" y=\"86\" class=\"dg-note-accent\" text-anchor=\"start\" font-size=\"11\">step 2 fails</text></svg>"
     },
     {
       "term": "Projection or read model",
-      "definition": "A view a consumer builds from the event stream, such as a materialised table, index or aggregate, that can be rebuilt by replaying."
+      "definition": "A view that a consumer builds from the event stream, such as a table, an index or an aggregate. You can rebuild it if you replay the log."
     },
     {
       "term": "Replay",
-      "definition": "Rewinding a consumer to an earlier point in the log and reprocessing, to rebuild a view or recover from a bug.",
+      "definition": "A step that rewinds a consumer to an earlier point in the log and processes again. It rebuilds a view or recovers from a bug.",
       "diagram": "<svg viewBox=\"0 0 560 104\" role=\"img\" aria-labelledby=\"dg-eda-gl-rp-t\" class=\"dg\"><title id=\"dg-eda-gl-rp-t\">Replay: a consumer rewinds from the newest event in the log back to an earlier event and reprocesses from there.</title><defs><marker id=\"dg-eda-gl-rp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"10\" width=\"68\" height=\"34\" class=\"dg-box\"/><text x=\"48\" y=\"31.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event 1</text><rect x=\"130\" y=\"10\" width=\"68\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"164\" y=\"31.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event 2</text><rect x=\"246\" y=\"10\" width=\"68\" height=\"34\" class=\"dg-box\"/><text x=\"280\" y=\"31.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event 3</text><rect x=\"362\" y=\"10\" width=\"68\" height=\"34\" class=\"dg-box\"/><text x=\"396\" y=\"31.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event 4</text><rect x=\"478\" y=\"10\" width=\"68\" height=\"34\" class=\"dg-box\"/><text x=\"512\" y=\"31.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event 5</text><path d=\"M82,27 L130,27\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><path d=\"M198,27 L246,27\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><path d=\"M314,27 L362,27\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><path d=\"M430,27 L478,27\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><rect x=\"470\" y=\"66\" width=\"76\" height=\"30\" class=\"dg-box\"/><text x=\"508\" y=\"85.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><path d=\"M512,66 L512,44\" class=\"dg-line\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><path d=\"M470,81 L164,81 L164,44\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-eda-gl-rp-a)\"/><text x=\"317\" y=\"98\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">rewind to an earlier point and reprocess</text></svg>"
     },
     {
       "term": "Idempotent consumer",
-      "definition": "A consumer for which handling the same event twice has the same effect as once, needed because delivery is at-least-once."
+      "definition": "A consumer for which two handlings of the same event have the same effect as one. Delivery of at-least-once makes this necessary."
     },
     {
       "term": "Stream processing",
-      "definition": "Transforming the event stream with operators such as filter, map, windowed aggregation and join."
+      "definition": "A way to change the event stream with operators such as filter, map, windowed aggregation and join."
     },
     {
       "term": "Eventual consistency",
-      "definition": "The property that readers converge on the producer's state some time after the event is published, not instantly."
+      "definition": "Readers reach the state of the producer some time after the producer publishes the event, not at once."
     }
   ],
   "mistakes": [
-    "Publishing the event in a step separate from the database commit. The two can disagree, so a committed change may emit no event or a rolled-back change may emit one; a transactional outbox ties them together.",
-    "Treating events as commands aimed at a known receiver. That re-couples the producer to its consumers; an event should state a fact and let any number of readers interpret it, so new reactions can be added without touching the producer.",
-    "Assuming exactly-once delivery and in-order, instant processing. Delivery is at-least-once so consumers must be idempotent, order holds only within a partition, and the system is eventually consistent rather than finished when the producer returns."
+    "You publish the event in a step separate from the database commit. The two can disagree. A committed change can emit no event, or a rolled-back change can emit one. A transactional outbox connects them.",
+    "You treat events as commands for a known receiver. This couples the producer to its consumers again. An event must state a fact. Any number of readers can interpret it. Then teams can add new reactions and not change the producer.",
+    "You assume exactly-once delivery and instant processing in order. Delivery is at-least-once, so consumers must be idempotent. Order holds only inside a partition. The system is eventually consistent. It is not finished when the producer returns."
   ]
 }

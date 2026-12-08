@@ -3,28 +3,28 @@
   "title": "Time, Clocks and Consistency",
   "group": "Data",
   "interviewRelevance": "common",
-  "concept": "Machines in a distributed system do not share a clock. Each has a quartz clock that drifts and is nudged back toward true time over a network, so two machines can disagree about which of two events came first. Systems answer in three ways: bound the clock error and wait it out, count events instead of seconds, or choose a weaker consistency level that does not need an exact order. The consistency models are the names for what a read is allowed to return.",
+  "concept": "Machines in a distributed system do not share a clock. Each machine has a quartz clock that drifts. A network protocol moves the clock back toward true time. Two machines can therefore disagree about which of two events came first.\n\nSystems answer in three ways. They bound the clock error and wait it out. They count events instead of seconds. Or they choose a weaker consistency level that needs no exact order. The consistency models are the names for what a read can return.",
   "prerequisites": [
     "distributed-transactions"
   ],
   "summary": {
     "points": [
-      "Two machines' clocks always differ by a small unknown error, so comparing their timestamps cannot reliably order events that happen close together.",
-      "Meta shrank that error by moving from ntpd to chrony and then to PTP with hardware timestamps, and hands out a window of uncertainty, not one time.",
-      "With a window, a system can wait out the uncertainty before acting, which orders operations without asking several replicas.",
-      "Facebook measured that stronger consistency would change only a tiny share of reads, and in a 2019 Atlas sample most MongoDB operations used cheaper defaults.",
-      "Logical clocks and CRDTs avoid physical time entirely, at the price of ordering only causally related events or only data that merges cleanly."
+      "The clocks of two machines always differ by a small unknown error. A comparison of their timestamps cannot reliably order events that happen close together.",
+      "Meta cut that error. It moved from ntpd to chrony and then to PTP with hardware timestamps. It gives out a window of uncertainty, not one time.",
+      "With a window, a system can wait out the uncertainty before it acts. This orders operations without a question to several replicas.",
+      "Facebook measured that stronger consistency changes only a tiny share of reads. In a 2019 Atlas sample, most MongoDB operations used cheaper defaults.",
+      "Logical clocks and CRDTs do not use physical time. They order only events with a cause, or only data that merges cleanly."
     ],
     "figures": [
       {
         "postId": "ptp-meta-2022",
         "row": 0,
-        "label": "Early PTP showed a roughly 100x performance difference over NTP for commit-wait reads"
+        "label": "Early PTP showed a difference of about 100x in performance over NTP for commit-wait reads"
       },
       {
         "postId": "existential-facebook-2015",
         "row": 0,
-        "label": "0.0004% of vertex reads would differ under linearizability"
+        "label": "0.0004% of vertex reads differ from a linearizable system"
       },
       {
         "postId": "mongodb-tunable-2019",
@@ -33,55 +33,55 @@
       }
     ]
   },
-  "thirtySeconds": "Machines do not share a clock. Each quartz clock drifts and is nudged by a time protocol, so two machines can disagree about which event came first. I bound the clock error and wait it out, count events with a Lamport clock, or pick a weaker consistency level that needs no exact order. Timing a function with the time-of-day clock is risky, since a sync can step it backwards. Meta's 2020 post says its work moving from ntpd to chrony improved accuracy from 10 ms to 100 µs.",
+  "thirtySeconds": "Machines do not share a clock. Each quartz clock drifts and a time protocol corrects it, so two machines can disagree about which event came first. I bound the clock error and wait it out. Or I count events with a Lamport clock, or I pick a weaker level that needs no exact order. A time-of-day clock is risky for timing a function, because a sync can step it backwards. Meta's 2020 post says that its move from ntpd to chrony improved accuracy from 10 ms to 100 µs.",
   "prerequisiteReasons": {
-    "distributed-transactions": "Distributed transactions need an agreed order of commits, so you should know why that order matters before seeing how clocks and consistency levels help or hurt."
+    "distributed-transactions": "Distributed transactions need an agreed order of commits. Learn why this order matters before you see how clocks and consistency levels help or hurt."
   },
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why comparing timestamps from two machines is unsafe and name the three ways systems cope.",
-      "body": "On one machine, the order of events is whatever that machine's clock and CPU say. Once data lives on several machines, questions such as which write came last, or whether this read sees that write, depend on comparing times taken on different machines.\n\nThat comparison is weaker than it looks. Each machine has a cheap quartz clock that runs a little fast or slow, and a time protocol over the network keeps nudging it back toward true time. The correction is never exact, because the network delay is not known and is not always the same in both directions. Two timestamps that are close together can therefore be in the wrong order, and a rule such as \"the newest timestamp wins\" can quietly keep the older write.\n\nThere are three ways out. Bound the clock error and wait it out, so an order is safe once the uncertainty has passed. Stop using seconds and count events, which orders only what is causally connected. Or accept a weaker consistency level, where a read may be slightly stale, and decide per kind of data how stale is acceptable. The systems on this page use all three, and the posts put numbers on what each one costs.",
+      "outcome": "After this you can explain why a comparison of timestamps from two machines is unsafe and name the three ways systems cope.",
+      "body": "On one machine, the clock and the CPU of that machine decide the order of events. When data lives on several machines, some questions depend on a comparison of times from different machines. Which write came last? Does this read see that write?\n\nThis comparison is weaker than it looks. Each machine has a cheap quartz clock that runs a little fast or slow. A time protocol on the network regularly moves it back toward true time. The correction is never exact, because the network delay is unknown and is not always the same in both directions. Two timestamps that are close together can be in the wrong order. A rule such as \"the newest timestamp wins\" can quietly keep the older write.\n\nThere are three ways out. First, bound the clock error and wait it out. An order is safe when the uncertainty is over. Second, stop to use seconds and count events. This orders only events that have a cause.\n\nThird, accept a weaker consistency level, where a read can be slightly stale. Then decide for each kind of data how stale is acceptable. The systems on this page use all three, and the posts give numbers for the cost of each.",
       "diagram": "<svg viewBox=\"0 0 560 225\" role=\"img\" aria-labelledby=\"dg-tc-why-t\" class=\"dg\"><title id=\"dg-tc-why-t\">Why timestamps from two machines are unsafe: a fast clock stamps a write t1, a slower clock stamps a later write t2, t2 comes out smaller, and newest timestamp wins keeps the older write.</title><defs><marker id=\"dg-tc-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M90,56 L90,217\" class=\"dg-line dg-dashed\"/><rect x=\"30.0\" y=\"8\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"90\" y=\"26\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Machine A</text><text x=\"90\" y=\"43\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fast clock</text><path d=\"M280,56 L280,217\" class=\"dg-line dg-dashed\"/><rect x=\"220.0\" y=\"8\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"280\" y=\"26\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Machine B</text><text x=\"280\" y=\"43\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">slower clock</text><path d=\"M470,56 L470,217\" class=\"dg-line dg-dashed\"/><rect x=\"410.0\" y=\"8\" width=\"120\" height=\"44\" class=\"dg-box\"/><text x=\"470\" y=\"26\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Newest</text><text x=\"470\" y=\"43\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">timestamp wins</text><path d=\"M90,92 L470,92\" class=\"dg-line\" marker-end=\"url(#dg-tc-why-a)\"/><text x=\"185\" y=\"86\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">write, stamp t1</text><path d=\"M280,128 L470,128\" class=\"dg-line\" marker-end=\"url(#dg-tc-why-a)\"/><text x=\"375\" y=\"122\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">later write, stamp t2</text><text x=\"462\" y=\"160\" class=\"dg-note\" text-anchor=\"end\" font-size=\"11\">t2 is smaller than t1</text><text x=\"462\" y=\"186\" class=\"dg-note\" text-anchor=\"end\" font-size=\"11\">the older write is kept</text></svg>"
     },
     "mentalModel": {
-      "outcome": "After this you can picture a timestamp as a range of possible true times and say when two events can be ordered by clock alone.",
-      "body": "Think of every timestamp as a range, not a point. A clock reading says the true time is somewhere around here, and the width of the range is how wrong the clock might be. Two events can be ordered by time only when their ranges do not overlap. When they overlap, the clocks cannot tell you which came first.\n\nThat gives three levers. Make the ranges narrower with better clocks and better network hardware, which is the work Meta describes. Wait until the ranges stop overlapping before you act on an order, which is called a commit-wait. Or skip physical time and build the order from messages, so that a reply is always after the message it answers.\n\nConsistency models sit on top of this. Linearizability means every operation looks as if it happened at one instant between its start and its end, so a read never returns something older than a write that already finished. Weaker models, such as reading your own writes, keeping order within a session, or eventual consistency, give up part of that promise in return for fewer round trips and better availability.",
+      "outcome": "After this you can picture a timestamp as a range of possible true times and say when a clock alone can order two events.",
+      "body": "Think of every timestamp as a range, not a point. A clock reading says that the true time is somewhere near this value. The width of the range is the possible error of the clock. Time can order two events only when their ranges do not overlap. When the ranges overlap, the clocks cannot tell you which event came first.\n\nThis gives three levers. First, make the ranges narrower with better clocks and better network hardware. This is the work that Meta describes. Second, wait until the ranges stop to overlap before you act on an order. This wait is a commit-wait. Third, skip physical time and build the order from messages, so that a reply is always after the message that it answers.\n\nConsistency models sit on top of this. Linearizability means that every operation looks as if it happened at one instant between its start and its end. A read never returns data older than a write that already finished. Weaker models give up part of this promise. Examples are read-your-writes, order within a session, and eventual consistency. In return they need fewer round trips and give better availability.",
       "diagram": "<svg viewBox=\"0 0 560 240\" role=\"img\" aria-labelledby=\"dg-tcc-model-t\" class=\"dg\"><title id=\"dg-tcc-model-t\">Two pairs of events drawn as ranges on a true-time axis. When the ranges overlap, the order is unknown. When the first range ends before the second begins, the first event is safely earlier.</title><defs><marker id=\"dg-tcc-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"24\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">Ranges overlap: either event could be first</text><rect x=\"60\" y=\"34\" width=\"200\" height=\"22\" class=\"dg-box\"/><circle cx=\"160\" cy=\"45\" r=\"3\" class=\"dg-dot\"/><rect x=\"180\" y=\"64\" width=\"200\" height=\"22\" class=\"dg-box dg-accent\"/><circle cx=\"280\" cy=\"75\" r=\"3\" class=\"dg-dot-accent\"/><text x=\"270\" y=\"49\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">event one</text><text x=\"390\" y=\"79\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">event two</text><text x=\"12\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">Ranges do not overlap: event one is safely earlier</text><rect x=\"60\" y=\"136\" width=\"160\" height=\"22\" class=\"dg-box\"/><circle cx=\"140\" cy=\"147\" r=\"3\" class=\"dg-dot\"/><rect x=\"270\" y=\"166\" width=\"160\" height=\"22\" class=\"dg-box dg-accent\"/><circle cx=\"350\" cy=\"177\" r=\"3\" class=\"dg-dot-accent\"/><text x=\"230\" y=\"151\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">event one</text><text x=\"440\" y=\"181\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">event two</text><path d=\"M12,212 L548,212\" class=\"dg-line\" marker-end=\"url(#dg-tcc-model-a)\"/><text x=\"548\" y=\"206\" class=\"dg-note\" text-anchor=\"end\" font-size=\"12\">true time</text><text x=\"12\" y=\"232\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">dot = what the clock says, bar = where the true time could be</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can follow a clock from drift to a safe ordering, and say what a window of uncertainty, a logical clock and a CRDT each add.",
+      "outcome": "After this you can follow a clock from drift to a safe order. You can say what a window of uncertainty, a logical clock and a CRDT each add.",
       "steps": [
         {
           "step": "Every clock drifts",
-          "explanation": "A quartz crystal counts time, but its frequency varies with manufacturing and temperature, so one clock runs a little fast and another a little slow. That rate error is drift, and the difference between two clocks at one moment is skew. Left alone, skew grows."
+          "explanation": "A quartz crystal counts time. Its frequency changes with manufacture and temperature, so one clock runs a little fast and another a little slow. This rate error is drift. The difference between two clocks at one moment is skew. Skew grows if nobody corrects it."
         },
         {
           "step": "A time protocol estimates the offset",
-          "explanation": "An NTP client exchanges four timestamps with a server and estimates how far its clock is from the server's, assuming the network delay is the same in both directions. That assumption is the weak point. The client then speeds up or slows down its clock to close a small error, or steps it to close a large one. The estimate is only an estimate, a point Meta's NTP post makes by measuring the real error with separate equipment."
+          "explanation": "An NTP client exchanges four timestamps with a server. It estimates its offset from the server and assumes that the network delay is the same in both directions. This assumption is the weak point.\n\nThe client speeds up or slows down its clock to close a small error. It steps the clock to close a large error. The offset is only an estimate. The NTP post of Meta shows this with a measurement of the real error on separate equipment."
         },
         {
           "step": "Better hardware shrinks the error",
-          "explanation": "Stamping packets in the network card instead of in software removes the unpredictable delay of the operating system. PTP, a protocol built around those hardware timestamps and around switches that report the delay they add, goes further. Across Meta's two posts the error falls from milliseconds with ntpd, to hundreds of microseconds with chrony (a newer program that does the same clock-syncing job as ntpd, the long-standing NTP program), to windows of hundreds of nanoseconds with PTP."
+          "explanation": "A network card that stamps packets removes the unpredictable delay of the operating system. PTP uses these hardware timestamps and switches that report their delay.\n\nIn the two posts of Meta, the error falls in three steps. ntpd gives milliseconds. chrony gives hundreds of microseconds. PTP gives windows of hundreds of nanoseconds. chrony is a newer program for the same job as ntpd."
         },
         {
           "step": "Report a window, not a time",
-          "explanation": "A careful time service does not return now. It returns an earliest and a latest time that contain the true time with a stated confidence, and the application decides what to do with the range. Meta's fbclock works this way, and so does the TrueTime service behind Spanner, which the CAP Theorem topic covers."
+          "explanation": "A careful time service does not return the current time. It returns an earliest and a latest time. The true time is inside this range with a stated confidence. The application decides what to do with the range. The fbclock of Meta works this way. The TrueTime service that Spanner uses works this way too, and the CAP Theorem topic covers it."
         },
         {
           "step": "Wait out the window",
-          "explanation": "Before telling a client that a write is done, or before answering a read at a given timestamp, the system waits until the window has passed. After that wait, any later operation, even on another machine, gets a later time. The pause is as long as the window, so a narrower window means a shorter pause."
+          "explanation": "Before the system tells a client that a write is done, it waits until the window passes. The same wait applies to a read at a given timestamp. After the wait, any later operation gets a later time, even on another machine. A narrower window gives a shorter pause."
         },
         {
           "step": "With no bound, count events",
-          "explanation": "A Lamport clock is a counter. Each node adds one for every event and, on receiving a message, moves to one more than the larger of its own counter and the one in the message. If one event could have caused another, the first gets the smaller number. Vector clocks keep a counter per node, which also lets them tell that two events were concurrent. Neither says anything about wall-clock time."
+          "explanation": "A Lamport clock is a counter. Each node adds one for every event. A node that gets a message moves to one more than the larger counter.\n\nIf one event can cause another, the first gets the smaller number. A vector clock keeps one counter for each node. It can also show that two events were concurrent. Neither clock shows wall-clock time."
         },
         {
           "step": "Choose how fresh each read must be",
-          "explanation": "A linearizable read costs waiting or round trips to a quorum, so many systems let each operation choose. MongoDB exposes this as write concern and read concern per operation. A write concern sets how many nodes must hold a write before it is acknowledged. A read concern chooses between data that is committed to a majority and so will not be rolled back, and newer data that might still be rolled back. In the 4.0 releases the paper studied, the default read concern, local, returned the node's own data, which might be rolled back, and the default write concern, w:1, needed only one node to hold the write. The paper's usage sample shows how often teams kept these cheaper defaults."
+          "explanation": "A linearizable read costs time to wait or round trips to a quorum, so many systems let each operation choose. MongoDB offers write concern and read concern for each operation. A write concern sets how many nodes must hold a write before the acknowledgement. A read concern chooses the kind of data a read returns.\n\nMajority data has a commit on a majority of nodes, so a rollback cannot remove it. The paper studied the 4.0 releases. There the default read concern was local, which can return data that a rollback removes. The default write concern was w:1, which needs only one node to hold the write. The usage sample shows how often teams kept these cheaper defaults."
         },
         {
           "step": "Merge instead of ordering: CRDTs",
-          "explanation": "A CRDT, a conflict-free replicated data type, is built so that replicas can apply updates in any order, and even twice, and still reach the same state, because its merge rule is commutative and associative (the order and grouping of updates do not matter) and idempotent (applying an update twice changes nothing). Counters and sets are common examples. Replicas never wait for each other, which gives strong eventual consistency, but it only suits data whose merge you can define, and a last-writer-wins register still silently drops a concurrent update."
+          "explanation": "A CRDT is a conflict-free replicated data type. Replicas can apply its updates in any order, and even twice, and still reach the same state. Its merge rule is commutative and associative, so the order and the grouping of updates do not matter. The rule is also idempotent, so an update that applies twice changes nothing.\n\nCounters and sets are common examples. Replicas never wait for each other. This gives strong eventual consistency. It suits only data with a merge that you can define. A last-writer-wins register still drops a concurrent update without a warning."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 180\" role=\"img\" aria-labelledby=\"dg-tcc-how-t\" class=\"dg\"><title id=\"dg-tcc-how-t\">Five steps from a drifting clock to a safe order: a drifting quartz clock, sync with a time server, a time plus error window, waiting out the window, then an order that is safe to use. A dashed branch says that without a usable bound, logical clocks count events instead.</title><defs><marker id=\"dg-tcc-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"24\" width=\"100\" height=\"56\" class=\"dg-box\"/><text x=\"62\" y=\"48.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Drifting</text><text x=\"62\" y=\"64.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">quartz clock</text><path d=\"M112,52 L124,52\" class=\"dg-line\" marker-end=\"url(#dg-tcc-how-a)\"/><rect x=\"124\" y=\"24\" width=\"100\" height=\"56\" class=\"dg-box\"/><text x=\"174\" y=\"48.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sync with</text><text x=\"174\" y=\"64.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a time server</text><path d=\"M224,52 L236,52\" class=\"dg-line\" marker-end=\"url(#dg-tcc-how-a)\"/><rect x=\"236\" y=\"24\" width=\"100\" height=\"56\" class=\"dg-box\"/><text x=\"286\" y=\"48.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Time plus</text><text x=\"286\" y=\"64.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">error window</text><path d=\"M336,52 L348,52\" class=\"dg-line\" marker-end=\"url(#dg-tcc-how-a)\"/><rect x=\"348\" y=\"24\" width=\"100\" height=\"56\" class=\"dg-box\"/><text x=\"398\" y=\"48.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Wait out</text><text x=\"398\" y=\"64.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the window</text><path d=\"M448,52 L460,52\" class=\"dg-line\" marker-end=\"url(#dg-tcc-how-a)\"/><rect x=\"460\" y=\"24\" width=\"88\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"504\" y=\"48.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Order is</text><text x=\"504\" y=\"64.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">safe to use</text><path d=\"M286,80 L286,108\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-tcc-how-a)\"/><rect x=\"100\" y=\"108\" width=\"372\" height=\"46\" class=\"dg-box dg-dashed\"/><text x=\"286\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">No usable bound on the error?</text><text x=\"286\" y=\"143.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Count events instead: logical clocks</text></svg>"
@@ -91,127 +91,127 @@
       "steps": [
         {
           "step": "The symptom",
-          "explanation": "A user changes a display name and reloads. The write went to the leader, but the read is served by a replica in another region that has not received it yet, so the old name appears. Meta's PTP post calls this a violation of linearizability, because the read returned something older than a write that had already finished."
+          "explanation": "A user changes a display name and reloads the page. The write went to the leader. A replica in another region serves the read before it receives the write, so the old name appears. The PTP post of Meta calls this a violation of linearizability. The read returned data older than a write that already finished."
         },
         {
           "step": "The expensive fix",
-          "explanation": "Send the read to several replicas and take the majority answer. It is correct, but every read now costs extra work and waits on a network round trip between replicas."
+          "explanation": "Send the read to several replicas and take the majority answer. This is correct. Every read now costs extra work and waits on a network round trip between replicas."
         },
         {
           "step": "The clock fix, write side",
-          "explanation": "The leader gives the write a timestamp T from its clock, waits out its window of uncertainty, and acknowledges. The acknowledgement carries T."
+          "explanation": "The leader gives the write a timestamp T from its clock. It waits out its window of uncertainty and then sends the acknowledgement. The acknowledgement carries T."
         },
         {
           "step": "The clock fix, read side",
-          "explanation": "The next read carries a read timestamp no earlier than T. The replica holds the read until it has applied every write up to that time plus the window, and then answers from its own data. No other replica is asked."
+          "explanation": "The next read carries a read timestamp of T or later. The replica holds the read until it applies every write up to that time plus the window. Then it answers from its own data. It asks no other replica."
         },
         {
           "step": "Why the window size matters",
-          "explanation": "The hold lasts as long as the replica needs to catch up, plus the window. A window of several milliseconds is paid on every such read. A window of hundreds of nanoseconds almost disappears. In Meta's comparison of commit-wait reads, an early PTP setup was roughly 100x better than its NTP setup."
+          "explanation": "The hold lasts as long as the replica needs to catch up, plus the window. A window of several milliseconds costs time on every such read. A window of hundreds of nanoseconds almost disappears. In the comparison of commit-wait reads at Meta, an early PTP setup was about 100x better than the NTP setup."
         },
         {
           "step": "The cheaper alternative",
-          "explanation": "For many fields exact freshness is not worth even that. A like count can lag. A per-session token gives read-your-writes without a tight clock, which the Start from zero page shows with Azure Cosmos DB. In the MongoDB paper's 2019 sample of Atlas nodes (Atlas is MongoDB's hosted database service), most operations used the weaker defaults."
+          "explanation": "For many fields, exact freshness is not worth even this cost. A like count can lag. A token for each session gives read-your-writes without a tight clock. The Start from zero page shows this with Azure Cosmos DB. In the 2019 sample of Atlas nodes in the MongoDB paper, most operations used the weaker defaults. Atlas is the hosted database service of MongoDB."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 270\" role=\"img\" aria-labelledby=\"dg-tcc-example-t\" class=\"dg\"><title id=\"dg-tcc-example-t\">A write and a later read with a timestamp. The client writes to the leader, which picks a timestamp T, waits out the clock window and acknowledges. The leader replicates to a replica. The client then reads from the replica with a time after T, and the replica holds the read until it has caught up to T plus the window before answering.</title><defs><marker id=\"dg-tcc-example-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"8\" width=\"100\" height=\"28\" class=\"dg-box\"/><text x=\"70\" y=\"26.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"230\" y=\"8\" width=\"100\" height=\"28\" class=\"dg-box\"/><text x=\"280\" y=\"26.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Leader</text><rect x=\"440\" y=\"8\" width=\"100\" height=\"28\" class=\"dg-box\"/><text x=\"490\" y=\"26.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><path d=\"M70,36 L70,264\" class=\"dg-line dg-dashed\"/><path d=\"M280,36 L280,264\" class=\"dg-line dg-dashed\"/><path d=\"M490,36 L490,264\" class=\"dg-line dg-dashed\"/><path d=\"M70,64 L280,64\" class=\"dg-line\" marker-end=\"url(#dg-tcc-example-a)\"/><text x=\"175\" y=\"56\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">1. write x = 2</text><rect x=\"205\" y=\"74\" width=\"150\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"90.7\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">Pick timestamp T,</text><text x=\"280\" y=\"105.7\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"12\">wait out the window</text><path d=\"M280,140 L490,140\" class=\"dg-line\" marker-end=\"url(#dg-tcc-example-a)\"/><text x=\"385\" y=\"132\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">2. replicate x = 2 at T</text><path d=\"M280,162 L70,162\" class=\"dg-line\" marker-end=\"url(#dg-tcc-example-a)\"/><text x=\"175\" y=\"154\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">3. ok</text><path d=\"M70,196 L490,196\" class=\"dg-line\" marker-end=\"url(#dg-tcc-example-a)\"/><text x=\"240\" y=\"188\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">4. read x at a time after T</text><rect x=\"420\" y=\"206\" width=\"140\" height=\"36\" class=\"dg-box dg-accent\"/><text x=\"490\" y=\"220.7\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"11\">Hold read until</text><text x=\"490\" y=\"235.7\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"11\">T plus the window</text><path d=\"M490,258 L70,258\" class=\"dg-line\" marker-end=\"url(#dg-tcc-example-a)\"/><text x=\"280\" y=\"250\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">5. x = 2</text></svg>"
     },
-    "mistakesOutcome": "After this you can spot the three most common ways teams misuse clocks and consistency settings.",
+    "mistakesOutcome": "After this you can spot the three most common ways that teams misuse clocks and consistency settings.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-tcc-mist-t\" class=\"dg\"><title id=\"dg-tcc-mist-t\">Three clock and consistency mistakes: ordering by wall-clock time, timing a function with the time-of-day clock, and trusting a sync daemon&#x27;s estimate or a strong-or-eventual switch.</title><defs><marker id=\"dg-tcc-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Order across machines by</text><text x=\"134\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">wall clock, newest wins</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Never asked how far apart</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the clocks can be</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Time a function with the</text><text x=\"134\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">time-of-day clock</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A sync correction can step it</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">backwards mid-measurement</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Trust a daemon&#x27;s estimate;</text><text x=\"134\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">strong-or-eventual switch</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Meta measured real errors;</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">MongoDB: each op chooses</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mist-a)\"/></svg>",
     "checkOutcome": "After this you can test yourself on clock error, windows, logical clocks and consistency levels.",
     "quiz": [
       {
-        "question": "Two servers stamp two writes with their own clocks, and the stamps are very close together. Why can the write with the lower stamp still have happened later?",
+        "question": "Two servers stamp two writes with their own clocks. The stamps are very close together. Why can the write with the lower stamp still be the later write?",
         "options": [
-          "Timestamps are rounded to the nearest second before they are stored",
-          "Databases sort timestamps as text, which orders some of them wrongly",
+          "The system rounds timestamps to the nearest second before it stores them",
+          "Databases sort timestamps as text, which puts some of them in the wrong order",
           "Each clock is off by a different small amount, and the gap between the stamps can be smaller than that error",
-          "A server's clock stops running while it waits on the network"
+          "The clock of a server stops while it waits on the network"
         ],
         "correct": 2,
-        "why": "Quartz clocks drift and synchronisation leaves an error of its own, so two stamps closer together than that error cannot be put in a reliable order. Meta's NTP post measured the real offset of ntpd spreading across 13 ms in its lab.",
+        "why": "Quartz clocks drift and synchronisation leaves its own error. Two stamps that are closer than that error cannot have a reliable order. The NTP post of Meta measured the real offset of ntpd. In the lab it spread across 13 ms.",
         "wrong": [
-          "Stamps are not rounded to whole seconds, and rounding would not explain a wrong order between two different machines.",
-          "Timestamps sort correctly as numbers. The trouble is the clocks that produced them, not how they are sorted.",
+          "Systems do not round stamps to whole seconds. Even if they did, this does not explain a wrong order between two different machines.",
+          "Timestamps sort correctly as numbers. The problem is in the clocks that made them, not in the sort.",
           "",
           "Clocks keep running while a server waits. The error comes from drift and from imperfect correction."
         ],
         "teaches": "why"
       },
       {
-        "question": "In the picture where each timestamp is a range of possible true times, when can you safely say one event happened before another?",
+        "question": "In the picture where each timestamp is a range of possible true times, when can you safely say that one event happened before another?",
         "options": [
-          "When the first event's range ends before the second event's range begins",
-          "When the first event's timestamp is lower than the second event's timestamp",
-          "When both events were stamped by the same time server, whatever the ranges",
+          "When the range of the first event ends before the range of the second event begins",
+          "When the timestamp of the first event is lower than the timestamp of the second event",
+          "When the same time server stamped both events, whatever the ranges",
           "When the two ranges overlap by less than half of their width, which is close enough"
         ],
         "correct": 0,
-        "why": "If the two ranges do not overlap, every possible true time for the first event is earlier than every possible true time for the second, so the order is certain.",
+        "why": "If the two ranges do not overlap, the first event is earlier than the second event at every possible true time. The order is certain.",
         "wrong": [
           "",
-          "A lower reading is only the middle of a range. With overlapping ranges the true order can be the other way round.",
-          "Two machines served by the same server still end up with different small errors, so their ranges can still overlap.",
-          "A partial overlap still leaves both orders possible. There is no safe amount of overlap."
+          "A lower reading is only the middle of a range. If the ranges overlap, the true order can be the other way round.",
+          "Two machines with the same server still have different small errors, so their ranges can overlap.",
+          "A partial overlap leaves both orders possible. No amount of overlap is safe."
         ],
         "teaches": "model"
       },
       {
-        "question": "A time service returns an earliest and a latest time instead of one time. What should a system do with that window before it promises an order?",
+        "question": "A time service returns an earliest and a latest time instead of one time. What must a system do with that window before it promises an order?",
         "options": [
-          "Take the midpoint of the window and treat it as the exact time, since that is the best single guess",
+          "Take the midpoint of the window and use it as the exact time, because it is the best single guess",
           "Store only the start of the window and ignore the end",
-          "Send the window back to the time server so it can correct its own clock",
-          "Wait until the window has passed before treating the event as ordered"
+          "Send the window back to the time server so that it can correct its own clock",
+          "Wait until the window passes before it treats the event as ordered"
         ],
         "correct": 3,
-        "why": "Waiting out the window, the commit-wait, guarantees that any later operation gets a later time. Meta's PTP post describes blocking a read until the read timestamp plus the window of uncertainty.",
+        "why": "The wait for the window, the commit-wait, guarantees that any later operation gets a later time. The PTP post of Meta describes how a read blocks until the read timestamp plus the window of uncertainty.",
         "wrong": [
-          "The midpoint throws away the uncertainty the window reports, which brings back the wrong-order problem.",
-          "Ignoring the end of the window hides how late the true time could be.",
-          "The window is the output of the sync process, not a request for the server to fix anything.",
+          "The midpoint throws away the uncertainty that the window reports. This brings back the problem of the wrong order.",
+          "If you ignore the end of the window, you hide how late the true time can be.",
+          "The window is the output of the sync process. It is not a request for the server to fix anything.",
           ""
         ],
         "teaches": "how"
       },
       {
-        "question": "A user saves a change and the next page load shows the old value because the read hit a lagging replica. According to Meta's PTP post, how does precise time avoid asking many replicas?",
+        "question": "A user saves a change. The next page load shows the old value because the read hit a lagging replica. In the PTP post of Meta, how does precise time avoid the need to ask many replicas?",
         "options": [
           "Send each read to every replica and wait for a majority of them to agree",
-          "Give the read a timestamp and hold it at the replica until the replica has caught up to that time plus the window",
-          "Keep the read result in a client cache for ever, so a second read never reaches a replica",
-          "Send every write to the replica twice, so one copy is sure to arrive in time"
+          "Give the read a timestamp and hold it at the replica until the replica catches up to that time plus the window",
+          "Keep the read result in a client cache for ever, so that a second read never reaches a replica",
+          "Send every write to the replica twice, so that one copy arrives in time"
         ],
         "correct": 1,
-        "why": "With trustworthy timestamps the replica can simply wait until it is up to date for the read's time, which saves the extra reads and the round trip that a quorum needs.",
+        "why": "With trustworthy timestamps, the replica can wait until it is up to date for the time of the read. This saves the extra reads and the round trip that a quorum needs.",
         "wrong": [
-          "That is the quorum approach the post describes as costing extra resources and a long round trip, which timestamps are meant to avoid.",
+          "This is the quorum approach. The post says that it costs extra resources and a long round trip. Timestamps avoid this cost.",
           "",
-          "A cache that never expires would serve stale data to everyone, so it makes the staleness problem worse.",
-          "Sending a write twice does not tell the replica when a read is safe to answer."
+          "A cache that never expires gives stale data to everyone. It makes the staleness problem worse.",
+          "If the client sends a write twice, the replica still does not know when a read is safe to answer."
         ],
         "teaches": "example"
       },
       {
         "question": "A job times a function with the time-of-day clock and sometimes reports a negative duration. What is the likely cause and the fix?",
         "options": [
-          "The disk is full, so free some space before timing the function again",
+          "The disk is full, so free some space before you time the function again",
           "Logical clocks run backwards on loaded machines, so switch to vector clocks everywhere",
           "The sync daemon stepped the clock, so measure elapsed time with a monotonic clock",
           "The time zone changed during the run, so record all durations in local time"
         ],
         "correct": 2,
-        "why": "When NTP corrects a large error it steps the time-of-day clock, so it can jump forward or backward in the middle of a measurement. A monotonic clock only moves forward and is meant for elapsed time on one machine.",
+        "why": "When NTP corrects a large error, it steps the time-of-day clock. The clock can jump forward or backward in the middle of a measurement. A monotonic clock only moves forward. Use it for elapsed time on one machine.",
         "wrong": [
-          "Disk space has no effect on what a clock returns.",
-          "Logical clocks are counters that never run backwards, and they are not used to time a function.",
+          "Disk space has no effect on the value of a clock.",
+          "Logical clocks are counters that never run backwards. Nobody uses them to time a function.",
           "",
-          "Time zones are offsets applied for display. They do not make a clock move backwards."
+          "Time zones are offsets for display. They do not make a clock move backwards."
         ],
         "teaches": "mistakes"
       },
       {
-        "question": "In the MongoDB paper's sample of Atlas deployments, which behaviour did most operations use?",
+        "question": "In the sample of Atlas deployments in the MongoDB paper, which behaviour did most operations use?",
         "options": [
           "The defaults: local reads and w:1 writes",
           "Majority reads and majority writes, because users prefer safety",
@@ -219,81 +219,81 @@
           "Snapshot reads with w:2 writes, to balance safety and speed"
         ],
         "correct": 0,
-        "why": "Local reads were 99.60% of reads and the default w:1 was 79.17% of writes. The authors conclude that users generally accept the defaults, and they note the counts are low because the nodes had just restarted.",
+        "why": "Local reads were 99.60% of reads. The default w:1 was 79.17% of writes. The authors conclude that users generally accept the defaults. They note that the counts are low because the nodes restarted recently.",
         "wrong": [
           "",
-          "Majority was 0.13% of reads and 15.86% of writes. Users say they would like it but move to weaker levels when it feels slow.",
+          "Majority was 0.13% of reads and 15.86% of writes. Users say that they want it, but they move to weaker levels when it feels slow.",
           "Linearizable reads were under 0.01% of reads in the table.",
-          "Snapshot reads were under 0.01% of reads in the table, so they were not the common choice."
+          "Snapshot reads were under 0.01% of reads in the table. They were not the common choice."
         ],
         "teaches": "how"
       },
       {
-        "question": "Facebook measured that 0.0004% of vertex reads (reads of a single item in Facebook's social graph) would differ under linearizability, and MongoDB found most users keep the weaker defaults. What do the two sources suggest together?",
+        "question": "Facebook measured that 0.0004% of vertex reads differ from the result of a linearizable system. A vertex read is a read of a single item in the social graph of Facebook. MongoDB found that most users keep the weaker defaults. What do the two sources suggest together?",
         "options": [
           "Strong consistency is not worth the cost in any system, because the measurements show that anomalies are too rare to matter anywhere",
           "Weaker consistency produces visible errors on a large share of reads",
-          "Clock error has no effect on either system, so time synchronisation can be ignored",
-          "Weaker levels often show anomalies rarely enough that teams accept them, but each team still has to check its own data"
+          "Clock error has no effect on either system, so teams can ignore time synchronisation",
+          "Weaker levels often show anomalies so rarely that teams accept them, but each team must still check its own data"
         ],
         "correct": 3,
-        "why": "Both sources show weaker levels working well in practice, and both give reasons: failovers are rare (MongoDB), or writes are rare and requests stay local (Facebook). Both are samples, one from Facebook's graph in 2015 and one from Atlas, so they do not prove the same rate for another system.",
+        "why": "Both sources show that weaker levels work well in practice, and both give reasons. MongoDB says that failovers are rare. Facebook says that writes are rare and requests stay local. Both are samples, one from the Facebook graph in 2015 and one from Atlas. They do not prove the same rate for another system.",
         "wrong": [
-          "The Facebook paper says its numbers measure the benefit of stronger consistency, and some applications still need it, so the sources do not say it is never worth paying for.",
-          "A rate of 0.0004% is small, not large, and MongoDB users mostly accept the defaults.",
-          "Facebook widened every interval by 35 ms for clock skew, so clock error clearly mattered to the measurement itself.",
+          "The Facebook paper says that its numbers measure the benefit of stronger consistency. Some applications still need it. The sources do not say that it is never worth the cost.",
+          "A rate of 0.0004% is small, not large. MongoDB users mostly accept the defaults.",
+          "Facebook widened every interval by 35 ms for clock skew, so clock error clearly mattered to the measurement.",
           ""
         ],
         "teaches": "model"
       }
     ],
-    "postsOutcome": "After this you can describe how Meta cut clock error, how Facebook measured stale reads, and how MongoDB lets teams choose per operation.",
-    "differOutcome": "After this you can say what the four sources share, where they diverge and how strong each one's evidence is.",
-    "exercisesOutcome": "After this you can fix an ordering bug caused by clocks, pick a read-your-writes design and plan for a bigger clock wait.",
+    "postsOutcome": "After this you can describe how Meta cut clock error, how Facebook measured stale reads, and how MongoDB lets teams choose for each operation.",
+    "differOutcome": "After this you can say what the four sources share, where they differ and how strong the evidence of each one is.",
+    "exercisesOutcome": "After this you can fix an ordering bug that clocks cause, pick a read-your-writes design and plan for a bigger clock wait.",
     "exercises": [
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-tcc-ex1-sk-t\" class=\"dg\"><title id=\"dg-tcc-ex1-sk-t\">Model answer: stop ordering by wall-clock time across machines; the database leader gives each update a version number, or each update names the version it was based on and is rejected if that version is no longer current.</title><defs><marker id=\"dg-tcc-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"18\" width=\"150\" height=\"44\" class=\"dg-box\"/><text x=\"89\" y=\"44.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">App server 1</text><rect x=\"14\" y=\"78\" width=\"150\" height=\"44\" class=\"dg-box\"/><text x=\"89\" y=\"104.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">App server 2</text><rect x=\"205\" y=\"18\" width=\"150\" height=\"104\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"58.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database leader</text><text x=\"280\" y=\"74.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">assigns the order:</text><text x=\"280\" y=\"90.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">version per update</text><rect x=\"396\" y=\"18\" width=\"150\" height=\"44\" class=\"dg-box\"/><text x=\"471\" y=\"36.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Accepted: new</text><text x=\"471\" y=\"52.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">version number</text><rect x=\"396\" y=\"78\" width=\"150\" height=\"44\" class=\"dg-box\"/><text x=\"471\" y=\"96.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stale base version:</text><text x=\"471\" y=\"112.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">rejected, retry</text><path d=\"M164,40 L205,40\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex1-sk-a)\"/><path d=\"M164,100 L205,100\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex1-sk-a)\"/><path d=\"M355,40 L396,40\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex1-sk-a)\"/><path d=\"M355,100 L396,100\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex1-sk-a)\"/><text x=\"280\" y=\"150\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">concurrent edits that must both be kept: vector clock, then merge or ask the user</text><text x=\"280\" y=\"174\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">last-write-wins is simplest but silently drops one update</text></svg>",
-        "prompt": "A profile service resolves two updates to the same profile by keeping the one with the newest wall-clock timestamp from the app server that handled it. Users report that an older edit sometimes wins. Why does it happen and what do you change?",
-        "answer": "The two app servers have different small clock errors, so an edit made later on a slower clock can get the lower timestamp and lose. Stop ordering by wall-clock time across machines. Have one place assign the order, such as the database leader giving each update a version number, or make each update say which version it was based on and reject it if that version is no longer current. If concurrent edits must both be kept, record them with a vector clock and merge or ask the user.",
-        "tradeoffs": "A single place to assign versions adds a hop and a bottleneck, and a compare-and-set rejects some updates that then need a retry. Last-write-wins is simplest, but with clocks that can differ it silently drops one update.",
+        "prompt": "A profile service resolves two updates to the same profile. It keeps the update with the newest wall-clock timestamp from the app server that handled it. Users report that an older edit sometimes wins. Why does this happen? What do you change?",
+        "answer": "The two app servers have different small clock errors. An edit that a slower clock stamps later can get the lower timestamp and lose. Do not order by wall-clock time across machines. Let one place assign the order, for example the database leader that gives each update a version number. Or let each update name the version that it is based on, and reject it if that version is no longer current. If the system must keep concurrent edits, record them with a vector clock and merge them or ask the user.",
+        "tradeoffs": "One place that assigns versions adds a hop and sends every version request to one machine. A compare-and-set rejects some updates, and they need a retry. Last-write-wins is the simplest. If clocks can differ, it drops one update without a warning.",
         "wrongAnswers": [
-          "Run NTP more often. That narrows the error but cannot reduce it to zero, so close timestamps can still be misordered.",
-          "Add a few milliseconds to every timestamp. It shifts all clocks the same way and fixes nothing between two machines.",
-          "Switch to a bigger timestamp type. Resolution is not the problem, accuracy is."
+          "Run NTP more often. This narrows the error but cannot reduce it to zero, so close timestamps can still be in the wrong order.",
+          "Add a few milliseconds to every timestamp. This shifts all clocks the same way and fixes nothing between two machines.",
+          "Switch to a bigger timestamp type. Resolution is not the problem. Accuracy is the problem."
         ],
         "teaches": "why"
       },
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-tcc-ex2-sk-t\" class=\"dg\"><title id=\"dg-tcc-ex2-sk-t\">Model answer: after a write the client keeps a session token saying how far the data advanced; later reads go to any replica that has reached that point, or wait or retry elsewhere, giving read-your-writes for that user only.</title><defs><marker id=\"dg-tcc-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client writes</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Write returns a</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">token: how far the</text><text x=\"280\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">data advanced</text><path d=\"M164,45 L205,45\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex2-sk-a)\"/><rect x=\"14\" y=\"140\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Later read</text><text x=\"89\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">carries the token</text><rect x=\"205\" y=\"140\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"169.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica that has</text><text x=\"280\" y=\"185.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reached that point</text><rect x=\"396\" y=\"140\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Or wait / retry</text><text x=\"471\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">on another</text><text x=\"471\" y=\"193.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">replica</text><path d=\"M280,86 L280,113 L89,113 L89,140\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex2-sk-a)\"/><path d=\"M164,165 L205,165\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex2-sk-a)\"/><path d=\"M355,173 L396,173\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex2-sk-a)\"/><text x=\"280\" y=\"232\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">read-your-writes for that user only; no tight clocks needed</text></svg>",
-        "prompt": "A profile service has a leader in one region and replicas in two others. A user must always see their own edits after saving, but other users may see them a moment later. Choose between a quorum read, a timestamped read that waits, and a session token, and say what you would build.",
-        "answer": "Use a session token. After a write the client keeps a token that says how far the data had advanced, and later reads go to any replica that has reached that point, or wait for it or retry elsewhere. This gives read-your-writes for that user only, which is all the requirement asks for, and it needs no tight clocks. A timestamped read that waits gives a stronger guarantee for everyone but needs a bounded clock window on every replica. A quorum read works but adds an extra round trip to every read.",
-        "tradeoffs": "A session token does not help a user who switches devices unless the token travels with them, and other users can see old data for a while. The timestamped read protects every reader but ties your latency to the clock window and replication lag.",
+        "prompt": "A profile service has a leader in one region and replicas in two other regions. A user must always see their own edits after a save. Other users can see them a moment later. Choose between a quorum read, a timestamped read that waits, and a session token. Say what you build.",
+        "answer": "Use a session token. After a write, the client keeps a token that says how far the data advanced. Later reads go to any replica that reached that point. If a replica did not, the read waits or tries another replica. This gives read-your-writes for that user only, which is all that this case needs.\n\nIt needs no tight clocks. A timestamped read that waits gives a stronger guarantee for everyone, but it needs a bounded clock window on every replica. A quorum read works but adds an extra round trip to every read.",
+        "tradeoffs": "A session token does not help a user who changes device, unless the token travels with the user. Other users can see old data for a time. The timestamped read protects every reader but ties your latency to the clock window and the replication lag.",
         "wrongAnswers": [
-          "Use linearizable reads everywhere. It is correct but pays the cost for every reader, though only the author needs the guarantee.",
-          "Read from the leader for every request. It works but removes the point of having regional replicas.",
-          "Retry the read until the value changes. The client cannot know what the new value should be, so it cannot tell when to stop."
+          "Use linearizable reads everywhere. This is correct but every reader pays the cost, and only the author needs the guarantee.",
+          "Read from the leader for every request. This works but removes the purpose of the regional replicas.",
+          "Retry the read until the value changes. The client cannot know what the new value must be, so it cannot tell when to stop."
         ],
         "teaches": "example"
       },
       {
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 330\" role=\"img\" aria-labelledby=\"dg-tcc-ex3-sk-t\" class=\"dg\"><title id=\"dg-tcc-ex3-sk-t\">Model answer: first check whether the clock window or replication causes the latency; shrink the window with hardware timestamps, closer time sources and a precision protocol, hold less during the wait, move staleness-tolerant data to a weaker level, and test under 10x load.</title><defs><marker id=\"dg-tcc-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"185\" y=\"20\" width=\"190\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Window or replication</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">causes the latency?</text><rect x=\"14\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shrink the window:</text><text x=\"89\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hardware stamps,</text><text x=\"89\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">closer time sources</text><rect x=\"205\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hold less during</text><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the wait: release</text><text x=\"280\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">what needs no stamp</text><rect x=\"396\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Tolerates stale</text><text x=\"471\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reads: move to a</text><text x=\"471\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">weaker level</text><path d=\"M245,70 L245,90 L89,90 L89,110\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/><path d=\"M280,70 L280,110\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/><path d=\"M315,70 L315,90 L471,90 L471,110\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/><rect x=\"205\" y=\"236\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"257.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Test at 10x load,</text><text x=\"280\" y=\"273.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">do not assume it</text><text x=\"280\" y=\"289.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">scales linearly</text><path d=\"M89,176 L89,198 L245,198 L245,236\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/><path d=\"M280,176 L280,236\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/><path d=\"M471,176 L471,198 L315,198 L315,236\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ex3-sk-a)\"/></svg>",
-        "prompt": "Your database uses commit-wait with a clock window of several milliseconds. Write latency is acceptable today, but traffic is going up 10x and the same machines will hold locks while they wait. What can you change, and in what order?",
-        "answer": "First check how much of the latency is the window rather than replication. If the window dominates, shrink it: enable hardware timestamps, add time sources closer to the servers, and move from NTP-grade sync toward a precision protocol, as Meta's NTP and PTP posts did. Second, shorten the time anything is held during the wait, for example by releasing resources that do not depend on the timestamp. Third, move data that tolerates staleness to a weaker level, since the MongoDB data shows many teams accept it. Test the change under 10x load rather than assume the wait scales linearly.",
-        "tradeoffs": "Precision time needs new hardware, network support and monitoring, which Meta describes as years of work. Weaker levels save latency but push conflict handling and stale reads onto the application.",
+        "prompt": "Your database uses commit-wait with a clock window of several milliseconds. Write latency is acceptable today. Traffic will grow 10x, and the same machines will hold locks while they wait. What can you change, and in what order?",
+        "answer": "First, check how much of the latency is the window and how much is replication. If the window is the larger part, shrink it. Enable hardware timestamps and add time sources closer to the servers. Move from NTP-grade sync toward a precision protocol, as the NTP and PTP posts of Meta did.\n\nSecond, shorten the time that the system holds anything during the wait. For example, release resources that do not depend on the timestamp. Third, move data that tolerates staleness to a weaker level, because the MongoDB data shows that many teams accept it. Test the change under 10x load. Do not assume that the wait scales linearly.",
+        "tradeoffs": "Precision time needs new hardware, network support and monitoring. Meta describes this as years of work. Weaker levels save latency but give conflict handling and stale reads to the application.",
         "wrongAnswers": [
-          "Remove the wait. Without it, a later operation can get an earlier time, which breaks the ordering the system exists to give.",
-          "Add more app servers. The wait is set by clock error, so more servers do not make it shorter.",
-          "Lower the window by trusting the sync daemon's own error estimate. Meta shows those estimates can be far from the measured error."
+          "Remove the wait. Then a later operation can get an earlier time. This breaks the order that the system exists to give.",
+          "Add more app servers. Clock error sets the wait, so more servers do not make it shorter.",
+          "Lower the window and trust the error estimate of the sync daemon. Meta shows that these estimates can be far from the measured error."
         ],
         "teaches": "how"
       }
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on clocks and consistency.",
-      "body": "Time and consistency touch everything that copies data. Revisit Replication and the CAP Theorem with these clocks in mind, and read Consensus to see how a group can agree on an order without trusting clocks at all. The CAP Theorem topic covers Spanner, which uses a bounded clock to order commits."
+      "body": "Time and consistency touch everything that copies data. Go back to Replication and the CAP Theorem with these clocks in mind. Read Consensus to see how a group can agree on an order without trust in clocks. The CAP Theorem topic covers Spanner, which uses a bounded clock to order commits."
     }
   },
   "posts": [
@@ -304,49 +304,49 @@
       "company": "Meta",
       "verifiedOn": "2026-10-17",
       "published": "2020-03-18",
-      "ageNote": "This is a March 2020 account of Meta's NTP service. Meta's 2022 PTP post, also on this page, describes PTP as the successor to NTP at Meta, so the NTP numbers describe the earlier setup. It stays because the lesson holds on any system: a daemon's own error estimate is not the real error until something independent measures it.",
+      "ageNote": "This is a March 2020 account of the NTP service of Meta. The 2022 PTP post of Meta, also on this page, describes PTP as the successor to NTP at Meta. The NTP numbers describe the earlier setup. The post stays because its lesson holds for any system. The error estimate of a daemon is not the real error until something independent measures it.",
       "digest": {
-        "problem": "Meta needed to know the true time difference between any two servers in a data centre, so that datastore writes would not mix up the order of transactions, and needed servers across many data centres synced to better than a millisecond. The ntpd service it ran was accurate to about 10 ms.",
-        "constraints": "A time daemon's offset estimate rests on assumptions: the network path is symmetric, the operating system sends a packet immediately after stamping it, and oscillator temperature and voltage are steady. Linux is not a real-time system, so a packet stamped in software may leave later. Leap seconds can make servers miss events if time jumps. Checking the result needed an independent measure of the true offset, which meant special hardware.",
+        "problem": "Meta needed to know the true time difference between any two servers in a data centre. Then datastore writes cannot mix up the order of transactions. It also needed servers in many data centres that sync to better than a millisecond. The ntpd service of Meta was accurate to about 10 ms.",
+        "constraints": "The offset estimate of a time daemon rests on assumptions. The network path is symmetric. The operating system sends a packet at once after it stamps the packet. The temperature and voltage of the oscillator are steady.\n\nLinux is not a real-time system, so a packet that software stamped can leave later. Leap seconds can make servers miss events if time jumps. To check the result, Meta needed an independent measure of the true offset. This needed special hardware.",
         "walkthrough": [
           {
             "step": "Layer the service",
-            "explanation": "Stratum 0 is GNSS satellites with atomic clocks. Stratum 1 is Meta's own atomic clock synced to GNSS. Stratum 2 is a pool of NTP servers that smears leap seconds. Stratum 3 is a tier configured for larger scale that receives smeared time. The post notes a system can have as many as 16 layers, depending on scale and precision needs."
+            "explanation": "Stratum 0 is GNSS satellites with atomic clocks. Stratum 1 is the atomic clock of Meta, synced to GNSS. Stratum 2 is a pool of NTP servers that smear leap seconds. Stratum 3 is a tier for larger scale that receives smeared time. The post says that a system can have up to 16 layers, and scale and precision set the number."
           },
           {
             "step": "Swap ntpd for chrony",
-            "explanation": "Meta tested both daemons. Resource use was close, with chrony using about 1 MiB less RAM. With ntpd the monitored offset stayed within about ±1.5 ms. After the switch it was in the range of microseconds, and the estimated error window fell to hundreds of microseconds. When chrony syncs to another chrony it uses an extended NTP protocol that tightens the error further."
+            "explanation": "Meta tested both daemons. Resource use was close, and chrony used about 1 MiB less RAM. With ntpd the monitored offset stayed within about ±1.5 ms. After the switch it was in the range of microseconds. The estimated error window fell to hundreds of microseconds. When chrony syncs to another chrony, it uses an extended NTP protocol that tightens the error more."
           },
           {
-            "step": "Distrust the daemon's own numbers",
-            "explanation": "ntpd reported an offset of 0.185 ms, but the post explains that such a figure is probably within about 2 ms either way. Meta measured the real offset with a 1PPS pulse signal and an oscilloscope, which showed about 3.5 ms for ntpd and sometimes 10 ms, and then with a lab device that has its own atomic clock and stamps NTP packets itself."
+            "step": "Distrust the numbers of the daemon",
+            "explanation": "ntpd reported an offset of 0.185 ms. The post explains that such a figure is probably within about 2 ms either way. Meta measured the real offset with a 1PPS pulse signal and an oscilloscope. In this test ntpd showed about 3.5 ms, and sometimes 10 ms, of offset. Then Meta used a lab device with its own atomic clock that stamps NTP packets itself."
           },
           {
             "step": "Turn on hardware timestamps",
-            "explanation": "With software stamping, the time between filling in the timestamp and the packet leaving is unknown. A network card that stamps packets in hardware cuts that gap to under 10 ns. In the lab, ntpd's offset ranged from -10 ms to 3 ms, chrony stayed within -200 µs to 200 µs, and in most cases chrony with hardware timestamps stayed within -100 µs to 100 µs."
+            "explanation": "With software stamps, the time between the stamp and the departure of the packet is unknown. A network card that stamps packets in hardware cuts that gap to under 10 ns. The ntpd offset ranged from -10 ms to 3 ms in the lab. The chrony offset stayed within -200 µs to 200 µs. In most cases chrony with hardware timestamps stayed within -100 µs to 100 µs."
           },
           {
             "step": "Smear the leap second",
-            "explanation": "For the public service on time.facebook.com the team chose chrony's approach: start smearing when the leap second happens and spread it over about 18 hours, using a smooth sine curve that is safer for applications."
+            "explanation": "For the public service on time.facebook.com, the team chose the chrony approach. It starts to smear when the leap second happens and spreads it over about 18 hours. It uses a smooth sine curve that is safer for applications."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 190\" role=\"img\" aria-labelledby=\"dg-tcc-ntp-t\" class=\"dg\"><title id=\"dg-tcc-ntp-t\">Meta's NTP layers: GNSS satellites at stratum 0, Meta's atomic clock at stratum 1, a pool of NTP servers at stratum 2 where leap seconds are smeared, a larger tier at stratum 3, then servers running chrony. A dashed box shows a lab device with its own atomic clock measuring the true offset.</title><defs><marker id=\"dg-tcc-ntp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"20\" width=\"100\" height=\"62\" class=\"dg-box\"/><text x=\"62\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stratum 0</text><text x=\"62\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">GNSS</text><text x=\"62\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">satellites</text><path d=\"M112,51 L124,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ntp-a)\"/><rect x=\"124\" y=\"20\" width=\"100\" height=\"62\" class=\"dg-box\"/><text x=\"174\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stratum 1</text><text x=\"174\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Meta atomic</text><text x=\"174\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">clock</text><path d=\"M224,51 L236,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ntp-a)\"/><rect x=\"236\" y=\"20\" width=\"100\" height=\"62\" class=\"dg-box\"/><text x=\"286\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stratum 2</text><text x=\"286\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">pool, smears</text><text x=\"286\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">leap second</text><path d=\"M336,51 L348,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ntp-a)\"/><rect x=\"348\" y=\"20\" width=\"100\" height=\"62\" class=\"dg-box\"/><text x=\"398\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stratum 3</text><text x=\"398\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">larger-scale</text><text x=\"398\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">tier</text><path d=\"M448,51 L460,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ntp-a)\"/><rect x=\"460\" y=\"20\" width=\"88\" height=\"62\" class=\"dg-box dg-accent\"/><text x=\"504\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Servers</text><text x=\"504\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">running</text><text x=\"504\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">chrony</text><rect x=\"100\" y=\"124\" width=\"372\" height=\"46\" class=\"dg-box dg-dashed\"/><text x=\"286\" y=\"143.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Lab device with its own atomic clock</text><text x=\"286\" y=\"159.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">stamps NTP packets to measure the true offset</text><path d=\"M504,82 L440,124\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-tcc-ntp-a)\"/></svg>",
         "numbers": [
           {
             "value": "10 ms to 100 µs",
-            "meaning": "The accuracy improvement the post describes from moving off ntpd, in its own summary"
+            "meaning": "The improvement in accuracy that the post describes after the move off ntpd, in its own summary"
           },
           {
             "value": "13 ms",
-            "meaning": "Spread of ntpd's measured offset in the lab, from -10 ms to 3 ms"
+            "meaning": "Spread of the measured offset of ntpd in the lab, from -10 ms to 3 ms"
           },
           {
             "value": "-200 µs to 200 µs",
-            "meaning": "Range chrony showed against the same lab device"
+            "meaning": "Range that chrony showed against the same lab device"
           },
           {
             "value": "-100 µs to 100 µs",
-            "meaning": "Range chrony showed in most cases with hardware timestamps enabled"
+            "meaning": "Range that chrony showed in most cases with hardware timestamps enabled"
           },
           {
             "value": "about 18 hours",
@@ -355,11 +355,11 @@
         ],
         "tradeoffs": {
           "chosen": "Replace ntpd with chrony across the fleet, use hardware timestamps where the network card supports them, and verify with an independent lab device.",
-          "rejected": "Staying on ntpd, and verifying by hand with an oscilloscope, which the post calls extremely hard and impractical at Facebook scale. The 1PPS loopback and the lab device were used instead, and the post lists the downsides of 1PPS: coaxial cabling, custom hardware and a user-space daemon.",
-          "why": "chrony was far more precise at similar resource use, and the lab device was portable, needed no extra cabling and had error in nanoseconds. The post still says NTP has limits, so it points to PTP for the next step."
+          "rejected": "Keep ntpd, and verify by hand with an oscilloscope. The post calls this extremely hard and impractical at Facebook scale. Meta used the 1PPS loopback and the lab device instead. The post lists the downsides of 1PPS: coaxial cabling, custom hardware and a user-space daemon.",
+          "why": "chrony was far more precise at similar resource use. The lab device was portable, needed no extra cabling and had an error in nanoseconds. The post still says that NTP has limits, so it points to PTP as the next step."
         },
-        "failures": "The daemons' estimates could not be trusted, and the ntpd offset showed a 10 ms drop that repeated after every restart. Not every network card supports hardware timestamps, and the 1PPS tests needed coaxial cable, special cards and a daemon in user space that added its own error.",
-        "takeaways": "Do not take a clock's self-reported error as the real error; measure it with something independent. Better software and hardware timestamps move the error from milliseconds to hundreds of microseconds, which makes ordering across servers usable, but NTP itself still has limits."
+        "failures": "The estimates of the daemons were not reliable. The ntpd offset showed a 10 ms drop that repeated after every restart. Some network cards do not support timestamps in hardware. The 1PPS tests needed coaxial cable, special cards and a daemon in user space that added its own error.",
+        "takeaways": "Do not take the error that a clock reports as the real error. Measure it with something independent. Better software and hardware timestamps move the error from milliseconds to hundreds of microseconds. This makes order across servers usable. NTP itself still has limits."
       }
     },
     {
@@ -373,68 +373,68 @@
         "distributed-transactions"
       ],
       "digest": {
-        "problem": "A client writes and then reads, and the read lands on a replica that has not received the write, which breaks linearizability. A quorum read fixes it but costs extra resources and a long round trip. If every machine has precise timestamps, the replica can instead wait until it has caught up to the read's timestamp.",
-        "constraints": "The idea only works if clocks are in sync or the offset is known, and the offset changes with correction, drift and temperature. Meta therefore uses a Window of Uncertainty, and a read blocks until its timestamp plus that window. A time appliance had to support up to 1 million clients without losing accuracy, and the PTP servers Meta evaluated handled around 50K clients at best. Switch buffers can delay packets by up to a couple of milliseconds.",
+        "problem": "A client writes and then reads. The read goes to a replica that does not yet hold the write. This breaks linearizability. A quorum read fixes it but costs extra resources and a long round trip. If every machine has precise timestamps, the replica can wait until it catches up to the timestamp of the read.",
+        "constraints": "The idea works only if clocks are in sync or if the system knows the offset. The offset changes with correction, drift and temperature. Meta therefore uses a Window of Uncertainty.\n\nA read blocks until its timestamp plus that window. A time appliance had to support up to 1 million clients without a loss of accuracy. The PTP servers that Meta evaluated handled around 50K clients at best. Switch buffers can delay packets by up to a couple of milliseconds.",
         "walkthrough": [
           {
             "step": "Make time at the source",
-            "explanation": "A GNSS antenna with a clear view of the sky feeds a Time Appliance. Its Time Card holds an atomic clock and a GNSS receiver, and Meta works with several vendors under the Open Compute Project so one bug or attack cannot affect every source."
+            "explanation": "A GNSS antenna with a clear view of the sky feeds a Time Appliance. Its Time Card holds an atomic clock and a GNSS receiver. Meta works with several vendors under the Open Compute Project, so one bug or attack cannot affect every source."
           },
           {
             "step": "Hand it to the network card",
-            "explanation": "Every PTP packet is stamped by the network card, so the card's own clock must be disciplined. Copying the clock through PCIe, the CPU and NUMA lost about 1 to 2 microseconds, so Meta runs a cable carrying a pulse-per-second signal from the Time Card to the card, and keeps the offset within a ±50 ns window."
+            "explanation": "The network card stamps every PTP packet, so its own clock must follow the time source. A copy of the clock through PCIe, the CPU and NUMA lost about 1 to 2 microseconds. So Meta runs a cable with a pulse-per-second signal from the Time Card to the card. It keeps the offset within a ±50 ns window."
           },
           {
             "step": "Serve a million clients",
-            "explanation": "Because the precision comes from hardware stamps, the server does not need to be a tuned C program or an FPGA. Meta wrote ptp4u in Go, and with minor optimisation it supported over 1 million concurrent clients per device, as checked by an IEEE 1588v2 certified device."
+            "explanation": "Hardware stamps give the precision, so the server does not need a tuned C program or an FPGA. Meta wrote ptp4u in Go. With minor optimisation it supported over 1 million concurrent clients per device. An IEEE 1588v2 certified device checked this."
           },
           {
             "step": "Let switches report their delay",
-            "explanation": "Instead of boundary clocks, Meta relies on transparent clocks, where each switch writes how long a packet spent inside it into a correction field. With one switch not doing this, the path delay estimate blew up, even going negative, and the offset moved from about 100 ns to about -400 µs."
+            "explanation": "Meta does not use boundary clocks. It relies on transparent clocks. Each switch writes the time that a packet spent inside it into a correction field. When one switch did not do this, the path delay estimate blew up and even went negative. The offset moved from about 100 ns to about -400 µs."
           },
           {
             "step": "Hand out a window, not a time",
-            "explanation": "The fbclock API returns an earliest and a latest time. In one example the window was 694 ns. Meta wants the true time inside the window with confidence above 99.9999%; in its experiment a total error of about 92 ns times 4.745 gave a window of about 436 ns. When the connection to a time server is lost, the window grows at a rate based on the oscillator's stability."
+            "explanation": "The fbclock API returns an earliest and a latest time. In one example the window was 694 ns. Meta wants the true time inside the window with confidence above 99.9999%. In its experiment, a total error of about 92 ns times 4.745 gave a window of about 436 ns. If the connection to a time server drops, the window grows. The rate depends on the stability of the oscillator."
           },
           {
             "step": "Check the checker",
-            "explanation": "PTP clients trust the server they pick, with no quorum as NTP has, so fbclock also compares other time servers. If the majority of offsets are high, the server the client follows is the outlier, and the client is flagged as not linearizable."
+            "explanation": "PTP clients trust the server that they pick. There is no quorum, as in NTP. So fbclock also compares other time servers. If the majority of offsets are high, the server that the client follows is the outlier. The system flags the client as not linearizable."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 210\" role=\"img\" aria-labelledby=\"dg-tcc-ptp-t\" class=\"dg\"><title id=\"dg-tcc-ptp-t\">Meta's PTP chain. A GNSS antenna feeds a Time Card with an atomic clock, which feeds the network card clock within 50 nanoseconds. PTP packets cross switches that add their delay to each packet, reach a client network card, and the fbclock API returns an earliest and latest time.</title><defs><marker id=\"dg-tcc-ptp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"14\" width=\"150\" height=\"56\" class=\"dg-box\"/><text x=\"87\" y=\"38.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">GNSS antenna</text><text x=\"87\" y=\"54.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">open sky view</text><path d=\"M162,42 L205,42\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ptp-a)\"/><rect x=\"205\" y=\"14\" width=\"150\" height=\"56\" class=\"dg-box\"/><text x=\"280\" y=\"38.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Time Card</text><text x=\"280\" y=\"54.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">atomic clock + GNSS</text><path d=\"M355,42 L398,42\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ptp-a)\"/><rect x=\"398\" y=\"14\" width=\"150\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"473\" y=\"38.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server NIC clock</text><text x=\"473\" y=\"54.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">within ±50 ns</text><text x=\"280\" y=\"96\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"12\">PTP packets cross the data centre network</text><path d=\"M473,70 L473,106 L87,106 L87,130\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ptp-a)\"/><rect x=\"12\" y=\"130\" width=\"150\" height=\"60\" class=\"dg-box\"/><text x=\"87\" y=\"148.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Switches</text><text x=\"87\" y=\"164.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">add their own delay</text><text x=\"87\" y=\"180.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to each packet</text><path d=\"M162,160 L205,160\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ptp-a)\"/><rect x=\"205\" y=\"130\" width=\"150\" height=\"60\" class=\"dg-box\"/><text x=\"280\" y=\"148.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client NIC clock</text><text x=\"280\" y=\"164.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">ptp4l keeps it</text><text x=\"280\" y=\"180.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in step</text><path d=\"M355,160 L398,160\" class=\"dg-line\" marker-end=\"url(#dg-tcc-ptp-a)\"/><rect x=\"398\" y=\"130\" width=\"150\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"473\" y=\"148.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fbclock API</text><text x=\"473\" y=\"164.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">earliest and latest</text><text x=\"473\" y=\"180.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">time</text></svg>",
         "numbers": [
           {
             "value": "roughly 100x",
-            "meaning": "The performance difference the post reports between an early PTP version and Meta's NTP for commit-wait reads"
+            "meaning": "The difference in performance that the post reports between an early PTP version and the NTP of Meta for commit-wait reads"
           },
           {
             "value": "±50 ns",
-            "meaning": "Window within which Meta monitors the offset between the Time Card and the network card clock"
+            "meaning": "Window in which Meta monitors the offset between the Time Card and the clock of the network card"
           },
           {
             "value": "over 1 million clients",
-            "meaning": "Concurrent clients one ptp4u server handled, verified by an independent certified device"
+            "meaning": "Concurrent clients that one ptp4u server handled, checked by an independent certified device"
           },
           {
             "value": "around 50K clients",
-            "meaning": "What the other PTP servers Meta tried could serve per server at best"
+            "meaning": "What the other PTP servers that Meta tried can serve for each server at best"
           },
           {
             "value": "436 ns",
-            "meaning": "Window of Uncertainty in Meta's experiment that contains the true time with confidence over 99.9999%"
+            "meaning": "Window of Uncertainty in an experiment of Meta that contains the true time with confidence over 99.9999%"
           },
           {
             "value": "up to a couple of milliseconds",
-            "meaning": "How long switches with large buffers can delay a packet, which is why transparent clocks are used"
+            "meaning": "How long switches with large buffers can delay a packet. This is why Meta uses transparent clocks"
           }
         ],
         "tradeoffs": {
-          "chosen": "PTP with hardware timestamps in the network cards, transparent clocks in the switches, a Go server and a client API that returns a window.",
-          "rejected": "Keeping NTP, which the team first thought would do until an early PTP test showed about a 100x difference, and boundary clocks, which need special equipment and demand more holdover stability. Software timestamps were also dropped after they reached hundreds of microseconds on a busy host.",
-          "why": "The commit-wait design gets cheaper as the window shrinks, so a tight window saves compute and latency across the fleet. Hardware stamps and switch-reported delay are what make that window small and honest."
+          "chosen": "PTP with hardware timestamps in the network cards, transparent clocks in the switches, a server in Go and a client API that returns a window.",
+          "rejected": "NTP, which the team first thought was enough until an early PTP test showed about a 100x difference. Boundary clocks, which need special equipment and more holdover stability. Software timestamps, which Meta dropped after they reached hundreds of microseconds on a busy host.",
+          "why": "The commit-wait design gets cheaper as the window shrinks, so a tight window saves compute and latency across the fleet. Hardware stamps and the delay that switches report make the window small and honest."
         },
-        "failures": "One popular network card kept only 128 hardware timestamps and could not tell PTP packets from others, so real stamps were displaced and offsets spiked; Meta added an outlier filter. By default one server could attract all clients, which led to sharding and a Priority3 field. Cards shared between several hosts confused the client software, and software timestamps proved too loose.",
-        "takeaways": "Knowing how wrong a clock is matters as much as having a good clock. A narrow, honestly reported window turns time into a cheap way to order operations, but it needs work end to end: antenna, atomic clock, network card, switches, client and monitoring."
+        "failures": "One popular network card kept only 128 hardware timestamps and was unable to tell PTP packets from other packets. The card lost real stamps and offsets spiked. Meta added an outlier filter.\n\nBy default, one server was able to attract all clients. Meta added sharding and a Priority3 field. Cards that several hosts share confused the client software. Software timestamps proved too loose.",
+        "takeaways": "It matters as much to know how wrong a clock is as to have a good clock. A narrow window that the system reports honestly turns time into a cheap way to order operations. It needs work end to end: antenna, atomic clock, network card, switches, client and monitoring."
       }
     },
     {
@@ -449,37 +449,37 @@
         "replication",
         "cap"
       ],
-      "ageNote": "This is a research paper, not a company blog post: the SOSP 2015 paper by researchers at Facebook and the University of Southern California, listed here under Meta. The numbers come from a 12-day trace in August 2015 and no source opened for this page says Facebook's rates are the same today. It stays because it is a rare measurement, on a production system, of how often a weaker consistency model shows up as a wrong answer, and because the method of widening intervals by the clock skew carries over to any system.",
+      "ageNote": "This is a research paper, not a company blog post. Researchers at Facebook and the University of Southern California wrote it for SOSP 2015, and this page lists it under Meta.\n\nThe numbers come from a 12-day trace in August 2015. No source opened for this page says that the rates at Facebook are the same today. The paper stays because it is a rare measurement on a production system. It shows how often a weaker consistency model gives a wrong answer. Its method also applies to any system: widen the intervals by the clock skew.",
       "digest": {
-        "problem": "Stronger consistency means fewer surprises for users and simpler programs, but it costs performance. To the authors' knowledge, no earlier work had measured, on a large production web service, how often an eventually consistent system returns something a stronger model would not allow. Facebook's social graph store is a two-level cache over a sharded database with one master per shard, with eventual consistency across the whole system.",
-        "constraints": "The request logs come from web servers whose clocks are synced by NTP, so every timestamp carries skew. The logging was not lossless, because web servers favour user traffic over logging, and missing writes created false anomalies. The trace covers only a sample of one object in every million, and only objects with both reads and writes can show an anomaly.",
+        "problem": "Stronger consistency means fewer surprises for users and simpler programs, but it costs performance. The authors know no earlier work that measured how often an eventually consistent system returns data that a stronger model does not allow. They mean a large production web service. The social graph store of Facebook is a two-level cache over a sharded database with one master for each shard. Consistency across the whole system is eventual.",
+        "constraints": "The request logs come from web servers whose clocks NTP syncs, so every timestamp carries skew. The logs were not lossless, because web servers give priority to user traffic over logs. Missing writes created false anomalies. The trace covers only a sample of one object in every million. Only objects with both reads and writes can show an anomaly.",
         "walkthrough": [
           {
-            "step": "Log each request's start and end",
-            "explanation": "Web servers record a timestamp before each request and another after the response, and ship them to a separate logging system and a data warehouse. The checkers run offline at the end of each day, so late log lines have arrived."
+            "step": "Log the start and end of each request",
+            "explanation": "Web servers record a timestamp before each request and another after the response. They send both to a separate logging system and a data warehouse. The checkers run offline at the end of each day, so late log lines arrive before the check runs."
           },
           {
             "step": "Widen by the clock skew",
-            "explanation": "The 99.9th percentile clock skew across web servers was 35 ms. The authors subtract 35 ms from every start time and add 35 ms to every end time, so anything flagged is a real anomaly. This makes the results a lower bound on the true count."
+            "explanation": "The 99.9th percentile clock skew across web servers was 35 ms. The authors subtract 35 ms from every start time and add 35 ms to every end time. Then every anomaly that they flag is a real anomaly. The results are a lower bound on the true count."
           },
           {
             "step": "Filter what cannot be wrong",
-            "explanation": "An object with only reads has nothing to propagate and an object with only writes has no reads to be stale. After filtering, at most 25.7% of requests to vertices could show an anomaly."
+            "explanation": "An object with only reads has nothing to propagate. An object with only writes has no reads that can be stale. After this filter, at most 25.7% of requests to vertices can show an anomaly."
           },
           {
             "step": "Check each model offline",
-            "explanation": "Checkers test linearizability, per-object sequential consistency and read-after-write consistency at three scopes: within a cluster, within a region, and globally. Non-local models such as causal and sequential consistency are bounded using how the models relate to each other."
+            "explanation": "Checkers test linearizability, per-object sequential consistency and read-after-write consistency at three scopes: within a cluster, within a region and globally. For non-local models, such as causal and sequential consistency, the paper gives bounds. It uses the way that the models relate to each other."
           },
           {
             "step": "Read the result",
-            "explanation": "About 0.00039% of vertex reads, which the paper's abstract rounds to 0.0004%, would return a different result under linearizability. Most are stale reads caused by replication lag. Read-after-write anomalies rise as the scope widens, from 519 within a cluster to 1,558 within a region to 3,399 globally."
+            "explanation": "About 0.00039% of vertex reads return a different result under linearizability. The abstract of the paper rounds this to 0.0004%. Replication lag causes most of them as stale reads. Read-after-write anomalies rise as the scope widens, from 519 within a cluster to 1,558 within a region to 3,399 globally."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 180\" role=\"img\" aria-labelledby=\"dg-tcc-exist-t\" class=\"dg\"><title id=\"dg-tcc-exist-t\">How Facebook measured consistency: web servers log the start and end of sampled requests to a warehouse, daily offline checkers compare them against consistency models, and the result is an anomaly rate per model. Every request interval is first widened by 35 milliseconds for clock skew.</title><defs><marker id=\"dg-tcc-exist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"20\" width=\"112\" height=\"62\" class=\"dg-box\"/><text x=\"68\" y=\"39.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Web servers</text><text x=\"68\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">log start and</text><text x=\"68\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">end of requests</text><path d=\"M124,51 L152,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-exist-a)\"/><rect x=\"152\" y=\"20\" width=\"112\" height=\"62\" class=\"dg-box\"/><text x=\"208\" y=\"47.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Data</text><text x=\"208\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">warehouse</text><path d=\"M264,51 L292,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-exist-a)\"/><rect x=\"292\" y=\"20\" width=\"112\" height=\"62\" class=\"dg-box\"/><text x=\"348\" y=\"47.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Daily offline</text><text x=\"348\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">checkers</text><path d=\"M404,51 L432,51\" class=\"dg-line\" marker-end=\"url(#dg-tcc-exist-a)\"/><rect x=\"432\" y=\"20\" width=\"116\" height=\"62\" class=\"dg-box dg-accent\"/><text x=\"490\" y=\"47.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Anomaly rate</text><text x=\"490\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per model</text><rect x=\"12\" y=\"116\" width=\"536\" height=\"46\" class=\"dg-box dg-dashed\"/><text x=\"280\" y=\"135.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Each request interval is widened by 35 ms (99.9th percentile clock skew)</text><text x=\"280\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">so that every flagged read is a real anomaly</text><path d=\"M68,116 L68,82\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-tcc-exist-a)\"/></svg>",
         "numbers": [
           {
             "value": "0.0004%",
-            "meaning": "Share of vertex reads that would return a different result under linearizability; the results table gives 0.00039%"
+            "meaning": "Share of vertex reads that return a different result under linearizability. The results table gives 0.00039%"
           },
           {
             "value": "12-day",
@@ -487,7 +487,7 @@
           },
           {
             "value": "35 ms",
-            "meaning": "The 99.9th percentile clock skew across web servers, used to widen every request's start and end"
+            "meaning": "The 99.9th percentile clock skew across web servers. The authors use it to widen the start and end of every request"
           },
           {
             "value": "over 2.7 billion",
@@ -495,7 +495,7 @@
           },
           {
             "value": "25.7%",
-            "meaning": "Upper bound on the share of vertex requests that could show an anomaly after filtering"
+            "meaning": "Upper bound on the share of vertex requests that can show an anomaly after the filter"
           },
           {
             "value": "519 to 3,399",
@@ -503,12 +503,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Measure offline from sampled request logs, and count only anomalies that survive widening every interval by the clock skew.",
-          "rejected": "Using the raw logged timestamps, which could count clock error as an anomaly. When skew makes the answer uncertain, the paper errs toward reporting fewer anomalies.",
-          "why": "Counting only certain anomalies keeps the result trustworthy as a lower bound, and a low sampling rate avoids harming the production system."
+          "chosen": "Measure offline from sampled request logs. Count only anomalies that remain after the widening of every interval by the clock skew.",
+          "rejected": "The raw logged timestamps, which can count clock error as an anomaly. When skew makes the answer uncertain, the paper reports fewer anomalies, not more.",
+          "why": "If the count includes only certain anomalies, the result stays trustworthy as a lower bound. A low rate of sampling does not harm the production system."
         },
-        "failures": "The trace is incomplete, so a read that reflects a missing write looks like an anomaly, and the authors saw many such false positives and had to filter them. The checkers cover the consistency models that a sample can test; for causal and sequential consistency the paper gives only bounds.",
-        "takeaways": "In this production system, a weaker model returned a different answer from a linearizable one on a very small share of vertex reads, and most of those came from replication lag. The cost of weakness can be measured, and an honest measurement has to account for its own clock error."
+        "failures": "The trace is incomplete. A read that reflects a missing write looks like an anomaly. The authors saw many such false positives and had to filter them. The checkers cover the consistency models that a sample can test. For causal and sequential consistency the paper gives only bounds.",
+        "takeaways": "In this production system, a weaker model returned a different answer from a linearizable model on a very small share of vertex reads. Replication lag caused most of them. A team can measure the cost of weakness. An honest measurement must account for its own clock error."
       }
     },
     {
@@ -523,37 +523,37 @@
         "replication",
         "consensus"
       ],
-      "ageNote": "This is a research paper, not a company blog post: the 2019 VLDB paper by MongoDB engineers. The usage counts come from Atlas nodes running version 4.0.6, and the tests used MongoDB 4.0 releases. No source opened for this page says whether defaults or usage have changed since, so read the percentages as a 2019 snapshot. It stays because it shows, with data, how a database lets each operation choose between latency and safety.",
+      "ageNote": "This is a research paper, not a company blog post. MongoDB engineers wrote it for VLDB in 2019. The usage counts come from Atlas nodes with version 4.0.6, and the tests used MongoDB 4.0 releases. No source opened for this page says if the defaults or the usage changed since. Read the percentages as a 2019 snapshot. The paper stays because it shows, with data, how a database lets each operation choose between latency and safety.",
       "digest": {
-        "problem": "Distributed databases offer high availability but can make client applications pay to keep strong consistency at all times. MongoDB lets each operation choose its own consistency level through write concern and read concern, and the paper asks which levels people actually use and what each costs.",
-        "constraints": "A write acknowledged only by the primary can be lost if the primary fails before replicating it. Waiting for a majority needs round trips to other nodes, which is cheap inside a data centre and expensive across regions. The authors also note the usage counts are low, because every node had recently restarted to upgrade to 4.0.6.",
+        "problem": "Distributed databases offer high availability, but client applications can pay a high price to keep strong consistency at all times. MongoDB lets each operation choose its consistency level with write concern and read concern. The paper asks which levels people use and what each level costs.",
+        "constraints": "If only the primary acknowledges a write, the system can lose the write when the primary fails before it replicates. A wait for a majority needs round trips to other nodes. This is cheap inside a data centre and expensive across regions. The authors also note that the usage counts are low, because every node recently restarted to upgrade to 4.0.6.",
         "walkthrough": [
           {
-            "step": "Offer levels per operation",
-            "explanation": "Write concern w:1 acknowledges once the primary has the write, and w:majority waits for a majority of the replica set. Read concern local may return data not yet committed to a majority, while majority reads only committed data."
+            "step": "Offer levels for each operation",
+            "explanation": "Write concern w:1 acknowledges when the primary has the write. w:majority waits for a majority of the replica set. Read concern local can return data that no majority of nodes committed yet. Read concern majority returns only committed data."
           },
           {
             "step": "Measure what people choose",
-            "explanation": "From 14,820 Atlas instances running 4.0.6, 99.60% of reads used the default local level and 0.13% used majority. For writes, 79.17% used the default w:1 and 15.86% used majority. The authors read this as users generally accepting the defaults."
+            "explanation": "The data came from 14,820 Atlas instances with version 4.0.6. 99.60% of reads used the default local level and 0.13% used majority. For writes, 79.17% used the default w:1 and 15.86% used majority. The authors conclude that users generally accept the defaults."
           },
           {
             "step": "Ask why",
-            "explanation": "MongoDB's consultants said choices are usually driven by latency. Users would prefer majority reads and writes, but switch to weaker levels when stronger ones feel too slow. The authors argue this works because failovers are infrequent and the data lost is usually small."
+            "explanation": "Engineers of MongoDB who advise customers said that latency usually drives the choice. Users prefer majority reads and writes. They switch to weaker levels when stronger levels feel too slow. The authors argue that this works because failovers are infrequent and the data lost is usually small."
           },
           {
             "step": "Measure the latency cost",
-            "explanation": "Inside one availability zone, an average w:1 write took 1.25 ms and w:majority took 3.18 ms. With replicas in three regions, w:1 took 2.16 ms for a client near the primary while w:majority took 185 ms."
+            "explanation": "In one availability zone, a w:1 write took 1.25 ms on average. A w:majority write took 3.18 ms on average. A client near the primary saw w:1 take 2.16 ms with replicas in three regions. The w:majority write took 185 ms."
           },
           {
             "step": "Measure the safety cost",
-            "explanation": "In a 1-hour insert workload on a 3-node replica set, with nodes killed and restarted on a schedule, w:1 writes that were acknowledged and later lost grew with network delay. Durable acknowledged writes were 99.968% with no added delay, 99.883% with 100 ms and 99.399% with 200 ms."
+            "explanation": "The test was a 1-hour insert workload on a 3-node replica set. The team killed and restarted nodes on a schedule. The share of w:1 writes that stayed durable after the acknowledgement fell as the network delay grew. It was 99.968% with no added delay, 99.883% with 100 ms and 99.399% with 200 ms."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-tcc-mongo-t\" class=\"dg\"><title id=\"dg-tcc-mongo-t\">A MongoDB replica set with a primary and two secondaries. A client writes to the primary, which replicates to both secondaries. With write concern w:1 the write is acknowledged once the primary has it. With w:majority it is acknowledged once a majority has it.</title><defs><marker id=\"dg-tcc-mongo-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"60\" width=\"90\" height=\"50\" class=\"dg-box\"/><text x=\"57\" y=\"89.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><path d=\"M102,85 L170,85\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mongo-a)\"/><rect x=\"170\" y=\"60\" width=\"110\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"225\" y=\"89.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary</text><path d=\"M280,75 L400,45\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mongo-a)\"/><path d=\"M280,95 L400,135\" class=\"dg-line\" marker-end=\"url(#dg-tcc-mongo-a)\"/><rect x=\"400\" y=\"20\" width=\"140\" height=\"50\" class=\"dg-box\"/><text x=\"470\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Secondary 1</text><rect x=\"400\" y=\"110\" width=\"140\" height=\"50\" class=\"dg-box\"/><text x=\"470\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Secondary 2</text><text x=\"12\" y=\"188\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">w:1 = acknowledged once the primary has the write</text><text x=\"12\" y=\"208\" class=\"dg-note\" text-anchor=\"start\" font-size=\"12\">w:majority = acknowledged once a majority has it</text></svg>",
         "numbers": [
           {
             "value": "14,820 instances",
-            "meaning": "Atlas deployments sampled, whose counts run since each node last restarted and so are low"
+            "meaning": "Atlas deployments in the sample. The counts run from the last restart of each node, so they are low"
           },
           {
             "value": "99.60%",
@@ -577,7 +577,7 @@
           },
           {
             "value": "2.16 ms vs 185 ms",
-            "meaning": "Average write latency for w:1 and w:majority across three regions, for a client in the primary's region"
+            "meaning": "Average write latency for w:1 and w:majority across three regions, for a client in the region of the primary"
           },
           {
             "value": "99.968%, 99.883%, 99.399%",
@@ -585,22 +585,22 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Let every operation pick its own read and write concern, with cheaper local reads and w:1 writes as the defaults.",
-          "rejected": "Making majority the only option for every operation, which users say they would prefer for safety but abandon when it is too slow.",
-          "why": "Failovers are rare and the data lost is usually small, so many workloads accept the weaker levels, while data that must not be lost, such as a student loan site's long forms, uses majority."
+          "chosen": "Let every operation pick its own read concern and write concern. The defaults are cheaper: local reads and w:1 writes.",
+          "rejected": "Majority as the only option for every operation. Users say that they prefer it for safety, but they leave it when it is too slow.",
+          "why": "Failovers are rare and the data lost is usually small, so many workloads accept the weaker levels. Data that a team cannot lose uses majority. The paper gives the long forms of a student loan site as an example."
         },
-        "failures": "A w:1 write can be lost when a primary fails before it replicates, and the loss grows with replication delay: 1,297 of 4,039,799 acknowledged writes were lost with no added delay, against 22,174 of 3,687,984 at 200 ms. Majority writes across regions are slow. The test setups differ between experiments, so the paper compares levels only within one experiment, and one odd result in a cross-zone test is put down to noise.",
-        "takeaways": "A single consistency setting is the wrong unit. Letting each operation choose lets teams pay for safety only where loss is costly, and most operations in the sample kept the weaker defaults.",
+        "failures": "The system can lose a w:1 write when a primary fails before it replicates. The loss grows with the replication delay. The system lost 1,297 of 4,039,799 acknowledged writes with no added delay, against 22,174 of 3,687,984 at 200 ms. Majority writes across regions are slow. The test setups differ between experiments, so the paper compares levels only within one experiment. It puts one odd result in a cross-zone test down to noise.",
+        "takeaways": "A single consistency setting is the wrong unit. If each operation can choose, teams choose safety only where a loss is costly. Most operations in the sample kept the weaker defaults.",
         "chart": "<svg viewBox=\"0 0 560 164\" role=\"img\" aria-labelledby=\"dg-tcc-mt-chart-t\" class=\"dg\"><title id=\"dg-tcc-mt-chart-t\">Among sampled Atlas deployments, 99.60% of reads used local and 0.13% majority; 79.17% of writes used w:1 and 15.86% w:majority.</title><text x=\"14\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Reads, local</text><rect x=\"180\" y=\"14\" width=\"300.0\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"486.0\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">99.60%</text><text x=\"14\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Reads, majority</text><rect x=\"180\" y=\"44\" width=\"0.39\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"186.39\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">0.13%</text><text x=\"14\" y=\"87\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Writes, w:1</text><rect x=\"180\" y=\"74\" width=\"238.46\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"424.46\" y=\"87\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">79.17%</text><text x=\"14\" y=\"117\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Writes, w:majority</text><rect x=\"180\" y=\"104\" width=\"47.77\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"233.77\" y=\"117\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">15.86%</text><text x=\"14\" y=\"154\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Share of reads and of writes using each level, 14,820 instances</text></svg>"
       }
     }
   ],
-  "comparison": "All four sources deal with the gap between what a clock or a replica says and what is true. Meta's two posts shrink the clock error itself, Facebook's paper measures how often a weaker model gives a wrong answer, and MongoDB's paper shows the per-operation choices teams make between safety and speed.\n\nThey diverge on where the cost is paid. Meta pays in hardware and operations (atomic clocks, special network cards, switch support, monitoring) so that strong guarantees stay cheap, with error windows of hundreds of microseconds with chrony in 2020 and hundreds of nanoseconds with PTP in 2022. Facebook and MongoDB look at the other side and find that a weaker level is often good enough: 0.0004% of vertex reads differed from a linearizable system, and in MongoDB's 2019 Atlas sample most reads and about four in five writes used the defaults.\n\nThe evidence is not equal. Meta's numbers come from measurements against independent equipment, but they are the company's own deployments. Facebook's 2015 trace used web servers synced by NTP with a 35 ms skew, a much looser clock than Meta later reports, but the setups differ, so compare the direction and not the numbers. MongoDB's Atlas counts were taken since each node restarted, and its loss figures come from a simulated failure test rather than from production incidents.",
+  "comparison": "All four sources deal with the gap between what a clock or a replica says and what is true. The two posts of Meta shrink the clock error itself. The paper of Facebook measures how often a weaker model gives a wrong answer. The paper of MongoDB shows the choices that teams make for each operation between safety and speed.\n\nThe sources differ in where they pay the cost. Meta pays in hardware and operations, such as atomic clocks, special network cards, switch support and monitoring. In return, strong guarantees stay cheap, with error windows of hundreds of microseconds with chrony in 2020 and hundreds of nanoseconds with PTP in 2022. Facebook and MongoDB look at the other side and find that a weaker level is often good enough. 0.0004% of vertex reads differed from a linearizable system. In the 2019 Atlas sample of MongoDB, most reads and about four in five writes used the defaults.\n\nThe evidence is not equal. The numbers of Meta come from measurements against independent equipment, but they come from its own deployments. The 2015 trace of Facebook used web servers that NTP synced, with a 35 ms skew, which is a looser clock than Meta reports later. The setups differ, so compare the direction and not the numbers. The Atlas counts of MongoDB run from the last restart of each node. Its loss figures come from a simulated failure test, not from production incidents.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 406\" role=\"img\" aria-labelledby=\"dg-tcc-cmp-t\" class=\"dg\"><title id=\"dg-tcc-cmp-t\">Meta pays in hardware to shrink clock error to hundreds of nanoseconds. Facebook and MongoDB find that a weaker level is often good enough: 0.0004% of vertex reads differed from linearizable, and most Atlas reads use the default.</title><defs><marker id=\"dg-tcc-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">META 2022: shrink the clock error</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Atomic clock and</text><text x=\"88.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">GNSS in a Time</text><text x=\"88.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Appliance</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Pay in hardware:</text><text x=\"280.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">network cards,</text><text x=\"280.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">switch support</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Window of hundreds</text><text x=\"472.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">of nanoseconds</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">FACEBOOK PAPER: measure a weaker model</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Log request start</text><text x=\"88.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and end; widen by</text><text x=\"88.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">35 ms skew</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Weaker model is</text><text x=\"280.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">often good enough</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">0.0004% of vertex</text><text x=\"472.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">reads differed</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><path d=\"M14,244 L546,244\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"272\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">MONGODB PAPER: what teams choose</text><rect x=\"14\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"315.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Atlas sample of</text><text x=\"88.0\" y=\"331.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">14,820 instances</text><rect x=\"206\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"307.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Most reads and</text><text x=\"280.0\" y=\"323.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">about four in five</text><text x=\"280.0\" y=\"339.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">writes: defaults</text><path d=\"M162,319 L206,319\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><rect x=\"398\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"307.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Loss figures from</text><text x=\"472.0\" y=\"323.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a simulated</text><text x=\"472.0\" y=\"339.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">failure test</text><path d=\"M354,319 L398,319\" class=\"dg-line\" marker-end=\"url(#dg-tcc-cmp-a)\"/><path d=\"M14,364 L546,364\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"394\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on where the cost is paid: hardware, or a weaker level.</text></svg>",
   "glossary": [
     {
       "term": "Clock drift",
-      "definition": "How fast or slow a clock runs compared with true time, often given in parts per million."
+      "definition": "How fast or slow a clock runs compared with true time. People often give it in parts per million."
     },
     {
       "term": "Clock skew",
@@ -608,20 +608,20 @@
     },
     {
       "term": "NTP",
-      "definition": "Network Time Protocol: a client estimates its offset from a server using four timestamps, assuming the network delay is the same in both directions.",
+      "definition": "Network Time Protocol. A client estimates its offset from a server with four timestamps. It assumes that the network delay is the same in both directions.",
       "diagram": "<svg viewBox=\"0 0 560 110\" role=\"img\" aria-labelledby=\"dg-tcc-gl-ntp-t\" class=\"dg\"><title id=\"dg-tcc-gl-ntp-t\">A client estimates its offset from a server using four timestamps: the request is sent and received, and the reply is sent and received.</title><defs><marker id=\"dg-tcc-gl-ntp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"6\" width=\"100\" height=\"28\" class=\"dg-box\"/><text x=\"64\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Client</text><rect x=\"446\" y=\"6\" width=\"100\" height=\"28\" class=\"dg-box\"/><text x=\"496\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Server</text><path d=\"M64,34 L64,100\" class=\"dg-line dg-dashed\"/><path d=\"M496,34 L496,100\" class=\"dg-line dg-dashed\"/><path d=\"M64,56 L496,56\" class=\"dg-line\" marker-end=\"url(#dg-tcc-gl-ntp-a)\"/><text x=\"280\" y=\"48\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">request: sent t1, received t2</text><path d=\"M496,82 L64,82\" class=\"dg-line\" marker-end=\"url(#dg-tcc-gl-ntp-a)\"/><text x=\"280\" y=\"74\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">reply: sent t3, received t4</text><text x=\"280\" y=\"106\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">assumes the delay is the same in both directions</text></svg>"
     },
     {
       "term": "PTP",
-      "definition": "Precision Time Protocol: a time protocol built on hardware timestamps in network cards and on switches that report the delay they add."
+      "definition": "Precision Time Protocol. A time protocol that uses hardware timestamps in network cards and switches that report the delay they add."
     },
     {
       "term": "Window of Uncertainty",
-      "definition": "A range from earliest to latest that is claimed to contain the true time with a stated confidence."
+      "definition": "A range from earliest to latest that contains the true time with a stated confidence."
     },
     {
       "term": "Commit-wait",
-      "definition": "Waiting out the window of uncertainty before acting on a timestamp, so that later operations get later times."
+      "definition": "A wait for the window of uncertainty before the system acts on a timestamp, so that later operations get later times."
     },
     {
       "term": "Logical clock",
@@ -629,25 +629,25 @@
     },
     {
       "term": "Linearizability",
-      "definition": "Each operation appears to happen at one instant between its start and its end, so a read never returns older data than a write that already finished."
+      "definition": "Each operation appears to happen at one instant between its start and its end. A read never returns older data than a write that already finished."
     },
     {
       "term": "Eventual consistency",
-      "definition": "If updates stop, all replicas end up with the same value, with no promise about how long it takes."
+      "definition": "If updates stop, all replicas end with the same value. There is no promise about how long this takes."
     },
     {
       "term": "CRDT",
-      "definition": "A conflict-free replicated data type: its merge rule gives the same state whatever order updates arrive in.",
+      "definition": "A conflict-free replicated data type. Its merge rule gives the same state in whatever order the updates arrive.",
       "diagram": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-tcc-gl-crdt-t\" class=\"dg\"><title id=\"dg-tcc-gl-crdt-t\">Two replicas receive the same updates in different orders and, because of the merge rule, end in the same state.</title><defs><marker id=\"dg-tcc-gl-crdt-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"8\" width=\"180\" height=\"40\" class=\"dg-box\"/><text x=\"104\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica A</text><text x=\"104\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">updates in one order</text><rect x=\"14\" y=\"60\" width=\"180\" height=\"40\" class=\"dg-box\"/><text x=\"104\" y=\"76.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica B</text><text x=\"104\" y=\"92.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">updates in other order</text><rect x=\"396\" y=\"30\" width=\"150\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Same state</text><text x=\"471\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">whatever the order</text><path d=\"M194,28 L295,28\" class=\"dg-line\"/><path d=\"M194,80 L295,80\" class=\"dg-line\"/><path d=\"M295,50 L396,50\" class=\"dg-line\" marker-end=\"url(#dg-tcc-gl-crdt-a)\"/><path d=\"M295,28 L295,80\" class=\"dg-line\"/><text x=\"346\" y=\"42\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">merge rule</text></svg>"
     },
     {
       "term": "Write concern and read concern",
-      "definition": "MongoDB's per-operation settings for how many nodes must hold a write before it is acknowledged and how committed the data returned by a read must be."
+      "definition": "The settings of MongoDB for each operation. They set how many nodes must hold a write before the acknowledgement, and how committed the data of a read must be."
     }
   ],
   "mistakes": [
-    "Ordering events from different machines by wall-clock timestamps, or using the newest timestamp to pick a winner, without asking how far apart the clocks can be.",
-    "Timing a function with the time-of-day clock. A sync correction can step it backwards in the middle of the measurement; use a monotonic clock for elapsed time on one machine.",
-    "Trusting a sync daemon's own error estimate, or treating consistency as a single strong-or-eventual switch. Meta measured real errors against independent equipment, and MongoDB lets every operation choose its level."
+    "Ordering events from different machines by wall-clock timestamps. Or the use of the newest timestamp to pick a winner without a check of how far apart the clocks can be.",
+    "A time-of-day clock used to time a function. A sync correction can step it backwards in the middle of the measurement. Use a monotonic clock for elapsed time on one machine.",
+    "Trust in the error estimate of a sync daemon. Or the treatment of consistency as one switch between strong and eventual. Meta measured real errors against independent equipment, and MongoDB lets every operation choose its level."
   ]
 }

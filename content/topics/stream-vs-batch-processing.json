@@ -7,17 +7,17 @@
   ],
   "summary": {
     "points": [
-      "A batch job processes a fixed pile of data and finishes, while a stream job runs continuously on data that never ends and answers as events arrive.",
-      "Because events arrive late and out of order, a stream job uses a watermark to decide when a window of event time is complete.",
-      "Lambda keeps a streaming job and a separate batch job that must agree, while Kappa reruns the one streaming job over stored history.",
-      "Uber reads a Hive table as a streaming source, two hours of data per trigger, so the window size limits the load on Kafka and the sinks.",
-      "Netflix keeps events in Iceberg as well as Kafka and swaps the source for backfills, which it found far cheaper than long Kafka retention."
+      "A batch job processes a fixed pile of data and ends. A stream job runs all the time on data that never ends and answers as events arrive.",
+      "Events arrive late and out of order. A stream job uses a watermark to decide when a window of event time is complete.",
+      "Lambda keeps a streaming job and a separate batch job that must agree. Kappa runs the one streaming job again over stored history.",
+      "Uber reads a Hive table as a streaming source, with two hours of data for each trigger. The window size limits the load on Kafka and the sinks.",
+      "Netflix keeps events in Iceberg as well as Kafka and swaps the source for backfills. Netflix estimated that long Kafka retention costs far more."
     ],
     "figures": [
       {
         "postId": "netflix-kappa-backfill-2022",
         "row": 0,
-        "label": "Retaining 30 days of events in Kafka was estimated at 93 million dollars a year"
+        "label": "Netflix estimated that 30 days of events in Kafka cost 93 million dollars a year"
       },
       {
         "postId": "netflix-kappa-backfill-2022",
@@ -31,20 +31,20 @@
       }
     ]
   },
-  "thirtySeconds": "Batch processing runs a job over a fixed pile of data and gives one final answer. Stream processing runs all the time over data that never ends. Events arrive late, so I window by event time and let a watermark decide when a window is complete. For a backfill, Lambda keeps a second batch codebase, while Kappa reuses the streaming job on history. Uber's 2020 post reused its streaming job by reading a Hive table as the source, covering nine days of data, roughly 10 terabytes.",
+  "thirtySeconds": "Batch processing runs a job over a fixed pile of data and gives one final answer. Stream processing runs all the time over data that never ends. Events arrive late, so I use event time and let a watermark decide when a window is complete. For a backfill, Lambda keeps a second batch codebase and Kappa uses the streaming job again on history. In its 2020 post, Uber ran its streaming job on a Hive table for a backfill of nine days, about 10 terabytes.",
   "prerequisiteReasons": {
-    "log-based-streaming": "A stream job reads from a log and relies on being able to read it again from an earlier position, which is the idea that backfill builds on."
+    "log-based-streaming": "A stream job reads from a log. It must be able to read the log again from an earlier position. A backfill uses this idea."
   },
-  "concept": "Batch processing runs a job over a fixed pile of data and gives one final answer. Stream processing runs all the time over data that never ends, answering as events arrive. The hard parts are time, because events arrive late and out of order so the job needs watermarks to decide when a window is complete, and repair, because a backfill must rebuild results from history. Lambda architecture keeps a streaming path and a batch path, two codebases that must agree. Kappa architecture reuses the streaming job on stored history, which gives one codebase but needs care about order and load.",
+  "concept": "Batch processing runs a job over a fixed pile of data and gives one final answer. Stream processing runs all the time over data that never ends and answers as events arrive. Two parts are hard. The first is time. Events arrive late and out of order, so the job needs watermarks to decide when a window is complete.\n\nThe second is repair. A backfill must rebuild results from history. Lambda architecture keeps a streaming path and a batch path. These are two codebases that must agree. Kappa architecture runs the streaming job again on stored history. It has one codebase but needs care with order and load.",
   "lesson": {
     "why": {
       "outcome": "After this you can say why a pipeline that never stops needs different ideas from a job that runs once, and where each one fits.",
-      "body": "A batch job reads a fixed pile of data, such as yesterday's logs, and writes one answer. It knows where the input ends, so it can sort it, count it and be sure nothing else is coming. A stream job reads events as they happen and answers while data is still arriving, which is what fraud checks, live pricing and dashboards need. The price is that a stream never reaches an end. Events arrive late and out of order, so the job must decide when a count is complete, and it must be rebuildable, because a bug or an outage leaves days of results wrong. Most teams end up needing both a fast path and a way to recompute history. The posts below are about getting both without writing the job twice.",
+      "body": "A batch job reads a fixed pile of data, such as the logs of yesterday, and writes one answer. It knows where the input ends. It can sort and count the input and be sure that nothing else comes. A stream job reads events as they happen and answers while data still arrives. Fraud checks, live pricing and dashboards need this.\n\nThe cost is that a stream never ends. Events arrive late and out of order, so the job must decide when a count is complete. The job must also be rebuildable, because a bug or an outage can leave days of results wrong. Most teams need a fast path and a way to recompute history. The posts below show how to get both without a second job.",
       "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-sb-why-t\" class=\"dg\"><title id=\"dg-sb-why-t\">Batch against stream: a batch job reads a fixed pile of data and writes one answer, while a stream job answers as events arrive and never reaches an end.</title><defs><marker id=\"dg-sb-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"16\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Batch job</text><rect x=\"12\" y=\"26\" width=\"190\" height=\"56\" class=\"dg-box\"/><text x=\"107\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A fixed pile</text><text x=\"107\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">such as yesterday&#x27;s logs</text><rect x=\"230\" y=\"26\" width=\"150\" height=\"56\" class=\"dg-box\"/><text x=\"305\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Batch job</text><rect x=\"408\" y=\"26\" width=\"140\" height=\"56\" class=\"dg-box\"/><text x=\"478\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One answer</text><path d=\"M202,54 L230,54\" class=\"dg-line\" marker-end=\"url(#dg-sb-why-a)\"/><path d=\"M380,54 L408,54\" class=\"dg-line\" marker-end=\"url(#dg-sb-why-a)\"/><text x=\"12\" y=\"102\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">It knows where the input ends</text><text x=\"12\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Stream job</text><rect x=\"12\" y=\"152\" width=\"190\" height=\"56\" class=\"dg-box\"/><text x=\"107\" y=\"176\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Events as</text><text x=\"107\" y=\"193\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">they happen</text><rect x=\"230\" y=\"152\" width=\"150\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"305\" y=\"184.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Stream job</text><rect x=\"408\" y=\"152\" width=\"140\" height=\"56\" class=\"dg-box\"/><text x=\"478\" y=\"176\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Answers while</text><text x=\"478\" y=\"193\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">data is arriving</text><path d=\"M202,180 L230,180\" class=\"dg-line\" marker-end=\"url(#dg-sb-why-a)\"/><path d=\"M380,180 L408,180\" class=\"dg-line\" marker-end=\"url(#dg-sb-why-a)\"/><text x=\"12\" y=\"228\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">It never reaches an end: events arrive late and out of order</text></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture a stream job as a running total with a promise about lateness, and a backfill as a recount.",
-      "body": "Think of a till in a shop. Batch is counting the takings after closing: the day is over, every receipt is in the drawer, and you add them up once. Stream is the running total on the till display. It updates with each sale, but a receipt could still be handed in late, so the job has to say when it is willing to stop waiting. That promise is a watermark. A backfill is the evening recount: you found the display was wrong, so you replay the day's receipts. Whether the recount uses the same machine as the display, or a separate one you wrote by hand, is the choice between Kappa and Lambda.",
+      "body": "Think of a till in a shop. Batch is the count of the takings after closing. The day is over, every receipt is in the drawer, and you add them up once. Stream is the running total on the till display. It updates with each sale.\n\nA receipt can still arrive late, so the job must say when it stops to wait. This promise is a watermark. A backfill is the recount in the evening. You find that the display was wrong, so you replay the receipts of the day. The recount can use the same machine as the display, or a separate machine that you wrote by hand. This is the choice between Kappa and Lambda.",
       "diagram": "<svg viewBox=\"0 0 560 222\" role=\"img\" aria-labelledby=\"dg-svb-model-t\" class=\"dg\"><title id=\"dg-svb-model-t\">Two rows. Batch: six events, then a job, then one final result, because the input has an end. Stream: events keep arriving with no end, a job reads them as they come, and a running result updates.</title><defs><marker id=\"dg-svb-model-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note\" text-anchor=\"start\">Batch: the input has an end</text><rect x=\"14\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"34\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e1</text><rect x=\"60\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"80\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e2</text><rect x=\"106\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"126\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e3</text><rect x=\"152\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"172\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e4</text><rect x=\"198\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"218\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e5</text><rect x=\"244\" y=\"28\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"264\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">e6</text><path d=\"M284,45 L318,45\" class=\"dg-line\" marker-end=\"url(#dg-svb-model-a)\"/><rect x=\"318\" y=\"24\" width=\"90\" height=\"42\" class=\"dg-box\"/><text x=\"363\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">Job</text><path d=\"M408,45 L432,45\" class=\"dg-line\" marker-end=\"url(#dg-svb-model-a)\"/><rect x=\"432\" y=\"24\" width=\"114\" height=\"42\" class=\"dg-box\"/><text x=\"489\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">Final result</text><text x=\"14\" y=\"110\" class=\"dg-note\" text-anchor=\"start\">Stream: the input never ends</text><rect x=\"14\" y=\"120\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"34\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">e1</text><rect x=\"60\" y=\"120\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"80\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">e2</text><rect x=\"106\" y=\"120\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"126\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">e3</text><rect x=\"152\" y=\"120\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"172\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">e4</text><rect x=\"198\" y=\"120\" width=\"40\" height=\"34\" class=\"dg-box\"/><text x=\"218\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">e5</text><text x=\"250\" y=\"142\" class=\"dg-note\" text-anchor=\"start\">...</text><path d=\"M276,137 L318,137\" class=\"dg-line\" marker-end=\"url(#dg-svb-model-a)\"/><rect x=\"318\" y=\"116\" width=\"90\" height=\"42\" class=\"dg-box\"/><text x=\"363\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">Job</text><path d=\"M408,137 L432,137\" class=\"dg-line\" marker-end=\"url(#dg-svb-model-a)\"/><rect x=\"432\" y=\"116\" width=\"114\" height=\"42\" class=\"dg-box\"/><text x=\"489\" y=\"142\" class=\"dg-label\" text-anchor=\"middle\">Running result</text><text x=\"14\" y=\"190\" class=\"dg-note\" text-anchor=\"start\">Batch can wait for the end of its input.</text><text x=\"14\" y=\"208\" class=\"dg-note\" text-anchor=\"start\">A stream cannot, so it has to decide when an answer is complete.</text></svg>"
     },
     "howItWorks": {
@@ -52,23 +52,23 @@
       "steps": [
         {
           "step": "Bounded or unbounded input",
-          "explanation": "A bounded input has a known end, so a job can sort and group it, run in stages and save results between them. An unbounded input has none, so every stage runs all the time and passes records on as they arrive."
+          "explanation": "A bounded input has a known end. A job can sort it, group it, run in stages and save results between stages. An unbounded input has no end. Every stage runs all the time and passes records on as they arrive."
         },
         {
           "step": "Use event time",
-          "explanation": "Each event carries the time it happened. Phones go offline and networks queue, so arrival order differs from event order. Results based on event time are the same whenever you run the job. Results based on the machine's clock are not."
+          "explanation": "Each event carries the time when it happened. Phones go offline and networks queue events, so the arrival order differs from the event order. Event time gives the same result at every run. The clock of the machine does not."
         },
         {
-          "step": "A watermark decides when to stop waiting",
-          "explanation": "A watermark at time T says no event earlier than T is still expected. When it passes the end of a window, the window releases its result. A short wait gives fast answers that may miss stragglers. A long wait gives fuller answers later. An event after the watermark is late: drop it, or update the earlier result."
+          "step": "A watermark decides when a window closes",
+          "explanation": "A watermark at time T says that no event earlier than T is still expected. When it passes the end of a window, the window releases its result. A short wait gives fast answers that can miss late events. A long wait gives fuller answers later. A late event comes after the watermark. The job drops it or updates the earlier result."
         },
         {
           "step": "Windows and state",
-          "explanation": "To total a never-ending stream you cut it into windows, such as ten-minute blocks or sessions that end after a gap, and keep running totals as state. State is what makes a streaming job hard to restart: it has to be restored from a saved snapshot, often called a checkpoint, or rebuilt by reading input again."
+          "explanation": "To total a stream that never ends, the job cuts it into windows, such as ten-minute blocks. It keeps running totals as state. State makes a restart hard. The job must restore it from a saved snapshot, a checkpoint, or rebuild it from the input."
         },
         {
           "step": "Three ways to backfill",
-          "explanation": "Replay the log into the same job, if it was kept long enough. Write a second batch job over stored history, which is Lambda and means two codebases that must agree. Or run the same streaming job over history read from a data lake, which is Kappa. Kappa has one codebase, but history must be fed in carefully, in an order the job tolerates, or state grows and results differ."
+          "explanation": "First, replay the log into the same job, if the log is long enough. Second, write a batch job over stored history. This is Lambda, with two codebases that must agree.\n\nThird, run the same streaming job over history from a data lake. This is Kappa. It has one codebase, but the history must go in an order that the job tolerates. If not, state grows and results differ."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 262\" role=\"img\" aria-labelledby=\"dg-svb-how-t\" class=\"dg\"><title id=\"dg-svb-how-t\">Events arrive in the order 4, 2, 9, 7, then a watermark of 10, and much later an event with time 5. The window for times 0 to 10 holds 4, 2, 9 and 7 and releases its result when the watermark arrives. The late event 5 comes after that and is either dropped or used to update the result.</title><defs><marker id=\"dg-svb-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"18\" class=\"dg-note\" text-anchor=\"start\">Arrival order, left to right. Numbers are event times.</text><rect x=\"14\" y=\"28\" width=\"44\" height=\"34\" class=\"dg-box\"/><text x=\"36\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">4</text><rect x=\"66\" y=\"28\" width=\"44\" height=\"34\" class=\"dg-box\"/><text x=\"88\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">2</text><rect x=\"118\" y=\"28\" width=\"44\" height=\"34\" class=\"dg-box\"/><text x=\"140\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">9</text><rect x=\"170\" y=\"28\" width=\"44\" height=\"34\" class=\"dg-box\"/><text x=\"192\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">7</text><rect x=\"216\" y=\"28\" width=\"56\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"244\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">W=10</text><text x=\"244\" y=\"80\" class=\"dg-note\" text-anchor=\"middle\">watermark</text><rect x=\"502\" y=\"28\" width=\"44\" height=\"34\" class=\"dg-box\"/><text x=\"524\" y=\"50\" class=\"dg-label\" text-anchor=\"middle\">5</text><text x=\"524\" y=\"80\" class=\"dg-note\" text-anchor=\"middle\">arrives late</text><path d=\"M244,84 L244,108\" class=\"dg-line\" marker-end=\"url(#dg-svb-how-a)\"/><rect x=\"14\" y=\"108\" width=\"250\" height=\"56\" class=\"dg-box\"/><text x=\"139\" y=\"132\" class=\"dg-label\" text-anchor=\"middle\">Window: event time 0 to 10</text><text x=\"139\" y=\"150\" class=\"dg-label\" text-anchor=\"middle\">holds 4, 2, 9 and 7</text><path d=\"M264,136 L310,136\" class=\"dg-line\" marker-end=\"url(#dg-svb-how-a)\"/><rect x=\"310\" y=\"108\" width=\"170\" height=\"56\" class=\"dg-box\"/><text x=\"395\" y=\"141\" class=\"dg-label\" text-anchor=\"middle\">Result for 0 to 10</text><path d=\"M524,84 L524,188\" class=\"dg-line\" marker-end=\"url(#dg-svb-how-a)\"/><rect x=\"300\" y=\"188\" width=\"246\" height=\"48\" class=\"dg-box dg-dashed\"/><text x=\"423\" y=\"208\" class=\"dg-label\" text-anchor=\"middle\">Late event 5</text><text x=\"423\" y=\"226\" class=\"dg-label\" text-anchor=\"middle\">drop it, or update the result</text><text x=\"14\" y=\"254\" class=\"dg-note\" text-anchor=\"start\">W=10 says no event before time 10 is still expected.</text></svg>"
@@ -78,44 +78,44 @@
       "steps": [
         {
           "step": "The live job",
-          "explanation": "A job counts rides per ten-minute window from a Kafka topic that keeps a few days of events. Its watermark waits five minutes for stragglers."
+          "explanation": "A job counts rides for each ten-minute window from a Kafka topic. The topic keeps a few days of events. The watermark waits five minutes for late events."
         },
         {
           "step": "A bug appears",
-          "explanation": "On Monday the team finds the job has mishandled one event type since Friday, so three days of results are wrong and must be recomputed."
+          "explanation": "On Monday the team finds that the job mishandled one event type since Friday. Three days of results are wrong and the team must recompute them."
         },
         {
           "step": "Option one: replay the log",
-          "explanation": "If Kafka still holds three days, rerun the job on it. If it holds less, the data is gone. Writing old events back in at once can also overwhelm the infrastructure that serves live traffic, as Uber found."
+          "explanation": "If Kafka still holds three days, run the job again on it. If Kafka holds less, the data is gone. Uber found that old events written back at once can overwhelm the infrastructure."
         },
         {
           "step": "Option two: a batch twin",
-          "explanation": "The history sits in the lake, so write a batch job over it. Now there are two codebases, and the team must prove they give the same answers and keep them so."
+          "explanation": "The history is in the lake, so the team writes a batch job over it. Now there are two codebases. The team must prove that they give the same answers."
         },
         {
           "step": "Option three: the same job on the lake",
-          "explanation": "Swap the source to the lake by config. Release files in event-time slices that stay within the five-minute lateness the job already tolerates, so state stays small. Tune this run separately, write to a separate output and compare it with production. The posts below show this working at two companies."
+          "explanation": "Change the source to the lake with a config. Release files in event-time slices within the five-minute lateness of the job. State stays small. Tune this run separately, write to a separate output and compare it with production."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-svb-example-t\" class=\"dg\"><title id=\"dg-svb-example-t\">A Kappa backfill. Live traffic reads from Kafka, which keeps the last few days. A backfill reads the data lake, which keeps months of history. Both feed the same streaming job, which writes to the output sink.</title><defs><marker id=\"dg-svb-example-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"34\" width=\"170\" height=\"52\" class=\"dg-box\"/><text x=\"99\" y=\"56\" class=\"dg-label\" text-anchor=\"middle\">Kafka</text><text x=\"99\" y=\"74\" class=\"dg-label\" text-anchor=\"middle\">last few days</text><rect x=\"14\" y=\"118\" width=\"170\" height=\"52\" class=\"dg-box dg-dashed\"/><text x=\"99\" y=\"140\" class=\"dg-label\" text-anchor=\"middle\">Data lake</text><text x=\"99\" y=\"158\" class=\"dg-label\" text-anchor=\"middle\">months of history</text><path d=\"M184,60 L240,90\" class=\"dg-line\" marker-end=\"url(#dg-svb-example-a)\"/><path d=\"M184,144 L240,116\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-example-a)\"/><rect x=\"240\" y=\"72\" width=\"156\" height=\"62\" class=\"dg-box\"/><text x=\"318\" y=\"99\" class=\"dg-label\" text-anchor=\"middle\">Same streaming job</text><text x=\"318\" y=\"117\" class=\"dg-label\" text-anchor=\"middle\">one codebase</text><path d=\"M396,103 L440,103\" class=\"dg-line\" marker-end=\"url(#dg-svb-example-a)\"/><rect x=\"440\" y=\"80\" width=\"106\" height=\"46\" class=\"dg-box\"/><text x=\"493\" y=\"108\" class=\"dg-label\" text-anchor=\"middle\">Output sink</text><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\">Live path</text><text x=\"14\" y=\"108\" class=\"dg-note\" text-anchor=\"start\">Backfill path</text><text x=\"14\" y=\"206\" class=\"dg-note\" text-anchor=\"start\">The backfill swaps only the source. It reads the lake in event-time</text><text x=\"14\" y=\"224\" class=\"dg-note\" text-anchor=\"start\">order, within the lateness the job already tolerates.</text></svg>"
     },
     "mistakesOutcome": "After this you can spot the three habits that make a stream job hard to fix after the fact.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-svb-mist-t\" class=\"dg\"><title id=\"dg-svb-mist-t\">Three stream and batch mistakes: windowing by arrival time, a separate batch job trusted to match, and pushing long history through the live path at once.</title><defs><marker id=\"dg-svb-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Windowing by arrival time</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Results change on every rerun;</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">backfill can&#x27;t reproduce them</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-svb-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Separate batch job, trusted</text><text x=\"134\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">to match</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Two codebases drift; validating</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one takes days or weeks</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-svb-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Long history pushed through</text><text x=\"134\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the live path at once</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replaying days into Kafka can</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">overwhelm it: read in slices</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-svb-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can check you understand event time, watermarks and the choice between Lambda and Kappa.",
+    "checkOutcome": "After this you can check that you understand event time, watermarks and the choice between Lambda and Kappa.",
     "quiz": [
       {
-        "question": "A team totals each day's orders once at midnight. Fraud analysts now want a stolen card flagged within seconds. What does that change?",
+        "question": "A team totals the orders of each day once at midnight. Fraud analysts now want a flag on a stolen card within seconds. What does this change?",
         "options": [
-          "Nothing deep: run the same midnight job every few seconds and it will keep up with the incoming orders",
-          "The job has to work on events as they arrive, because it cannot wait for the day's data to be complete",
-          "The totals should move to a faster database so reads return sooner"
+          "Nothing deep. Run the same midnight job every few seconds and it keeps up with the new orders",
+          "The job must work on events as they arrive, because it cannot wait for the data of the whole day",
+          "The totals must move to a faster database so that reads return sooner"
         ],
         "correct": 1,
-        "why": "A batch job needs its whole input before it starts, so it can only answer after the data has been collected. Flagging a card in seconds means reading each event as it arrives and answering while more data is still coming.",
+        "why": "A batch job needs its whole input before it starts, so it answers only after the data arrives. A flag within seconds needs a job that reads each event as it arrives and answers while more data comes.",
         "wrong": [
-          "Running a batch job every few seconds still pays its start-up cost each time and still sees only the data collected so far, so the delay stays and the work is repeated.",
+          "A batch job that runs every few seconds pays its start-up cost each time. It sees only the data collected so far. The delay stays and the work repeats.",
           "",
-          "A faster database speeds up reading stored results, but the delay here is waiting for data to be collected, not reading it."
+          "A faster database speeds up reads of stored results. The delay here is the wait for data, not the read."
         ],
         "teaches": "why"
       },
@@ -123,30 +123,30 @@
         "question": "In a streaming job, what does a watermark of 10:05 promise?",
         "options": [
           "No event earlier than 10:05 is still expected",
-          "The job has already written results for every event it has received up to now",
-          "The clock on the machine running the job reads 10:05"
+          "The job already wrote results for every event that it received up to now",
+          "The clock on the machine that runs the job reads 10:05"
         ],
         "correct": 0,
-        "why": "A watermark is a statement about event time: events before that time should all have arrived, so windows that end before it can release their results. It is a heuristic, which is why late events exist.",
+        "why": "A watermark is a statement about event time. The watermark states that all events before that time are in, so windows that end before it can release their results. A watermark is a heuristic, which is why late events exist.",
         "wrong": [
           "",
-          "Output progress and event-time progress are different things; a job can have received many events without any promise about which ones are still missing.",
-          "The watermark follows the times on the events, not the machine's clock. Using the clock would make results change every time the job is rerun."
+          "Output progress and event-time progress are different things. A job can receive many events and still not know which events are missing.",
+          "The watermark follows the times on the events, not the clock of the machine. A clock changes the results at every rerun."
         ],
         "teaches": "model"
       },
       {
-        "question": "An event with time 4 arrives after the watermark has already passed 10. What can the job do?",
+        "question": "An event with time 4 arrives after the watermark moves past 10. What can the job do?",
         "options": [
           "Rewind the watermark to 4 and recompute every window since then, which the model allows at no cost",
-          "Hold the event back until the next watermark and then count it in a window that has silently closed",
-          "Treat it as late: drop it, or update the earlier result if the job is set up to allow lateness"
+          "Hold the event until the next watermark and then count it in a window that closed silently",
+          "Treat it as late: drop it, or update the earlier result if the job allows lateness"
         ],
         "correct": 2,
-        "why": "A late event is one that follows a watermark covering its time. The job either ignores it or, if allowed lateness is configured and the state is still kept, revises the result it already released.",
+        "why": "A late event comes after a watermark that covers its time. The job ignores it. Or, if the job allows lateness and still keeps the state, it revises the result that it already released.",
         "wrong": [
-          "A watermark only moves forward. Rewinding it would undo results that have already been released.",
-          "There is no mechanism that counts an event in a window that has closed without telling anyone; either the result is updated or the event is dropped.",
+          "A watermark only moves forward. A rewind undoes results that the job already released.",
+          "No mechanism counts an event in a closed window without a notice. Either the job updates the result or it drops the event.",
           ""
         ],
         "teaches": "how"
@@ -154,16 +154,16 @@
       {
         "question": "Why does Kappa architecture appeal to a team that already runs a streaming job?",
         "options": [
-          "It removes the need for any log, so there is nothing to retain",
-          "One codebase serves both live data and recomputing history",
-          "It lets the batch path run faster than the streaming path ever could"
+          "It removes the need for a log, so nothing needs retention",
+          "One codebase serves both live data and the recompute of history",
+          "It lets the batch path run faster than the streaming path can"
         ],
         "correct": 1,
-        "why": "Lambda keeps a streaming job and a separate batch job that must give the same answers. Kappa reruns the streaming job over stored history, so there is only one set of logic to write, test and change.",
+        "why": "Lambda keeps a streaming job and a separate batch job that must give the same answers. Kappa runs the streaming job again on stored history. The team writes, tests and changes only one set of logic.",
         "wrong": [
-          "Kappa still needs a log or a lake to read history from; it changes which job reads it, not whether history is kept.",
+          "Kappa still needs a log or a lake with the history. It changes which job reads the history, not whether the team keeps it.",
           "",
-          "Speed is not the point: Kappa reruns the streaming job over history, and a backfill is often tuned and throttled rather than made as fast as possible."
+          "Speed is not the point. Kappa runs the streaming job again over history. Teams often tune and throttle a backfill instead of a run at top speed."
         ],
         "teaches": "how"
       },
@@ -171,14 +171,14 @@
         "question": "A bug corrupted three days of streaming output, and Kafka kept only one day. Which recovery fits Kappa?",
         "options": [
           "Ask the producers to send the last three days of events again and rebuild the output from the live topic",
-          "Write a new batch job over the lake, tune it separately, and check its answers against the streaming job's",
-          "Run the same streaming job over the history in the data lake, reading it in an order the job tolerates"
+          "Write a new batch job over the lake, tune it separately, and check its answers against the streaming job",
+          "Run the same streaming job over the history in the data lake, in an order that the job tolerates"
         ],
         "correct": 2,
-        "why": "The history exists in the lake, and Kappa reuses the streaming job on it. The job's source changes; its windowing and watermark logic stays, which keeps one set of business logic.",
+        "why": "The history is in the lake, and Kappa uses the streaming job on it. Only the source of the job changes. The windows and the watermark logic stay, so the business logic stays in one place.",
         "wrong": [
-          "Producers usually cannot resend, and a flood of old events into the live path can overwhelm the infrastructure that serves current traffic.",
-          "That is the Lambda route: a second codebase that has to be built, validated against the first and kept in step as the first changes.",
+          "Producers usually cannot send the events again. A flood of old events on the live path can overwhelm the infrastructure for current traffic.",
+          "This is the Lambda route. The team builds a second codebase, checks it against the first and keeps it in step with every change.",
           ""
         ],
         "teaches": "example"
@@ -186,64 +186,64 @@
       {
         "question": "What is the main cost of a Lambda architecture?",
         "options": [
-          "Two codebases that must always agree, so each change is made twice",
+          "Two codebases that must always agree, so the team makes each change twice",
           "It can only process data in batches, so results are always at least a day old",
-          "It needs every event to arrive in strict order, which no real system can supply"
+          "It needs every event to arrive in strict order, which no real system can give"
         ],
         "correct": 0,
-        "why": "Lambda runs a streaming path for speed and a batch path for accuracy. The business logic then lives in both, and every change has to be made and checked in both.",
+        "why": "Lambda runs a streaming path for speed and a batch path for accuracy. The business logic lives in both paths. The team must make and check every change in both.",
         "wrong": [
           "",
-          "Lambda includes a streaming path precisely to get fast results; the batch path is the slower, more accurate one.",
-          "Event-time windows and watermarks exist because order cannot be assumed, and Lambda does not need strict order either."
+          "Lambda has a streaming path to get fast results. The batch path is the slower and more accurate one.",
+          "Event-time windows and watermarks exist because the order is not certain. Lambda does not need strict order either."
         ],
         "teaches": "why"
       }
     ],
     "postsOutcome": "After this you can read how Uber and Netflix handled backfill and see what Keystone adds as a platform.",
     "differOutcome": "After this you can say where the three accounts agree and how much weight their figures can carry.",
-    "exercisesOutcome": "After this you can choose a watermark delay, design a backfill and keep a multi-source backfill from running away.",
+    "exercisesOutcome": "After this you can choose a watermark delay, design a backfill and keep a backfill with many sources under control.",
     "exercises": [
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 320\" role=\"img\" aria-labelledby=\"dg-svb-ex1-sk-t\" class=\"dg\"><title id=\"dg-svb-ex1-sk-t\">Model answer: use event time so a late event lands in its own minute; a short watermark delay is fast but misses late events, a long one counts nearly all but lags; if both matter, release an early result and let allowed lateness update it.</title><defs><marker id=\"dg-svb-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"205\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event time: a late</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">event still lands</text><text x=\"280\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in its own minute</text><rect x=\"14\" y=\"120\" width=\"220\" height=\"66\" class=\"dg-box\"/><text x=\"124\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Short watermark delay:</text><text x=\"124\" y=\"157.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">each minute shows quickly,</text><text x=\"124\" y=\"173.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">misses late events</text><rect x=\"326\" y=\"120\" width=\"220\" height=\"66\" class=\"dg-box\"/><text x=\"436\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Long watermark delay:</text><text x=\"436\" y=\"157.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">counts nearly everything,</text><text x=\"436\" y=\"173.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">dashboard lags</text><path d=\"M260,86 L260,103 L124,103 L124,120\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex1-sk-a)\"/><path d=\"M300,86 L300,103 L436,103 L436,120\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex1-sk-a)\"/><rect x=\"180\" y=\"236\" width=\"200\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"257.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">If both matter: early</text><text x=\"280\" y=\"273.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">result, then allowed</text><text x=\"280\" y=\"289.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lateness updates it</text><path d=\"M124,186 L124,203 L250,203 L250,236\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex1-sk-a)\"/><path d=\"M436,186 L436,203 L310,203 L310,236\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex1-sk-a)\"/></svg>",
-        "prompt": "A dashboard counts page views per minute from a stream. Phones often send their events a few minutes late. How do you choose the watermark delay, and what do you give up either way?",
-        "answer": "Set the watermark to wait roughly as long as most stragglers take, and use event time so a late event still lands in the minute it happened. A short delay shows each minute quickly but misses the late events; a long delay counts nearly everything but the dashboard lags by that delay. If both matter, release an early result and let allowed lateness update it when late events arrive.",
-        "tradeoffs": "You trade freshness against completeness. Updating an already-shown number needs the window's state to be kept longer and the dashboard to cope with a number that changes.",
+        "prompt": "A dashboard counts page views for each minute from a stream. Phones often send their events a few minutes late. How do you choose the watermark delay? What do you give up with each choice?",
+        "answer": "Set the watermark to wait about as long as most late events take. Use event time, so that a late event still counts in the minute when it happened. A short delay shows each minute quickly but misses late events. A long delay counts nearly all events, but the dashboard lags by that delay. If both matter, release an early result and let allowed lateness update it when late events arrive.",
+        "tradeoffs": "You trade freshness against completeness. To update a number that is already on screen, the job must keep the state of the window longer. The dashboard must also handle a number that changes.",
         "wrongAnswers": [
-          "Use the clock on the machine, which needs no watermark but gives different counts every time the job is rerun.",
-          "Wait for all events to arrive, which a never-ending stream can never promise."
+          "Use the clock of the machine. It needs no watermark but gives different counts at every rerun.",
+          "Wait for all events to arrive. A stream that never ends cannot promise this."
         ],
         "teaches": "how"
       },
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 255\" role=\"img\" aria-labelledby=\"dg-svb-ex2-sk-t\" class=\"dg\"><title id=\"dg-svb-ex2-sk-t\">Model answer: keep the streaming job, add a second source that reads the same events from the data lake in slices of event time, release a slice only within the lateness the job tolerates, run it as a separate job to a separate output, compare, then swap.</title><defs><marker id=\"dg-svb-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Data lake files</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Read in slices</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">of event time</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Release a slice</text><text x=\"471\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">only within the</text><text x=\"471\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">job&#x27;s lateness</text><path d=\"M164,45 L205,45\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex2-sk-a)\"/><path d=\"M355,45 L396,45\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex2-sk-a)\"/><rect x=\"396\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Same job, source</text><text x=\"471\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">chosen by config,</text><text x=\"471\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">own tuning</text><rect x=\"205\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Separate output,</text><text x=\"280\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">compared with</text><text x=\"280\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">production</text><path d=\"M471,86 L471,130\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex2-sk-a)\"/><path d=\"M396,163 L355,163\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex2-sk-a)\"/><rect x=\"14\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Swap it in; slow</text><text x=\"89\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">writes if sinks</text><text x=\"89\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">need protecting</text><path d=\"M205,163 L164,163\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex2-sk-a)\"/></svg>",
-        "prompt": "A streaming job builds user sessions that end after 30 minutes of silence. Kafka keeps a few days of events. You find a bug that has been wrong for a couple of weeks. Design the backfill.",
-        "answer": "Keep the streaming job and add a second source that reads the same events from the data lake, chosen by config. Read the lake files in slices of event time, and release a slice only when it stays within the lateness the job already tolerates, so sessions see an order they can handle. Run it as a separate job with its own tuning, write to a separate output, compare it with production for a sample period, then swap it in and slow the writes if the sinks need protecting.",
-        "tradeoffs": "You avoid a second codebase and an expensive long Kafka retention. You pay for tuning the backfill separately, for storing history in the lake, and for checking that its output matches what live traffic would have produced.",
+        "prompt": "A streaming job builds user sessions that end after 30 minutes of silence. Kafka keeps a few days of events. You find a bug that made results wrong for a couple of weeks. Design the backfill.",
+        "answer": "Keep the streaming job and add a second source that reads the same events from the data lake. Choose the source with a config. Read the lake files in slices of event time. Release a slice only when it stays within the lateness that the job tolerates, so sessions see an order that they can handle.\n\nRun it as a separate job with its own tuning and a separate output. Compare it with production for a sample period. Then swap it in. Slow the writes if the sinks need protection.",
+        "tradeoffs": "You avoid a second codebase and an expensive long Kafka retention. You pay to tune the backfill separately and to store history in the lake. You must also check that its output matches what live traffic gave.",
         "wrongAnswers": [
-          "Replay two weeks of events into the live topic at once, which can overwhelm the infrastructure and the sinks.",
-          "Read all lake files in parallel in any order, which breaks a sessioniser that assumes events arrive roughly in order."
+          "Replay two weeks of events into the live topic at once. This can overwhelm the infrastructure and the sinks.",
+          "Read all lake files in parallel and in any order. This breaks a sessioniser that expects events in about the right order."
         ],
         "teaches": "example"
       },
       {
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-svb-ex3-sk-t\" class=\"dg\"><title id=\"dg-svb-ex3-sk-t\">Model answer: in a join, the source with more data races ahead in event time while the other lags, so state grows; track a watermark per source, take the slowest as the global watermark and only let a source read files within a set distance of it.</title><defs><marker id=\"dg-svb-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M471,86 L471,28 L89,28 L89,44\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-ex3-sk-a)\"/><text x=\"280\" y=\"18\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">only read files within a set distance of it</text><rect x=\"14\" y=\"44\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"65.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Source A:</text><text x=\"89\" y=\"81.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">races ahead</text><rect x=\"14\" y=\"144\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"165.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Source B:</text><text x=\"89\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lags behind</text><rect x=\"205\" y=\"86\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"107.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Join keeps state</text><text x=\"280\" y=\"123.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">while waiting for</text><text x=\"280\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">matches</text><rect x=\"396\" y=\"86\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"107.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Watermark per</text><text x=\"471\" y=\"123.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">source; the slowest</text><text x=\"471\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">is the global one</text><path d=\"M164,69 L184,69 L184,100 L205,100\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex3-sk-a)\"/><path d=\"M164,169 L184,169 L184,138 L205,138\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex3-sk-a)\"/><path d=\"M355,119 L396,119\" class=\"dg-line\" marker-end=\"url(#dg-svb-ex3-sk-a)\"/><text x=\"280\" y=\"225\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">state stays bounded; the faster source waits</text></svg>",
-        "prompt": "The job now joins two sources, and one has far more data than the other. During a backfill the state grows, checkpoints (saved snapshots of the job's state) slow down and some time out. What goes wrong and what do you change?",
-        "answer": "The source with more data races ahead in event time while the other lags, so the join keeps a growing amount of state waiting for matches. Track a watermark per source, take the slowest as the global watermark, and only let a source read files that are within a set distance of it. This keeps state bounded and checkpoints small, at the cost of the faster source waiting.",
-        "tradeoffs": "A tighter limit bounds state and keeps checkpoints healthy but slows the whole backfill to the pace of the slowest source. A looser limit finishes sooner but needs more memory and risks the checkpoint timeouts again.",
+        "prompt": "The job now joins two sources, and one has far more data than the other. During a backfill the state grows, checkpoints slow down and some time out. A checkpoint is a saved snapshot of the state of the job. What goes wrong? What do you change?",
+        "answer": "The source with more data runs ahead in event time while the other source lags. The join keeps a growing amount of state while it waits for matches. Track a watermark for each source and use the slowest as the global watermark. Let a source read only files within a set distance of it. This keeps state bounded and checkpoints small. The faster source must wait.",
+        "tradeoffs": "A tighter limit bounds state and keeps checkpoints healthy but slows the whole backfill to the pace of the slowest source. A looser limit finishes sooner but needs more memory and can cause checkpoint timeouts again.",
         "wrongAnswers": [
-          "Give the job more memory and leave the sources unaligned, which delays the problem until the next larger backfill.",
-          "Turn off checkpointing during the backfill, which makes any failure restart the whole backfill from the start."
+          "Give the job more memory and leave the sources unaligned. This delays the problem until the next larger backfill.",
+          "Turn off checkpoints during the backfill. Then any failure restarts the whole backfill from the start."
         ],
         "teaches": "how"
       }
     ],
     "next": {
       "outcome": "After this you can pick the next topic to read.",
-      "body": "Idempotency and Retries shows how to make a repeated run, such as a backfill, safe. Time, Clocks and Consistency goes deeper on why event time and arrival time differ. Object Storage covers the kind of store a data lake sits on. Event-driven Architecture shows how services react to the events these jobs process."
+      "body": "Idempotency and Retries shows how to make a repeated run, such as a backfill, safe. Time, Clocks and Consistency explains why event time and arrival time differ. Object Storage covers the kind of store that a data lake uses. Event-driven Architecture shows how services react to the events that these jobs process."
     }
   },
   "posts": [
@@ -254,54 +254,54 @@
       "company": "Uber",
       "verifiedOn": "2026-10-17",
       "published": "2020-01-23",
-      "ageNote": "From January 2020. It is here for the backfill problem and the trade-offs between replaying, batch mode and a streaming read of history, which do not depend on one Spark or Hive version. The post does not say whether Uber still runs this design, so read it as a 2020 account. The copy opened was an archive copy of the page.",
+      "ageNote": "From January 2020. It teaches the backfill problem and the trade-offs between replay, batch mode and a streaming read of history. These do not depend on one Spark or Hive version. The post does not say if Uber still runs this design, so read it as an account of 2020.",
       "digest": {
-        "problem": "Uber's rider sessionising pipeline is one of its largest stateful streaming jobs. Some teams use it for fast pricing features, others for month-over-month analysis that needs late events attached to the right session, which a live job misses. Uber needed a way to recompute results over history without a second codebase.",
-        "constraints": "Kafka and YARN clusters have limited resources. Backfills often span more than a handful of days. Downstream sinks and consumers must not be overwhelmed. Event-time windows and watermarks have to behave in the backfill as they do in production.",
+        "problem": "The rider session pipeline of Uber is one of its largest stateful streaming jobs. Some teams use it for fast pricing features. Other teams use it for month-over-month analysis, which needs late events attached to the right session. A live job misses these events. Uber needed a way to recompute results over history without a second codebase.",
+        "constraints": "Kafka and YARN clusters offer limited resources. Backfills often cover more than a few days. Downstream sinks and consumers must not get too much load. Event-time windows and watermarks must behave in the backfill as they do in production.",
         "walkthrough": [
           {
             "step": "Replay Hive into Kafka",
-            "explanation": "Old events from a Hive table would be written back to a Kafka topic and the job rerun on it. That needs no change to the job, but Uber would have to write its own replayer, keep the replayed order close to the original, and avoid flooding Kafka: replaying days of client logs and trip data at once could overwhelm the infrastructure and cause lag."
+            "explanation": "The first design writes old events from a Hive table to a Kafka topic and runs the job again. The job needs no change. But Uber must write its own replayer and keep the replay order close to the original. Replay of days of client logs and trip data at once can overwhelm the infrastructure and cause lag."
           },
           {
-            "step": "Use Spark's unified batch mode",
-            "explanation": "Structured Streaming can reuse the code on a Hive table, but in batch mode it ignores event-time windows and watermarking. A multi-day backfill in one job also needs more resources than a shared production cluster has, and a rate limit would be needed to protect downstream sinks."
+            "step": "Use the unified batch mode of Spark",
+            "explanation": "Structured Streaming can use the same code on a Hive table. In batch mode it ignores event-time windows and watermarking. A backfill of many days in one job needs more resources than a shared production cluster has. This design also needs a rate limit to protect downstream sinks."
           },
           {
             "step": "Model Hive as a streaming source",
-            "explanation": "Uber wrote a Hive connector for Spark's Source API, so the table acts as an unbounded stream. At each trigger the job reads from Hive instead of a Kafka topic, keeping its windowing, state and triggering. There is no temporary Kafka topic."
+            "explanation": "Uber wrote a Hive connector for the Source API of Spark, so the table acts as an unbounded stream. At each trigger the job reads from Hive instead of a Kafka topic. It keeps its windows, state and triggers. There is no temporary Kafka topic."
           },
           {
             "step": "Tune for backfill",
-            "explanation": "Querying Hive every ten seconds for ten seconds of data would be inefficient, so the watermark is relaxed from ten seconds to two hours and each trigger reads two hours of data. Windows are computed in order, one at a time, which also acts as the rate limiter."
+            "explanation": "A Hive query every ten seconds for ten seconds of data is inefficient. So Uber relaxed the watermark from ten seconds to two hours. Each trigger reads two hours of data. The job computes windows in order, one at a time. This also limits the rate."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 240\" role=\"img\" aria-labelledby=\"dg-svb-uber-t\" class=\"dg\"><title id=\"dg-svb-uber-t\">Uber's backfill. A Hive table feeds a Hive source inside Spark Streaming that reads two hours of data per trigger, then the same stateful job, then Kafka sinks. A dashed route through a temporary Kafka topic was rejected.</title><defs><marker id=\"dg-svb-uber-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"56\" width=\"100\" height=\"64\" class=\"dg-box\"/><text x=\"64\" y=\"84\" class=\"dg-label\" text-anchor=\"middle\">Hive</text><text x=\"64\" y=\"102\" class=\"dg-label\" text-anchor=\"middle\">table</text><path d=\"M114,88 L140,88\" class=\"dg-line\" marker-end=\"url(#dg-svb-uber-a)\"/><rect x=\"140\" y=\"44\" width=\"130\" height=\"88\" class=\"dg-box\"/><text x=\"205\" y=\"75\" class=\"dg-label\" text-anchor=\"middle\">Hive source</text><text x=\"205\" y=\"93\" class=\"dg-label\" text-anchor=\"middle\">two hours</text><text x=\"205\" y=\"111\" class=\"dg-label\" text-anchor=\"middle\">per trigger</text><path d=\"M270,88 L300,88\" class=\"dg-line\" marker-end=\"url(#dg-svb-uber-a)\"/><rect x=\"300\" y=\"56\" width=\"120\" height=\"64\" class=\"dg-box\"/><text x=\"360\" y=\"84\" class=\"dg-label\" text-anchor=\"middle\">Same Spark</text><text x=\"360\" y=\"102\" class=\"dg-label\" text-anchor=\"middle\">Streaming job</text><path d=\"M420,88 L444,88\" class=\"dg-line\" marker-end=\"url(#dg-svb-uber-a)\"/><rect x=\"444\" y=\"56\" width=\"102\" height=\"64\" class=\"dg-box\"/><text x=\"495\" y=\"84\" class=\"dg-label\" text-anchor=\"middle\">Kafka</text><text x=\"495\" y=\"102\" class=\"dg-label\" text-anchor=\"middle\">sinks</text><rect x=\"140\" y=\"172\" width=\"130\" height=\"44\" class=\"dg-box dg-dashed\"/><text x=\"205\" y=\"199\" class=\"dg-label\" text-anchor=\"middle\">Temp Kafka topic</text><path d=\"M64,120 L140,192\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-uber-a)\"/><path d=\"M270,192 L340,120\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-uber-a)\"/><text x=\"14\" y=\"30\" class=\"dg-note\" text-anchor=\"start\">Chosen: Hive read as a stream</text><text x=\"284\" y=\"200\" class=\"dg-note\" text-anchor=\"start\">Rejected: replay days of data</text><text x=\"284\" y=\"218\" class=\"dg-note\" text-anchor=\"start\">into Kafka first</text></svg>",
         "numbers": [
           {
             "value": "Ten seconds to two hours",
-            "meaning": "The watermark and window in the example job: relaxed in backfill mode so each trigger reads two hours of data from Hive"
+            "meaning": "The watermark in the example job. Backfill mode relaxes it, so each trigger reads two hours of data from Hive"
           },
           {
             "value": "Nine days, roughly 10 terabytes",
-            "meaning": "What the backfill job covers from Hive: around nine days of data, roughly 10 terabytes"
+            "meaning": "What the backfill job covers from Hive: around nine days of data, about 10 terabytes"
           },
           {
             "value": "75 cores and 1.2 terabytes of memory",
-            "meaning": "What the production stateful job runs on in the YARN cluster; the backfill uses the same cluster configuration instead of extra resources"
+            "meaning": "What the production stateful job uses on the YARN cluster. The backfill uses the same cluster configuration and no extra resources"
           },
           {
             "value": "One day to backfill a few days’ worth of data",
-            "meaning": "The post's example of backfill speed: one day to backfill a few days’ worth of data"
+            "meaning": "The example of backfill speed in the post: one day to backfill a few days of data"
           }
         ],
         "tradeoffs": {
-          "chosen": "Read a Hive table as a streaming source in Spark, one window at a time, with the production job's windowing and watermark logic.",
-          "rejected": "Replaying Hive into a temporary Kafka topic, and running the streaming job in Spark's batch mode.",
-          "why": "Replay needed one-off infrastructure and risked flooding Kafka. Batch mode ignored event-time logic and needed excess resources. Reading incrementally keeps the code, gives a built-in rate limit, and runs on the production cluster's configuration."
+          "chosen": "Read a Hive table as a streaming source in Spark, one window at a time. Keep the windows and the watermark logic of the production job.",
+          "rejected": "Replay of Hive into a temporary Kafka topic, and the streaming job in the batch mode of Spark.",
+          "why": "Replay needed one-off infrastructure and risked a flood in Kafka. Batch mode ignored event-time logic and needed too many resources. An incremental read keeps the code, gives a built-in rate limit and uses the configuration of the production cluster."
         },
-        "failures": "The post reports no outage. It names what the two first designs would do: replaying more than a handful of days could easily overwhelm Kafka and cause lag, and batch mode would force jobs to be given excess resources and could overwhelm downstream sinks.",
-        "takeaways": "Keep the job's windowing and watermark behaviour the same in a backfill and change only the source. Read history in windows rather than all at once, so the window size works as the rate limiter."
+        "failures": "The post reports no outage. It names the risks of the two first designs. A replay of more than a few days can overwhelm Kafka and cause lag. Batch mode forces too many resources on jobs and can overwhelm downstream sinks.",
+        "takeaways": "Keep the windows and the watermark of the job the same in a backfill and change only the source. Read history window by window, not all at once, so the window size limits the rate."
       }
     },
     {
@@ -311,10 +311,10 @@
       "company": "Netflix",
       "verifiedOn": "2026-10-17",
       "published": "2018-09-10",
-      "ageNote": "From September 2018. It is on this page for platform design, not for a batch comparison: it shows how a company runs thousands of streaming jobs on one platform and lists backfill and rewind among what those jobs need. Netflix's setup may have changed since, and the 2022 talk below describes the same Keystone routing service. The copy opened was an archive copy of the page.",
+      "ageNote": "From September 2018. It is here for platform design, not for a batch comparison. It shows how a company runs thousands of streaming jobs on one platform. It lists backfill and rewind among the needs of these jobs. The setup of Netflix may differ today. The 2022 talk below describes the same Keystone routing service.",
       "digest": {
-        "problem": "Netflix wanted one platform that lets many teams build streaming jobs, from delivering events to storage to custom processing with state, without each team running its own cluster and tooling.",
-        "constraints": "Trillions of events a day. Jobs from stateless to tens of terabytes of local state, windows from seconds to hours, and bursty or steady traffic. Thousands of jobs need isolation from one another, and the platform must react to spikes such as a popular show coming online.",
+        "problem": "Netflix wanted one platform for many teams to build streaming jobs. The jobs range from delivery of events to storage up to custom processing with state. Teams do not need their own cluster and tools.",
+        "constraints": "Trillions of events a day. Jobs from stateless to tens of terabytes of local state, windows from seconds to hours, and bursty or steady traffic. Thousands of jobs need isolation from one another. The platform must react to spikes, such as a popular show that comes online.",
         "walkthrough": [
           {
             "step": "Two services",
@@ -322,11 +322,11 @@
           },
           {
             "step": "One job per route",
-            "explanation": "Each delivery route is a parallel streaming job, which can filter or project events and deliver them to a sink such as Elasticsearch or Hive, with at-least-once delivery."
+            "explanation": "Each delivery route is a parallel streaming job. It can filter or project events and deliver them to a sink such as Elasticsearch or Hive, with at-least-once delivery."
           },
           {
             "step": "Declare goals, then reconcile",
-            "explanation": "Users declare the job they want. The goal state is kept in one durable store (AWS RDS), and the platform reconciles the running system towards it. Operations are meant to be idempotent so repeated or failed attempts do no lasting harm."
+            "explanation": "Users declare the job that they want. One durable store, AWS RDS, keeps the goal state. The platform reconciles the running system with it. Operations are idempotent, so repeated or failed attempts do no lasting harm."
           },
           {
             "step": "One Flink cluster per job",
@@ -334,14 +334,14 @@
           },
           {
             "step": "Backfill and rewind",
-            "explanation": "For source data that is backed up in the data warehouse, the platform can switch a job's source while it runs, with no code change or rebuild. Netflix says this has limits and recommends it only for stateless jobs. The other option is to rewind the job to an earlier checkpoint that was taken automatically."
+            "explanation": "If the warehouse holds a copy of the source data, the platform can switch the job source during a run. This needs no code change and no rebuild. Netflix says this has limits and recommends it only for stateless jobs. The other option is a rewind to an earlier checkpoint that the platform took automatically."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 220\" role=\"img\" aria-labelledby=\"dg-svb-keystone-t\" class=\"dg\"><title id=\"dg-svb-keystone-t\">Keystone runs each streaming job in its own Flink cluster: Job A, Job B and Job C each have a cluster of their own. Below them, one shared strip holds ZooKeeper for coordination and S3 for checkpoints.</title><defs><marker id=\"dg-svb-keystone-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"34\" width=\"166\" height=\"76\" class=\"dg-box\"/><text x=\"97\" y=\"68\" class=\"dg-label\" text-anchor=\"middle\">Job A</text><text x=\"97\" y=\"86\" class=\"dg-label\" text-anchor=\"middle\">own Flink cluster</text><path d=\"M97,110 L97,152\" class=\"dg-line\" marker-end=\"url(#dg-svb-keystone-a)\"/><rect x=\"204\" y=\"34\" width=\"166\" height=\"76\" class=\"dg-box\"/><text x=\"287\" y=\"68\" class=\"dg-label\" text-anchor=\"middle\">Job B</text><text x=\"287\" y=\"86\" class=\"dg-label\" text-anchor=\"middle\">own Flink cluster</text><path d=\"M287,110 L287,152\" class=\"dg-line\" marker-end=\"url(#dg-svb-keystone-a)\"/><rect x=\"394\" y=\"34\" width=\"166\" height=\"76\" class=\"dg-box\"/><text x=\"477\" y=\"68\" class=\"dg-label\" text-anchor=\"middle\">Job C</text><text x=\"477\" y=\"86\" class=\"dg-label\" text-anchor=\"middle\">own Flink cluster</text><path d=\"M477,110 L477,152\" class=\"dg-line\" marker-end=\"url(#dg-svb-keystone-a)\"/><rect x=\"14\" y=\"152\" width=\"532\" height=\"44\" class=\"dg-box\"/><text x=\"280\" y=\"179\" class=\"dg-label\" text-anchor=\"middle\">Shared: ZooKeeper for coordination, S3 for checkpoints</text><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\">One cluster per job</text></svg>",
         "numbers": [
           {
             "value": "Trillions of events and petabytes worth of data per day",
-            "meaning": "What the Keystone streaming platform processes per day, according to the post"
+            "meaning": "What the post says the Keystone platform processes each day"
           },
           {
             "value": "Thousands",
@@ -349,19 +349,19 @@
           },
           {
             "value": "10s of TB",
-            "meaning": "The size of local state some stateful jobs need, the top of the range the post lists"
+            "meaning": "The size of local state that some stateful jobs need, the top of the range in the post"
           },
           {
             "value": "130 million subscribers",
-            "meaning": "Netflix's subscriber count when the post was written, in 190+ countries"
+            "meaning": "The number of Netflix subscribers at the time of the post, in 190+ countries"
           }
         ],
         "tradeoffs": {
-          "chosen": "A separate Flink cluster for every job, with only ZooKeeper and S3 checkpoint storage shared.",
-          "why": "Thousands of jobs with very different state, windows and traffic need runtime and operational isolation to offer each user a meaningful service level, while keeping shared platform overhead as small as possible."
+          "chosen": "A separate Flink cluster for every job. The jobs share only ZooKeeper and the S3 checkpoint storage.",
+          "why": "Thousands of jobs have very different state, windows and traffic. They need runtime and operational isolation, so that each user gets a meaningful service level. The shared platform overhead stays as small as possible."
         },
-        "failures": "The post reports no outage. It names the failures the design must handle: network blips, instance, zone and cluster failures, back pressure, and regional disasters, and it notes that a Kafka cluster lost to corrupted ZooKeeper state can be recreated from the source-of-truth store.",
-        "takeaways": "This post is about platform isolation, not a batch comparison. It matters here because backfill is a built-in platform feature with a stated limit: switching to warehouse data suits stateless jobs, and stateful ones rewind to a checkpoint. The 2022 talk also says Keystone's routing service makes Kafka events available in a data lake."
+        "failures": "The post reports no outage. It names the failures that the design must handle: network blips, failures of an instance, a zone or a cluster, back pressure and regional disasters. The team can recreate a Kafka cluster that corrupted ZooKeeper state destroyed from the source-of-truth store.",
+        "takeaways": "This post is about platform isolation, not a batch comparison. It matters here because backfill is a built-in platform feature with a stated limit. A switch to data from the warehouse suits stateless jobs. Stateful jobs rewind to a checkpoint. The 2022 talk also says that the routing service of Keystone makes Kafka events available in a data lake."
       }
     },
     {
@@ -371,108 +371,108 @@
       "company": "Netflix",
       "verifiedOn": "2026-10-17",
       "published": "no date shown",
-      "edition": "Data + AI Summit 2022 talk, slides",
-      "ageNote": "This is a conference talk, not a company blog post: slides by two Netflix engineers whose PDF title is tagged DAIS22 (Data + AI Summit 2022). The slides show no date, so no more precise date is given. It is here for the backfill mechanism and its trade-offs. There is no speaker narration, so only what the slides say is used, and Netflix's setup may have changed since.",
+      "edition": "Talk at the Data + AI Summit 2022, slides",
+      "ageNote": "This is a conference talk, not a company blog post. Two Netflix engineers made the slides, and the title of the PDF has the tag DAIS22 (Data + AI Summit 2022). The slides show no date. It is here for the backfill mechanism and its trade-offs. There is no speaker narration, so this page uses only the text of the slides. The setup of Netflix may differ today.",
       "digest": {
-        "problem": "Netflix's Real-time Merged Impression (RMI) Flink app joins impression and playback events to attribute plays to impressions, and is one of the largest stateful Flink apps at Netflix. When a streaming app fails, results must be corrected, missing data filled, or state bootstrapped by a backfill.",
-        "constraints": "Source data in Kafka can expire before the cause is found. Troubleshooting can take hours or days. A solution had to work for all kinds of apps, need minimal code changes, and scale horizontally to finish quickly.",
+        "problem": "The Real-time Merged Impression (RMI) Flink app of Netflix joins impression and playback events to attribute plays to impressions. It is one of the largest stateful Flink apps at Netflix. When a streaming app fails, a backfill must correct results, fill missing data or bootstrap state.",
+        "constraints": "Source data in Kafka can expire before the team finds the cause. The search for the cause can take hours or days. A solution had to work for all kinds of apps, need few code changes and scale horizontally to finish fast.",
         "walkthrough": [
           {
             "step": "Replay the source",
-            "explanation": "Rerun the job on the Kafka events from the bad period. This needs much longer retention, which is expensive: row formats compress less than Parquet or ORC, and low-latency disks cost more than S3."
+            "explanation": "Run the job again on the Kafka events of the bad period. This needs much longer retention, which is expensive. Row formats compress less than Parquet or ORC, and low-latency disks cost more than S3."
           },
           {
             "step": "Lambda: a batch twin",
-            "explanation": "Maintain a Spark batch job that reads Iceberg tables. Building it and validating it against the streaming app can take days or weeks, and it needs continuous effort to stay in step."
+            "explanation": "Maintain a Spark batch job that reads Iceberg tables. The team needs days or weeks to build it and to compare it with the streaming app. It also needs continuous work to stay in step."
           },
           {
             "step": "Unified frameworks",
-            "explanation": "Flink's batch mode needs significant code changes for these apps, and Beam had only partial support for state, timers and watermarks, according to the talk."
+            "explanation": "The batch mode of Flink needs significant code changes for these apps. The talk says that Beam had only partial support for state, timers and watermarks."
           },
           {
             "step": "Kappa with a data lake",
-            "explanation": "Kafka events are already routed into Iceberg tables. The same Flink app gets an Iceberg source in place of the Kafka one through configuration, with the same in-memory representation."
+            "explanation": "Kafka events already go into Iceberg tables. The same Flink app gets an Iceberg source in place of the Kafka source through configuration. The in-memory representation stays the same."
           },
           {
             "step": "Read files within the lateness the app tolerates",
-            "explanation": "Reading in strict order does not scale, and reading in any order breaks apps such as sessionisers. Netflix dispatches files so ordering stays within the app's allowed lateness, using an ingestion watermark. With several sources, a global watermark follows the slowest one so state does not explode."
+            "explanation": "A read in strict order does not scale. A read in any order breaks apps such as sessionisers. Netflix dispatches files so that the order stays within the allowed lateness of the app. It uses an ingestion watermark. With several sources, a global watermark follows the slowest source, so state does not explode."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-svb-talk-t\" class=\"dg\"><title id=\"dg-svb-talk-t\">Netflix's backfill. The production stack reads Kafka topics, runs the Flink app, and writes a Kafka output topic. The backfill stack runs the same Flink app with Iceberg tables as input and an Iceberg table as output.</title><defs><marker id=\"dg-svb-talk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"30\" class=\"dg-note\" text-anchor=\"start\">Production stack</text><rect x=\"14\" y=\"42\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"79\" y=\"69\" class=\"dg-label\" text-anchor=\"middle\">Kafka topics</text><text x=\"14\" y=\"128\" class=\"dg-note\" text-anchor=\"start\">Backfill stack</text><rect x=\"14\" y=\"140\" width=\"130\" height=\"44\" class=\"dg-box dg-dashed\"/><text x=\"79\" y=\"167\" class=\"dg-label\" text-anchor=\"middle\">Iceberg tables</text><rect x=\"210\" y=\"82\" width=\"140\" height=\"70\" class=\"dg-box\"/><text x=\"280\" y=\"113\" class=\"dg-label\" text-anchor=\"middle\">Flink app</text><text x=\"280\" y=\"131\" class=\"dg-label\" text-anchor=\"middle\">same code</text><path d=\"M144,64 L210,100\" class=\"dg-line\" marker-end=\"url(#dg-svb-talk-a)\"/><path d=\"M144,162 L210,134\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-talk-a)\"/><path d=\"M350,100 L416,64\" class=\"dg-line\" marker-end=\"url(#dg-svb-talk-a)\"/><path d=\"M350,134 L416,162\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-svb-talk-a)\"/><rect x=\"416\" y=\"42\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"481\" y=\"69\" class=\"dg-label\" text-anchor=\"middle\">Kafka output</text><rect x=\"416\" y=\"140\" width=\"130\" height=\"44\" class=\"dg-box dg-dashed\"/><text x=\"481\" y=\"167\" class=\"dg-label\" text-anchor=\"middle\">Iceberg output</text><text x=\"14\" y=\"222\" class=\"dg-note\" text-anchor=\"start\">Dashed: the backfill. The app is the same; its source config changes.</text></svg>",
         "numbers": [
           {
             "value": "$93M/year",
-            "meaning": "The estimated cost for Netflix to retain 30 days of data generated by all apps in the message queue"
+            "meaning": "The estimated cost for Netflix to retain 30 days of the data of all apps in the message queue"
           },
           {
             "value": "$2M/year",
-            "meaning": "The cost of holding the same data in Iceberg, against $93M/year in Kafka"
+            "meaning": "The cost to hold the same data in Iceberg, against $93M/year in Kafka"
           },
           {
             "value": "About 5 hours for 24 hours of data",
-            "meaning": "Backfill speed in production: processing 24 hours of data takes roughly 5 hours"
+            "meaning": "Backfill speed in production: 24 hours of data take about 5 hours"
           },
           {
             "value": "99.9%",
-            "meaning": "How closely backfill output matched production output"
+            "meaning": "How closely the backfill output matched the production output"
           }
         ],
         "tradeoffs": {
-          "chosen": "Keep one streaming app and, for backfills, swap its Kafka source for an Iceberg source, reading files within the lateness the app tolerates.",
-          "rejected": "Longer Kafka retention, a separate batch app on the data lake, and unified batch and streaming modes in Flink or Beam.",
+          "chosen": "Keep one streaming app. For backfills, swap its Kafka source for an Iceberg source and read files within the lateness that the app tolerates.",
+          "rejected": "Longer Kafka retention, a separate batch app on the data lake, and the unified batch and streaming modes in Flink or Beam.",
           "why": "Long retention cost far more than the lake. A batch twin means two applications to maintain in parallel. The unified frameworks still needed significant code changes or lacked support for state, timers and watermarks."
         },
-        "failures": "Reading files filtered by date scales, but gives different results for apps that assume ordering, such as a sessioniser. Reading everything in strict order matches live ordering but does not scale. With sources of very different size, watermark skew can cause state size explosion, slow checkpoints and checkpoint timeouts. The lessons: backfill window and configs depend on the app's logic, and the backfill job needs tuning separately from production.",
-        "takeaways": "Store events in a cheap lake as well as the log, and let the streaming app read the lake when it must go back. Order files by the lateness the app already tolerates, and keep sources aligned with a global watermark. These are the company's own figures from slides.",
+        "failures": "A read of files filtered by date scales. It gives different results for apps that assume order, such as a sessioniser. A read of all data in strict order matches the live order but does not scale. With sources of very different size, watermark skew can cause an explosion of state, slow checkpoints and checkpoint timeouts. Two lessons: the backfill window and configs depend on the logic of the app, and the backfill job needs its own tuning.",
+        "takeaways": "Store events in a cheap lake as well as in the log. Let the streaming app read the lake when it must go back. Order files by the lateness that the app already tolerates. Keep sources aligned with a global watermark. These are figures from slides of the company.",
         "chart": "<svg viewBox=\"0 0 560 104\" role=\"img\" aria-labelledby=\"dg-svb-nkb-chart-t\" class=\"dg\"><title id=\"dg-svb-nkb-chart-t\">Retaining 30 days of data is estimated at $93M/year in Kafka against $2M/year in Iceberg.</title><text x=\"14\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Kafka</text><rect x=\"180\" y=\"14\" width=\"300.0\" height=\"16\" rx=\"2\" class=\"dg-box\"/><text x=\"486.0\" y=\"27\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">$93M/year</text><text x=\"14\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">Iceberg</text><rect x=\"180\" y=\"44\" width=\"6.45\" height=\"16\" rx=\"2\" class=\"dg-box dg-accent\"/><text x=\"192.45\" y=\"57\" class=\"dg-label\" text-anchor=\"start\" font-size=\"13\">$2M/year</text><text x=\"14\" y=\"94\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Estimated cost per year of retaining 30 days of data from all apps</text></svg>"
       }
     }
   ],
-  "comparison": "Uber and Netflix reached the same shape of answer. Both keep the streaming job, point it at stored history (a Hive table at Uber, Iceberg tables at Netflix; both are table formats over files in a data lake) and read that history in slices, instead of replaying it all into Kafka. Both also set aside the same older options: a second batch codebase, which is the Lambda route, and long Kafka retention or replay. The Keystone post is different in kind: it describes the platform thousands of such jobs run on, and offers backfill as a source switch that it recommends only for stateless jobs, or a rewind to a checkpoint.\n\nThey differ in how they keep the order safe. Uber keeps the job's windows and watermarks and relaxes the watermark so each trigger reads two hours of data, with the window working as the rate limiter. Netflix reads many files in parallel but releases them only within the lateness the app tolerates, and it coordinates a global watermark across sources to stop state growing. Keystone lists strict against random ordering among the trade-offs each user can choose, but gives no mechanism, and its answer to scale is isolation: one Flink cluster per job.\n\nThe evidence differs too. Uber gives sizes for one job (75 cores, 1.2 terabytes of memory, about nine days and 10 terabytes backfilled) but no accuracy or cost figure. Netflix gives a cost comparison ($2M/year in Iceberg against $93M/year in Kafka), a speed and a 99.9% match, all its own figures from slides. Keystone gives only scale. None of the three compares batch and streaming head to head, so Kappa against Lambda here is two companies' experience, not a benchmark.",
+  "comparison": "Uber and Netflix reached the same shape of answer: both keep the streaming job and point it at stored history. Uber uses a Hive table and Netflix uses Iceberg tables, both table formats over files in a data lake. Both read that history in slices and do not replay it all into Kafka. Both also set aside the same older options: a second batch codebase, which is the Lambda route, and long Kafka retention or replay. The Keystone post is different: it describes the platform that thousands of such jobs use. It offers backfill as a source switch for stateless jobs only, or a rewind to a checkpoint.\n\nUber keeps the windows and watermarks of the job and relaxes the watermark, so each trigger reads two hours of data. The window limits the rate. Netflix reads many files in parallel but releases them only within the lateness that the app tolerates. It also uses a global watermark across sources to stop state growth. Keystone lists strict and random ordering among the trade-offs that each user can choose, but it gives no mechanism. Its answer to scale is isolation: one Flink cluster per job.\n\nUber gives sizes for one job: 75 cores, 1.2 terabytes of memory, and about nine days and 10 terabytes of backfill. It gives no accuracy or cost figure. Netflix gives a cost comparison ($2M/year in Iceberg against $93M/year in Kafka), a speed and a 99.9% match. All are its own figures from slides, and Keystone gives only scale. None of the three compares batch and streaming head to head. Kappa against Lambda here is the experience of two companies, not a benchmark.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 406\" role=\"img\" aria-labelledby=\"dg-svbp-cmp-t\" class=\"dg\"><title id=\"dg-svbp-cmp-t\">Uber and Netflix both point the streaming job at stored history and read it in slices. Uber relaxes the watermark so each trigger reads two hours. Netflix releases files only within the lateness the app tolerates. Keystone isolates each job in its own Flink cluster.</title><defs><marker id=\"dg-svbp-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER 2020: Hive as a streaming source</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hive table acts</text><text x=\"88.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">as a stream</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Relax watermark:</text><text x=\"280.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">10 seconds to</text><text x=\"280.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">2 hours</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Nine days,</text><text x=\"472.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">roughly 10 TB</text><text x=\"472.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">backfilled</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">NETFLIX: Iceberg in place of Kafka</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Same Flink app,</text><text x=\"88.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Iceberg source</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Read files only</text><text x=\"280.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">within tolerated</text><text x=\"280.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">lateness</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">$2M/year Iceberg</text><text x=\"472.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">vs $93M/year</text><text x=\"472.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in Kafka</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><path d=\"M14,244 L546,244\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"272\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">NETFLIX 2018, KEYSTONE: the platform</text><rect x=\"14\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"315.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Jobs declared,</text><text x=\"88.0\" y=\"331.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one per route</text><rect x=\"206\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"315.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One Flink cluster</text><text x=\"280.0\" y=\"331.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per job</text><path d=\"M162,319 L206,319\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><rect x=\"398\" y=\"286\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"315.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backfill by source</text><text x=\"472.0\" y=\"331.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">switch or rewind</text><path d=\"M354,319 L398,319\" class=\"dg-line\" marker-end=\"url(#dg-svbp-cmp-a)\"/><path d=\"M14,364 L546,364\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"394\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on order: a relaxed watermark or bounded lateness.</text></svg>",
   "glossary": [
     {
       "term": "Bounded and unbounded input",
-      "definition": "Bounded input has a known end, such as yesterday's logs. Unbounded input keeps growing, such as live events."
+      "definition": "A bounded input has a known end, such as the logs of yesterday. An unbounded input keeps growing, such as live events."
     },
     {
       "term": "Event time",
-      "definition": "The time an event happened, as opposed to the time a job receives it.",
+      "definition": "The time when an event happened, not the time when a job receives it.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-svb-gl-et-t\" class=\"dg\"><title id=\"dg-svb-gl-et-t\">Event time is when an event happened, as opposed to when a job receives it.</title><defs><marker id=\"dg-svb-gl-et-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"89\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Event happens</text><text x=\"89\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">event time</text><rect x=\"396\" y=\"16\" width=\"150\" height=\"46\" class=\"dg-box\"/><text x=\"471\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Job receives it</text><text x=\"471\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">arrival time</text><path d=\"M164,39 L396,39\" class=\"dg-line\" marker-end=\"url(#dg-svb-gl-et-a)\"/><text x=\"280\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">travels to the job</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">two different times for the same event</text></svg>"
     },
     {
       "term": "Watermark",
-      "definition": "A claim that no event earlier than a given time is still expected, used to decide when a window can release its result."
+      "definition": "A claim that no event earlier than a given time is still expected. A job uses it to decide when a window can release its result."
     },
     {
       "term": "Window",
-      "definition": "A slice of event time, such as ten minutes, that a streaming job totals up and then releases."
+      "definition": "A slice of event time, such as ten minutes, that a streaming job totals and then releases."
     },
     {
       "term": "Late event",
-      "definition": "An event that arrives after a watermark has passed its time. The job drops it or updates an earlier result."
+      "definition": "An event that arrives after a watermark moved past its time. The job drops it or updates an earlier result."
     },
     {
       "term": "Backfill",
-      "definition": "Recomputing results over past data to correct a bug, fill a gap or build state."
+      "definition": "A recompute of results over past data to correct a bug, fill a gap or build state."
     },
     {
       "term": "Lambda architecture",
-      "definition": "A streaming path for fast results plus a separate batch path for accurate ones, which means two codebases.",
+      "definition": "A streaming path for fast results and a separate batch path for accurate results. This means two codebases.",
       "diagram": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-svb-gl-la-t\" class=\"dg\"><title id=\"dg-svb-gl-la-t\">Lambda architecture runs a streaming path for fast results and a separate batch path for accurate ones, which means two codebases.</title><defs><marker id=\"dg-svb-gl-la-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"34\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"59\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Events</text><rect x=\"210\" y=\"8\" width=\"150\" height=\"40\" class=\"dg-box\"/><text x=\"285\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Streaming path</text><text x=\"285\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">fast results</text><rect x=\"210\" y=\"60\" width=\"150\" height=\"40\" class=\"dg-box\"/><text x=\"285\" y=\"76.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Batch path</text><text x=\"285\" y=\"92.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">accurate results</text><rect x=\"456\" y=\"34\" width=\"90\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"501\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Results</text><path d=\"M104,54 L157,54\" class=\"dg-line\"/><path d=\"M157,28 L210,28\" class=\"dg-line\" marker-end=\"url(#dg-svb-gl-la-a)\"/><path d=\"M157,80 L210,80\" class=\"dg-line\" marker-end=\"url(#dg-svb-gl-la-a)\"/><path d=\"M157,28 L157,80\" class=\"dg-line\"/><path d=\"M360,28 L408,28\" class=\"dg-line\"/><path d=\"M360,80 L408,80\" class=\"dg-line\"/><path d=\"M408,54 L456,54\" class=\"dg-line\" marker-end=\"url(#dg-svb-gl-la-a)\"/><path d=\"M408,28 L408,80\" class=\"dg-line\"/></svg>"
     },
     {
       "term": "Kappa architecture",
-      "definition": "One streaming codebase used for live data and for backfills, by changing where it reads from."
+      "definition": "One streaming codebase for live data and for backfills. A backfill changes only the place where it reads."
     },
     {
       "term": "Data lake",
-      "definition": "Cheap storage of raw data, often as columnar files in object storage, used here as the long-term history for backfills."
+      "definition": "Cheap storage of raw data, often as columnar files in object storage. A backfill uses it here as long-term history."
     }
   ],
   "mistakes": [
-    "Windowing by arrival time. The results change every time the job is rerun and a backfill cannot reproduce them. Use the time on the event and decide a watermark delay on purpose.",
-    "Writing a separate batch job and trusting that it matches. Two codebases drift, and Netflix says building and validating one can take days or weeks. Prefer one job with a different source, and compare outputs before switching.",
-    "Pushing a long history through the live path at once. Uber found that replaying days of data into Kafka could overwhelm it. Read history in slices, by window, and protect the sinks (the systems the job writes to) with a rate limit."
+    "Windows by arrival time. The results change at every rerun, and a backfill cannot reproduce them. Use the time on the event and choose a watermark delay on purpose.",
+    "A separate batch job that the team trusts without a check. Two codebases drift. Netflix says that the build and the comparison of one can take days or weeks. Use one job with a different source and compare outputs before the switch.",
+    "A long history pushed through the live path at once. Uber found that a replay of days of data into Kafka can overwhelm it. Read history in slices by window and protect the sinks, the systems that the job writes to, with a rate limit."
   ]
 }

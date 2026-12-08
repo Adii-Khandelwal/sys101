@@ -3,22 +3,22 @@
   "title": "Sharding and Partitioning",
   "group": "Data",
   "interviewRelevance": "core",
-  "concept": "Sharding splits one large dataset across many databases by a key, so each database stores and serves only part of it. The key decides which queries stay on one shard and which must visit all of them, and the layout decides how hard it is to add machines later. Vertical partitioning moves whole tables apart; horizontal sharding splits one table's rows.",
+  "concept": "Sharding splits one large dataset across many databases by a key. Each database stores and serves only part of the data. The key decides which queries stay on one shard and which must visit all shards. The layout decides how hard it is to add machines later. Vertical partitioning moves whole tables apart. Horizontal sharding splits the rows of one table.",
   "prerequisites": [
     "replication",
     "consistent-hashing"
   ],
   "summary": {
     "points": [
-      "The key decides which queries stay on one shard and which must visit all of them, and the layout decides how hard adding machines later is.",
-      "Figma gives each shard a range of hashed keys, with no ring in its post, and splits the move into a logical step and a physical one.",
-      "Notion fixes the number of shards and grows by moving whole shards between hosts, choosing a shard count with many divisors."
+      "The key decides which queries stay on one shard and which must visit all shards. The layout decides how hard it is to add machines later.",
+      "Figma gives each shard a range of hashed keys, with no ring in its post. It splits the move into a logical step and a physical step.",
+      "Notion fixes the number of shards and grows by a move of whole shards between hosts. It chose a shard count with many divisors."
     ],
     "figures": [
       {
         "postId": "figma-postgres-sharding-2024",
         "row": 0,
-        "label": "almost 100x growth of Figma's database stack since 2020"
+        "label": "almost 100x growth of the database stack of Figma since 2020"
       },
       {
         "postId": "notion-postgres-sharding-2021",
@@ -27,14 +27,14 @@
       }
     ]
   },
-  "thirtySeconds": "Sharding splits one big dataset across many databases by a key, so each stores and serves only part of it. I pick a key most queries include, map it to a fixed set of logical shards, and route each query through a router. Keyless queries scatter to every shard, and foreign keys, unique indexes and transactions across shards stop being enforced for free. With fixed logical shards, adding machines means moving whole shards. Notion's 2021 post sharded by workspace ID into 480 logical shards on 32 physical databases.",
+  "thirtySeconds": "Sharding splits one big dataset across many databases by a key. Each database stores and serves only part of the data. I pick a key that most queries include, map it to a fixed set of logical shards, and route each query through a router. Queries without the key go to every shard, and the database no longer enforces foreign keys, unique indexes and transactions across shards. With fixed logical shards, to add machines you move whole shards. The 2021 post of Notion sharded by workspace ID into 480 logical shards on 32 physical databases.",
   "pullQuote": {
     "text": "Despite our incremental scaling progress, we always knew that vertical partitioning could only get us so far.",
     "postId": "figma-postgres-sharding-2024"
   },
   "prerequisiteReasons": {
-    "replication": "Sharding takes from replication the idea of data spread over several machines, and the question of which machine holds which data.",
-    "consistent-hashing": "Sharding takes from consistent hashing the idea of mapping a key to a machine, and the contrast with a range of hashed keys per shard."
+    "replication": "Sharding builds on the idea from replication of data on several machines, and the question of which machine holds which data.",
+    "consistent-hashing": "Sharding builds on the idea from consistent hashing of a map from a key to a machine. A range of hashed keys for each shard is the contrast."
   },
   "posts": [
     {
@@ -45,59 +45,59 @@
       "verifiedOn": "2026-10-13",
       "published": "2024-03-14",
       "digest": {
-        "problem": "Figma's databases grew almost 100x from 2020, when everything ran on one Postgres database on AWS's largest instance. By the end of 2022 it had added caching, read replicas and a dozen databases each holding different tables, but some single tables had reached several terabytes and billions of rows, Postgres's cleanup process (vacuum) struggled with them, and the busiest tables were nearing the most disk operations per second Amazon RDS supports. Moving whole tables to new databases could not split a single table.",
-        "constraints": "Growth left only months of runway for a small team. The team knew RDS Postgres deeply and wanted to keep it. It aimed to change little application code, avoid expensive backfills, move step by step, keep every step reversible, and keep strong consistency.",
+        "problem": "The databases of Figma grew almost 100x from 2020. At that time, everything ran on one Postgres database on the largest instance of AWS. By the end of 2022, Figma added caching, read replicas and a dozen databases that each held different tables.\n\nBut some single tables reached several terabytes and billions of rows. The Postgres cleanup process (vacuum) had problems with them. The busiest tables were close to the most disk operations per second that Amazon RDS supports. A move of whole tables to new databases cannot split a single table.",
+        "constraints": "Growth left only months of runway for a small team. The team knew RDS Postgres well and wanted to keep it. It wanted to change little application code and avoid expensive backfills. It wanted to move step by step, keep every step reversible, and keep strong consistency.",
         "walkthrough": [
           {
             "step": "Group tables by key",
-            "explanation": "Tables that are queried together share a shard key, such as user, file or organisation ID, and live together in a group Figma calls a colo, so joins and transactions within one key still work."
+            "explanation": "Tables that queries use together share a shard key, such as a user, file or organisation ID. They live together in a group that Figma calls a colo. Joins and transactions within one key still work."
           },
           {
             "step": "Hash the key",
-            "explanation": "The shard key is hashed so data spreads evenly and sequential IDs do not pile onto one shard, without migrating IDs."
+            "explanation": "The system hashes the shard key. Data spreads evenly, and sequential IDs do not pile onto one shard. No ID migration is necessary."
           },
           {
             "step": "Shard logically first",
-            "explanation": "Each shard is a Postgres view selecting a range of hashed keys from the still-unsplit table. Traffic moves to the views behind feature flags, so going back is a configuration change."
+            "explanation": "Each shard is a Postgres view that selects a range of hashed keys from a table that is still whole. Traffic moves to the views behind feature flags, so to go back is a configuration change."
           },
           {
             "step": "Test in the shadows",
-            "explanation": "A shadow planning framework ran the logical planning step on live production traffic under candidate shard keys, and queries and plans were logged to choose a supported subset of SQL."
+            "explanation": "A shadow planning framework ran the logical planning step on live production traffic under candidate shard keys. The team logged queries and plans to choose a supported subset of SQL."
           },
           {
             "step": "Route with DBProxy",
-            "explanation": "A Go service in front of the connection pooler parses each query, plans it, and sends it to the right shard; queries without a shard key go to every shard."
+            "explanation": "A Go service in front of the connection pooler parses each query and plans it. It sends the query to the right shard. Queries without a shard key go to every shard."
           },
           {
             "step": "Keep one map",
-            "explanation": "A topology library maps tables to keys and shards to databases, and pushes changes in under a second."
+            "explanation": "A topology library maps tables to keys and shards to databases. It pushes changes in under a second."
           },
           {
             "step": "Then split physically",
-            "explanation": "Data is copied to new databases and reads and writes fail over to them, the riskier and less reversible step."
+            "explanation": "The team copies data to new databases, and reads and writes fail over to them. This step has more risk and is less reversible."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 320\" role=\"img\" aria-labelledby=\"dg-figma-dbproxy-t\" class=\"dg\"><title id=\"dg-figma-dbproxy-t\">Figma&#x27;s horizontal sharding: DBProxy parses each query and routes it by a hash range of the shard key to a logical shard, a Postgres view, which lives on a physical database; queries without a shard key fan out to every shard.</title><defs><marker id=\"dg-figma-dbproxy-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"20\" y=\"20\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"85\" y=\"47\" class=\"dg-label\" text-anchor=\"middle\">Application</text><rect x=\"210\" y=\"14\" width=\"150\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"285\" y=\"38.5\" class=\"dg-label\" text-anchor=\"middle\">DBProxy</text><text x=\"285\" y=\"55.5\" class=\"dg-label\" text-anchor=\"middle\">parse, plan, route</text><path d=\"M150,42 L206,42\" class=\"dg-line\" marker-end=\"url(#dg-figma-dbproxy-a)\"/><text x=\"372\" y=\"34\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">hash(shard key)</text><text x=\"372\" y=\"48\" class=\"dg-note dg-note-accent\" text-anchor=\"start\">picks a range</text><rect x=\"40\" y=\"120\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"95\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\">view 1</text><rect x=\"160\" y=\"120\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"215\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\">view 2</text><rect x=\"290\" y=\"120\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"345\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\">view 3</text><rect x=\"410\" y=\"120\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"465\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\">view 4</text><path d=\"M260,70 L120,116\" class=\"dg-line\" marker-end=\"url(#dg-figma-dbproxy-a)\"/><path d=\"M280,70 L215,116\" class=\"dg-line\" marker-end=\"url(#dg-figma-dbproxy-a)\"/><path d=\"M300,70 L345,116\" class=\"dg-line\" marker-end=\"url(#dg-figma-dbproxy-a)\"/><path d=\"M320,70 L465,116\" class=\"dg-line\" marker-end=\"url(#dg-figma-dbproxy-a)\"/><rect x=\"80\" y=\"210\" width=\"160\" height=\"44\" class=\"dg-box\"/><text x=\"160\" y=\"237\" class=\"dg-label\" text-anchor=\"middle\">Physical DB 1</text><rect x=\"320\" y=\"210\" width=\"160\" height=\"44\" class=\"dg-box\"/><text x=\"400\" y=\"237\" class=\"dg-label\" text-anchor=\"middle\">Physical DB 2</text><path d=\"M95,160 L150,210\" class=\"dg-line\"/><path d=\"M215,160 L170,210\" class=\"dg-line\"/><path d=\"M345,160 L390,210\" class=\"dg-line\"/><path d=\"M465,160 L410,210\" class=\"dg-line\"/><text x=\"280\" y=\"274\" class=\"dg-note\" text-anchor=\"middle\">views are logical shards, reversible by config</text><text x=\"280\" y=\"290\" class=\"dg-note\" text-anchor=\"middle\">no shard key in the query: scatter-gather to every shard</text><text x=\"280\" y=\"308\" class=\"dg-note\" text-anchor=\"middle\">a hash range per shard</text></svg>",
         "numbers": [
           {
             "value": "almost 100x",
-            "meaning": "Growth of Figma's database stack since 2020"
+            "meaning": "Growth of the database stack of Figma since 2020"
           },
           {
             "value": "several terabytes and billions of rows",
-            "meaning": "Size of some of the tables that were becoming too large for a single database"
+            "meaning": "Size of some tables that were too large for a single database"
           },
           {
             "value": "roughly nine months",
-            "meaning": "Time the post says it took the team, end to end, to shard the first table"
+            "meaning": "Time that the post says the team needed, end to end, to shard the first table"
           },
           {
             "value": "under 10%",
-            "meaning": "Worst-case overhead of querying through views"
+            "meaning": "Worst-case overhead of a query through views"
           },
           {
             "value": "90%",
-            "meaning": "Share of common queries the supported SQL subset covers"
+            "meaning": "Share of common queries that the supported SQL subset covers"
           },
           {
             "value": "10 s",
@@ -109,12 +109,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "In-house horizontal sharding on RDS Postgres, with hashed shard keys, views for a reversible logical step, and a proxy that supports a subset of SQL.",
-          "rejected": "Moving to CockroachDB, TiDB, Spanner or Vitess, moving to a NoSQL store, one shard key for every table, migrating to random IDs, and transactions that span shards.",
-          "why": "A new database would have meant a risky migration and rebuilding the team's expertise with months of runway left, and NoSQL would have meant rewriting the backend. Hashing gives even spread without changing IDs, at the cost of slower range scans. Supporting only common SQL kept the proxy small enough to build in time."
+          "chosen": "In-house horizontal sharding on RDS Postgres. It uses hashed shard keys, views for a reversible logical step, and a proxy that supports a subset of SQL.",
+          "rejected": "A move to CockroachDB, TiDB, Spanner or Vitess. A move to a NoSQL store. One shard key for every table. A migration to random IDs. Transactions that span shards.",
+          "why": "A new database needed a risky migration, and the team needed to rebuild its expertise with only months of runway. A NoSQL store needed a rewrite of the backend. Hashing gives an even spread with no change to IDs, but range scans are slower. Support for only common SQL kept the proxy small enough to build in time."
         },
-        "failures": "Sharding removes guarantees the application relied on: foreign keys and global unique indexes are no longer enforced, schema changes must be coordinated across shards, and a write can succeed on some shards and fail on others. Queries without a shard key hit every shard, which limits scaling if there are too many. Views can change how Postgres plans queries, and the physical split added a failure mode where only some databases move.",
-        "takeaways": "Buy runway with simpler steps first, then split the big move into a reversible logical step and a riskier physical one. Build only the features your own application needs. Figma's post describes a range of hashed keys per shard rather than a hash ring, which is the contrast with the Consistent Hashing topic."
+        "failures": "Sharding removes guarantees that the application used. Postgres no longer enforces foreign keys and global unique indexes. The team must coordinate schema changes across shards. A write can succeed on some shards and fail on others.\n\nQueries without a shard key hit every shard, which limits scaling if there are too many. Views can change how Postgres plans queries. The physical split added a failure mode where only some databases move.",
+        "takeaways": "Buy runway with simpler steps first. Then split the big move into a reversible logical step and a riskier physical step. Build only the features that your own application needs. The post of Figma describes a range of hashed keys for each shard and not a hash ring. This is the contrast with the Consistent Hashing topic."
       }
     },
     {
@@ -124,43 +124,43 @@
       "company": "Notion",
       "verifiedOn": "2026-10-13",
       "published": "2021-10-06",
-      "ageNote": "From October 2021. Notion's July 2023 follow-up shows the same design still running: data partitioned by workspace ID with logical schemas grouped into databases, grown from 32 to 96 databases (15 schemas per database became 5) and no downtime users noticed.",
+      "ageNote": "This post is from October 2021. A follow-up from Notion in July 2023 shows the same design in use: data partitioned by workspace ID, with logical schemas grouped into databases. The databases grew from 32 to 96, and the schemas for each database went from 15 to 5. Users saw no downtime.",
       "stillCitedBy": {
         "title": "The Great Re-shard: adding Postgres capacity (again) with zero downtime",
         "url": "https://www.notion.com/blog/the-great-re-shard",
         "year": 2023
       },
       "digest": {
-        "problem": "By 2021 Notion's single Postgres database had grown four orders of magnitude in five years. Its cleanup process, vacuum, kept stalling, which threatened transaction ID wraparound, the point where Postgres stops accepting writes to protect data. CPU spikes paged on-call engineers, and even simple schema changes had become unsafe.",
-        "constraints": "The new setup needed at least 60K disk operations per second to start, with room to grow. To stay within Postgres and RDS replication limits, no table could exceed 500 GB and no database 10 TB. It had to last two years of projected growth, with costs that grow linearly and little operational effort.",
+        "problem": "By 2021, the single Postgres database of Notion grew four orders of magnitude in five years. Its cleanup process, vacuum, kept stalling. This threatened transaction ID wraparound, the point where Postgres stops writes to protect data. CPU spikes woke on-call engineers, and even simple schema changes were not safe.",
+        "constraints": "The new setup needed at least 60K disk operations per second to start, with room to grow. To stay within the limits of Postgres and RDS replication, no table can exceed 500 GB and no database can exceed 10 TB. It had to last two years of projected growth. Costs had to grow linearly, with little operational effort.",
         "walkthrough": [
           {
             "step": "Choose what to shard",
-            "explanation": "The block table, plus every table reachable from it through foreign keys."
+            "explanation": "The block table, and every table that foreign keys connect to it."
           },
           {
             "step": "Pick the key",
-            "explanation": "Workspace ID, since every block belongs to exactly one workspace, so most queries stay on one shard."
+            "explanation": "Workspace ID. Every block belongs to exactly one workspace, so most queries stay on one shard."
           },
           {
             "step": "Fix the shard count",
-            "explanation": "480 logical shards, each a Postgres schema with its own copy of the tables, 15 per database across 32 databases."
+            "explanation": "480 logical shards. Each is a Postgres schema with its own copy of the tables. There are 15 per database across 32 databases."
           },
           {
             "step": "Route in one place",
-            "explanation": "Application code maps each workspace ID to its logical shard; the ID space is split into even buckets."
+            "explanation": "Application code maps each workspace ID to its logical shard. The ID space divides into even buckets."
           },
           {
             "step": "Double-write through a log",
-            "explanation": "New writes went to an audit log that a catch-up script applied to the new databases."
+            "explanation": "New writes went to an audit log. A catch-up script applied them to the new databases."
           },
           {
             "step": "Backfill old data",
-            "explanation": "A backfill copied existing rows, never overwriting a newer version, taking about three days on a 96-CPU machine."
+            "explanation": "A backfill copied existing rows and never overwrote a newer version. It took about three days on a 96-CPU machine."
           },
           {
             "step": "Verify",
-            "explanation": "Random ranges were compared, and dark reads queried both systems and logged any difference."
+            "explanation": "The team compared random ranges. Dark reads queried both systems and logged each difference."
           },
           {
             "step": "Switch over",
@@ -175,19 +175,19 @@
           },
           {
             "value": "32",
-            "meaning": "Physical databases at launch, 15 shards each"
+            "meaning": "Physical databases at launch, with 15 shards each"
           },
           {
             "value": "60K",
-            "meaning": "Disk operations per second needed at minimum"
+            "meaning": "Minimum disk operations per second that the setup needed"
           },
           {
             "value": "500 GB and 10 TB",
-            "meaning": "Size limits per table and per database"
+            "meaning": "Size limits for each table and for each database"
           },
           {
             "value": "about 3 days",
-            "meaning": "Backfill time, on a 96-CPU machine"
+            "meaning": "Backfill time on a 96-CPU machine"
           },
           {
             "value": "5 minutes",
@@ -195,20 +195,20 @@
           },
           {
             "value": "32, 40, 48 vs 64",
-            "meaning": "Host counts 480 allows vs the jump 512 would force"
+            "meaning": "Host counts that 480 allows, and the jump that 512 forces"
           }
         ],
         "tradeoffs": {
-          "chosen": "Sharding in the application by workspace ID, 480 schema-based logical shards, and an audit log for double writes.",
+          "chosen": "Sharding in the application by workspace ID, 480 logical shards based on schemas, and an audit log for double writes.",
           "rejected": "Citus and Vitess, DynamoDB, bare-metal servers with local NVMe disks, Postgres logical replication for the double writes, and native table partitioning.",
-          "why": "Citus and Vitess hid how data was distributed, which Notion wanted to control. Logical replication could not keep up with block writes during the initial copy. Native partitioning would add a second routing layer. 480 divides evenly in many ways, so hosts can be added a few at a time instead of doubling."
+          "why": "Native partitioning needed a second routing layer. 480 divides evenly in many ways. The team can add hosts a few at a time and does not need to double them."
         },
-        "failures": "The team says it sharded too late: the monolith was so strained that adding the workspace ID column to old rows would have added load, so rows were backfilled on the fly instead. The switchover needed downtime because catch-up was slow; under 30 seconds might have allowed a live swap. Keeping a separate partition key also meant passing it through the whole application.",
-        "takeaways": "Shard before the database is in crisis, keep routing logic in one place, choose a shard count with many divisors, and have different people write the migration and the verification. Notion's post describes a fixed number of shards, with growth by moving whole shards between hosts, rather than a hash ring."
+        "failures": "The team says it sharded too late. The monolith was so strained that a new workspace ID column on old rows added load. So the team backfilled rows while the system ran. The switchover needed downtime because the catch-up was slow. If the catch-up took under 30 seconds, a live swap can work. A separate partition key also had to pass through the whole application.",
+        "takeaways": "Shard before the database is in crisis. Keep routing logic in one place. Choose a shard count with many divisors. Use different people for the migration and for the verification. The post of Notion describes a fixed number of shards that grows by a move of whole shards between hosts. It does not describe a hash ring."
       }
     }
   ],
-  "comparison": "Neither Figma's nor Notion's post describes a consistent hash ring, which is the useful contrast with the topic before this one.\n\nNotion fixed the number of logical shards at 480 up front and moves whole shards between hosts, and Figma assigns each shard a range of hashed keys; in our reading, both get the ring's main benefit, adding machines without reshuffling every key, from a fixed set of shards instead.\n\nWhere they differ is circumstance: Notion, under pressure from a failing database in 2021, put routing in its application and accepted five minutes of downtime, while Figma built a proxy that understands SQL so the application barely changed, and split the work into a reversible logical step and a physical one.",
+  "comparison": "Neither the post of Figma nor the post of Notion describes a consistent hash ring. This is the useful contrast with the previous topic.\n\nNotion fixed the number of logical shards at 480 at the start and moves whole shards between hosts. Figma gives each shard a range of hashed keys. On this reading, both get the main benefit of the ring from a fixed set of shards. They add machines and do not reshuffle every key.\n\nThe companies differ in their circumstances. In 2021, a failing database put Notion under pressure. Notion put routing in its application and accepted five minutes of downtime. Figma built a proxy that understands SQL, so the application barely changed. It split the work into a reversible logical step and a physical step.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-sh-cmp-t\" class=\"dg\"><title id=\"dg-sh-cmp-t\">Notion fixes 480 logical shards and routes in application code, with five minutes of scheduled maintenance at switch-over. Figma hashes the shard key and puts DBProxy, which parses SQL, in front, splitting logically first and physically after.</title><defs><marker id=\"dg-sh-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">NOTION 2021: pressure from a failing database</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Workspace ID picks</text><text x=\"88.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one of 480</text><text x=\"88.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">logical shards</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Application code</text><text x=\"280.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">routes each</text><text x=\"280.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">request</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-sh-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Switch in five</text><text x=\"472.0\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">minutes, planned</text><text x=\"472.0\" y=\"87.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">maintenance</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-sh-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">FIGMA 2024: a reversible logical step first</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard key is</text><text x=\"88.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">hashed into a</text><text x=\"88.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">range</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">DBProxy parses</text><text x=\"280.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">SQL and routes;</text><text x=\"280.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">app barely changed</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-sh-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"472.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Logical split</text><text x=\"472.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">first, then</text><text x=\"472.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">physical split</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-sh-cmp-a)\"/><path d=\"M14,238 L546,238\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"268\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on where routing lives: the application or a SQL proxy.</text></svg>",
   "glossary": [
     {
@@ -217,71 +217,71 @@
     },
     {
       "term": "Shard key",
-      "definition": "The column used to decide which shard a row belongs to, such as a workspace or user ID."
+      "definition": "The column that decides which shard holds a row, such as a workspace or user ID."
     },
     {
       "term": "Logical vs physical shard",
-      "definition": "A logical shard is a unit of data that can move; a physical shard is the database server holding some of them.",
+      "definition": "A logical shard is a unit of data that can move. A physical shard is the database server that holds some logical shards.",
       "diagram": "<svg viewBox=\"0 0 560 104\" role=\"img\" aria-labelledby=\"dg-sh-gl-lp-t\" class=\"dg\"><title id=\"dg-sh-gl-lp-t\">A physical shard is a database server that holds logical shards; a logical shard is a unit of data that can move to another server.</title><defs><marker id=\"dg-sh-gl-lp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"190\" height=\"82\" class=\"dg-box\"/><text x=\"24\" y=\"32\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Physical shard</text><rect x=\"340\" y=\"14\" width=\"206\" height=\"82\" class=\"dg-box\"/><text x=\"350\" y=\"32\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Physical shard</text><rect x=\"24\" y=\"44\" width=\"80\" height=\"44\" class=\"dg-box\"/><text x=\"64\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Logical</text><text x=\"64\" y=\"78.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shard</text><rect x=\"114\" y=\"44\" width=\"80\" height=\"44\" class=\"dg-box dg-accent\"/><text x=\"154\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Logical</text><text x=\"154\" y=\"78.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shard</text><rect x=\"350\" y=\"44\" width=\"80\" height=\"44\" class=\"dg-box\"/><text x=\"390\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Logical</text><text x=\"390\" y=\"78.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shard</text><rect x=\"440\" y=\"44\" width=\"80\" height=\"44\" class=\"dg-box\"/><text x=\"480\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Logical</text><text x=\"480\" y=\"78.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shard</text><path d=\"M194,66 L340,66\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-sh-gl-lp-a)\"/><text x=\"267\" y=\"58\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">can move</text></svg>"
     },
     {
       "term": "Vertical partitioning",
-      "definition": "Moving whole tables to different databases.",
+      "definition": "A move of whole tables to different databases.",
       "diagram": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-sh-gl-vp-t\" class=\"dg\"><title id=\"dg-sh-gl-vp-t\">Vertical partitioning moves whole tables to different databases.</title><defs><marker id=\"dg-sh-gl-vp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"34\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"79\" y=\"50.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One database</text><text x=\"79\" y=\"66.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">all tables</text><rect x=\"300\" y=\"8\" width=\"150\" height=\"40\" class=\"dg-box\"/><text x=\"375\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><text x=\"375\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">some whole tables</text><rect x=\"300\" y=\"60\" width=\"150\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"375\" y=\"76.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Database</text><text x=\"375\" y=\"92.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">other whole tables</text><path d=\"M144,54 L220,54\" class=\"dg-line\"/><path d=\"M220,28 L300,28\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-vp-a)\"/><path d=\"M220,80 L300,80\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-vp-a)\"/><path d=\"M220,28 L220,80\" class=\"dg-line\"/></svg>"
     },
     {
       "term": "Scatter-gather",
-      "definition": "Sending a query to every shard and combining the answers, needed when the query has no shard key.",
+      "definition": "A query goes to every shard, and the router combines the answers. This is necessary when the query has no shard key.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-sh-gl-sg-t\" class=\"dg\"><title id=\"dg-sh-gl-sg-t\">A query with no shard key is sent to every shard and the answers are combined.</title><defs><marker id=\"dg-sh-gl-sg-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"69\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query</text><text x=\"69\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no shard key</text><rect x=\"230\" y=\"6\" width=\"100\" height=\"24\" class=\"dg-box\"/><text x=\"280\" y=\"22.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><rect x=\"230\" y=\"38\" width=\"100\" height=\"24\" class=\"dg-box\"/><text x=\"280\" y=\"54.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><rect x=\"230\" y=\"70\" width=\"100\" height=\"24\" class=\"dg-box\"/><text x=\"280\" y=\"86.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><rect x=\"436\" y=\"30\" width=\"110\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"491\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Combine</text><text x=\"491\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">answers</text><path d=\"M124,50 L170,50\" class=\"dg-line\"/><path d=\"M170,18 L230,18\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-sg-a)\"/><path d=\"M170,50 L230,50\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-sg-a)\"/><path d=\"M170,82 L230,82\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-sg-a)\"/><path d=\"M170,18 L170,82\" class=\"dg-line\"/><path d=\"M330,18 L390,18\" class=\"dg-line\"/><path d=\"M330,50 L390,50\" class=\"dg-line\"/><path d=\"M330,82 L390,82\" class=\"dg-line\"/><path d=\"M390,50 L436,50\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-sg-a)\"/><path d=\"M390,18 L390,82\" class=\"dg-line\"/></svg>"
     },
     {
       "term": "Dark reads",
-      "definition": "Reading from both the old and new system and comparing results without showing the new ones to users.",
+      "definition": "A read from both the old system and the new system. The team compares the results and does not show the new results to users.",
       "diagram": "<svg viewBox=\"0 0 560 108\" role=\"img\" aria-labelledby=\"dg-sh-gl-dr-t\" class=\"dg\"><title id=\"dg-sh-gl-dr-t\">A request goes to the old system, whose answer users see, and to the new system, whose answer is hidden; the two results are compared.</title><defs><marker id=\"dg-sh-gl-dr-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"34\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"59\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Request</text><rect x=\"220\" y=\"8\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"285\" y=\"24.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Old system</text><text x=\"285\" y=\"40.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">answer shown</text><rect x=\"220\" y=\"60\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"285\" y=\"76.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New system</text><text x=\"285\" y=\"92.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">answer hidden</text><rect x=\"456\" y=\"34\" width=\"90\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"501\" y=\"50.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Compare</text><text x=\"501\" y=\"66.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">results</text><path d=\"M104,54 L160,54\" class=\"dg-line\"/><path d=\"M160,28 L220,28\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-dr-a)\"/><path d=\"M160,80 L220,80\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-dr-a)\"/><path d=\"M160,28 L160,80\" class=\"dg-line\"/><path d=\"M350,28 L400,28\" class=\"dg-line\"/><path d=\"M350,80 L400,80\" class=\"dg-line\"/><path d=\"M400,54 L456,54\" class=\"dg-line\" marker-end=\"url(#dg-sh-gl-dr-a)\"/><path d=\"M400,28 L400,80\" class=\"dg-line\"/></svg>"
     }
   ],
   "mistakes": [
-    "Sharding only once the database is in crisis. Notion found the strained monolith limited its migration options and forced extra work.",
-    "Picking a shard count that only splits in halves. With 512 shards, Notion would have had to go from 32 to 64 hosts; 480 allows 40 or 48.",
-    "Assuming the database still enforces everything after sharding. Foreign keys, global unique indexes and transactions across shards stop working unless you rebuild them."
+    "Sharding only when the database is in crisis. Notion found that the strained monolith limited its migration options and caused extra work.",
+    "A shard count that only splits in halves is a mistake. With 512 shards, Notion goes from 32 to 64 hosts. With 480 shards, it can use 40 or 48.",
+    "Assume that the database still enforces everything after sharding. Foreign keys, global unique indexes and transactions across shards stop working unless you rebuild them."
   ],
   "lesson": {
     "why": {
       "outcome": "After this you can explain when replication stops being enough and sharding becomes necessary.",
-      "body": "Replication copies all the data to several machines. That helps reads and failover, but every copy still holds everything, and every write still lands on one primary. When a single table grows to terabytes, or writes need more disk operations than one machine can do, adding replicas does not help.\n\nSharding splits the data itself across many databases by a key, so each one stores and serves only part of it. It buys room to grow, at the cost of features the application took for granted on a single database.",
+      "body": "Replication copies all the data to several machines. This helps reads and failover, but every copy still holds all the data, and every write still goes to one primary. When a single table grows to terabytes, or writes need more disk operations than one machine can do, more replicas do not help.\n\nSharding splits the data itself across many databases by a key. Each database stores and serves only part of the data. This gives room to grow, but the application loses features that it used on a single database.",
       "diagram": "<svg viewBox=\"0 0 560 320\" role=\"img\" aria-labelledby=\"dg-sh-why-t\" class=\"dg\"><title id=\"dg-sh-why-t\">Replication against sharding: with replicas every write still lands on one primary and every copy holds everything, while sharding splits the data by a key so each database holds only part.</title><defs><marker id=\"dg-sh-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"16\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Replication: every write lands on one primary</text><rect x=\"12\" y=\"26\" width=\"90\" height=\"76\" class=\"dg-box\"/><text x=\"57\" y=\"68.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Writes</text><rect x=\"150\" y=\"26\" width=\"130\" height=\"76\" class=\"dg-box dg-accent\"/><text x=\"215\" y=\"60\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Primary</text><text x=\"215\" y=\"77\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">all the data</text><path d=\"M102,64 L150,64\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><rect x=\"340\" y=\"26\" width=\"208\" height=\"34\" class=\"dg-box\"/><text x=\"444\" y=\"39\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><text x=\"444\" y=\"56\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">all the data</text><path d=\"M280,43 L340,43\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><rect x=\"340\" y=\"68\" width=\"208\" height=\"34\" class=\"dg-box\"/><text x=\"444\" y=\"81\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Replica</text><text x=\"444\" y=\"98\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">all the data</text><path d=\"M280,85 L340,85\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><text x=\"12\" y=\"142\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Sharding: the data is split by a key</text><rect x=\"12\" y=\"152\" width=\"90\" height=\"150\" class=\"dg-box\"/><text x=\"57\" y=\"231.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Writes</text><rect x=\"150\" y=\"152\" width=\"130\" height=\"150\" class=\"dg-box dg-accent\"/><text x=\"215\" y=\"223\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard key</text><text x=\"215\" y=\"240\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">picks the shard</text><path d=\"M102,227 L150,227\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><rect x=\"340\" y=\"152\" width=\"208\" height=\"34\" class=\"dg-box\"/><text x=\"444\" y=\"165\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><text x=\"444\" y=\"182\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">part of the data</text><path d=\"M280,169 L340,169\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><rect x=\"340\" y=\"210\" width=\"208\" height=\"34\" class=\"dg-box\"/><text x=\"444\" y=\"223\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><text x=\"444\" y=\"240\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">part of the data</text><path d=\"M280,227 L340,227\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/><rect x=\"340\" y=\"268\" width=\"208\" height=\"34\" class=\"dg-box\"/><text x=\"444\" y=\"281\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><text x=\"444\" y=\"298\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">part of the data</text><path d=\"M280,285 L340,285\" class=\"dg-line\" marker-end=\"url(#dg-sh-why-a)\"/></svg>"
     },
     "mentalModel": {
       "outcome": "After this you can picture how a query finds its shard and what changes when it cannot.",
-      "body": "Pick a shard key, such as a user, file or workspace ID. A routing layer maps each key to the shard that holds its rows. A query that includes the key goes to exactly one shard. A query without it has to ask every shard, which is called scatter-gather.\n\nThe mapping is the heart of it. Notion, for example, fixes the number of logical shards up front and moves whole shards between machines, so adding machines does not reshuffle individual keys.",
+      "body": "Pick a shard key, such as a user, file or workspace ID. A routing layer maps each key to the shard that holds its rows. A query that includes the key goes to exactly one shard. A query without the key must ask every shard. This is scatter-gather.\n\nThe map is the main part. For example, Notion fixes the number of logical shards at the start and moves whole shards between machines. When Notion adds machines, it does not reshuffle single keys.",
       "diagram": "<svg viewBox=\"0 0 560 306\" role=\"img\" aria-labelledby=\"dg-c-shard-t\" class=\"dg\"><title id=\"dg-c-shard-t\">Sharding: a router reads the key in each query and sends it to the one shard that holds that key&#x27;s data; each shard has only part of the data and its own replicas.</title><defs><marker id=\"dg-c-shard-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"120\" width=\"110\" height=\"44\" class=\"dg-box\"/><text x=\"69\" y=\"138.5\" class=\"dg-label\" text-anchor=\"middle\">Query</text><text x=\"69\" y=\"155.5\" class=\"dg-label\" text-anchor=\"middle\">with a key</text><rect x=\"190\" y=\"113\" width=\"140\" height=\"58\" class=\"dg-box dg-accent\"/><text x=\"260\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Router</text><path d=\"M124,142 L186,142\" class=\"dg-line\" marker-end=\"url(#dg-c-shard-a)\"/><text x=\"260\" y=\"192\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">key decides the shard</text><rect x=\"410\" y=\"20\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"475\" y=\"47\" class=\"dg-label\" text-anchor=\"middle\">Shard 1</text><path d=\"M330,142 C370,142 380,42 406,42\" class=\"dg-line\" marker-end=\"url(#dg-c-shard-a)\"/><rect x=\"410\" y=\"120\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"475\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Shard 2</text><path d=\"M330,142 C370,142 380,142 406,142\" class=\"dg-line\" marker-end=\"url(#dg-c-shard-a)\"/><rect x=\"410\" y=\"220\" width=\"130\" height=\"44\" class=\"dg-box\"/><text x=\"475\" y=\"247\" class=\"dg-label\" text-anchor=\"middle\">Shard 3</text><path d=\"M330,142 C370,142 380,242 406,242\" class=\"dg-line\" marker-end=\"url(#dg-c-shard-a)\"/><text x=\"475\" y=\"284\" class=\"dg-note\" text-anchor=\"middle\">each shard holds part of the data</text><text x=\"475\" y=\"298\" class=\"dg-note\" text-anchor=\"middle\">and has its own replicas</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through choosing a key, routing a query and moving data.",
+      "outcome": "After this you can walk through the choice of a key, the route of a query and the move of data.",
       "steps": [
         {
           "step": "Choose the key",
-          "explanation": "Pick a key most queries include, so they stay on one shard. Tables queried together should share it."
+          "explanation": "Pick a key that most queries include, so they stay on one shard. Tables that queries use together must share it."
         },
         {
           "step": "Map keys to shards",
-          "explanation": "Hash the key or split its range into a fixed number of logical shards, each placed on a physical database."
+          "explanation": "Hash the key, or split its range, into a fixed number of logical shards. Put each on a physical database."
         },
         {
           "step": "Route each query",
-          "explanation": "A router, in the application or a proxy, sends keyed queries to one shard and scatters keyless ones to all."
+          "explanation": "A router sends queries with a key to one shard. It sends queries without a key to all shards. The router is in the application or in a proxy."
         },
         {
           "step": "Accept what breaks",
-          "explanation": "Foreign keys (a rule that a row must point at a row that exists), unique indexes and transactions across shards are no longer enforced by the database, because each shard only sees its own rows."
+          "explanation": "The database no longer enforces foreign keys (a rule that a row must point at an existing row). It also drops unique indexes and transactions across shards. Each shard sees only its own rows."
         },
         {
           "step": "Move data safely",
-          "explanation": "Double-write new changes to old and new databases, backfill (copy over) the old rows, compare both systems, then switch traffic."
+          "explanation": "Double-write new changes to the old and new databases. Backfill (copy over) the old rows. Compare both systems, then switch traffic."
         },
         {
-          "step": "Grow by moving shards",
-          "explanation": "With a fixed set of logical shards, adding machines means moving whole shards, not rehashing keys."
+          "step": "Move shards to grow",
+          "explanation": "With a fixed set of logical shards, to add machines you move whole shards. You do not rehash keys."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 153\" role=\"img\" aria-labelledby=\"dg-shard-how-t\" class=\"dg\"><title id=\"dg-shard-how-t\">Sharding data: choose a shard key, map keys to shards, route each query, accept the queries that break, move data safely, and grow by moving shards.</title><defs><marker id=\"dg-shard-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Choose</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">the key</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"167\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Map keys</text><text x=\"167\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">to shards</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"279\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Route</text><text x=\"279\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">each</text><text x=\"279\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">query</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Accept</text><text x=\"391\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">what</text><text x=\"391\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">breaks</text><text x=\"391\" y=\"116\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">cross-shard</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Move data</text><text x=\"503\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">safely</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-shard-how-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-shard-how-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-shard-how-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-shard-how-a)\"/><text x=\"280\" y=\"143\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">The shard key decides routing; cross-shard queries pay the price.</text></svg>"
@@ -291,44 +291,44 @@
       "steps": [
         {
           "step": "Pick the key",
-          "explanation": "In 2021, Notion sharded by workspace ID, since every block belongs to exactly one workspace, so most queries stay on one shard."
+          "explanation": "In 2021, Notion sharded by workspace ID. Every block belongs to exactly one workspace, so most queries stay on one shard."
         },
         {
           "step": "Fix the count",
-          "explanation": "Notion chose 480 logical shards, 15 per database across 32 databases. 480 divides into 40 or 48 hosts later, where 512 would force a jump to 64."
+          "explanation": "Notion chose 480 logical shards, 15 for each database, on 32 databases. 480 divides into 40 or 48 hosts later. 512 forces a jump to 64."
         },
         {
           "step": "Move the data",
-          "explanation": "New writes went through an audit log to the new databases, a backfill copied old rows in about three days, dark reads compared both systems, and the switch took five minutes of downtime."
+          "explanation": "New writes went through an audit log to the new databases. A backfill copied old rows in about three days. Dark reads compared both systems. The switch took five minutes of downtime."
         },
         {
           "step": "Make a reversible step",
-          "explanation": "Figma first sharded logically: each shard was a Postgres view (a saved query that looks like a table) over a range of hashed keys in the still-unsplit table, behind feature flags, so going back was a config change."
+          "explanation": "Figma first sharded logically. Each shard was a Postgres view (a saved query that looks like a table) over a range of hashed keys. The table stayed whole. Feature flags controlled the views, so to go back was a configuration change."
         },
         {
-          "step": "Route by understanding SQL",
-          "explanation": "Figma's DBProxy parses each query and sends it to the right shard, supporting a subset of SQL that covers 90% of common queries."
+          "step": "Route with a SQL parser",
+          "explanation": "The DBProxy of Figma parses each query and sends it to the right shard. It supports a subset of SQL that covers 90% of common queries."
         },
         {
           "step": "Then split for real",
-          "explanation": "Only then were data copied to new databases and traffic failed over, with only about ten seconds of partial availability on the primaries."
+          "explanation": "Only then did the team copy data to new databases and fail traffic over. The primaries had only about ten seconds of partial availability."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 136\" role=\"img\" aria-labelledby=\"dg-shard-ex-t\" class=\"dg\"><title id=\"dg-shard-ex-t\">Sharding a live Postgres: pick the key, fix the shard count, move the data in a reversible step, route by understanding SQL, then split for real.</title><defs><marker id=\"dg-shard-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"55\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Pick the</text><text x=\"55\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">key</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"167\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Fix the</text><text x=\"167\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">count</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"279\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Move the</text><text x=\"279\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">data</text><text x=\"279\" y=\"99\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">reversible</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box dg-accent\"/><text x=\"391\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Route by</text><text x=\"391\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">SQL</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"48\" class=\"dg-box\"/><text x=\"503\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Split for</text><text x=\"503\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">real</text><path d=\"M98,60 L124,60\" class=\"dg-line\" marker-end=\"url(#dg-shard-ex-a)\"/><path d=\"M210,60 L236,60\" class=\"dg-line\" marker-end=\"url(#dg-shard-ex-a)\"/><path d=\"M322,60 L348,60\" class=\"dg-line\" marker-end=\"url(#dg-shard-ex-a)\"/><path d=\"M434,60 L460,60\" class=\"dg-line\" marker-end=\"url(#dg-shard-ex-a)\"/><text x=\"280\" y=\"126\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A reversible move and SQL-aware routing make the cutover safe.</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three sharding mistakes.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-sh-mist-t\" class=\"dg\"><title id=\"dg-sh-mist-t\">Three sharding mistakes: waiting for a crisis, picking a shard count that only splits in halves, and assuming the database still enforces everything.</title><defs><marker id=\"dg-sh-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sharding only when the</text><text x=\"134\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">database is in crisis</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">The strained monolith limited</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">migration options, added work</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-sh-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard count that only</text><text x=\"134\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">splits in halves</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">512 shards: 32 to 64 hosts only.</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">480 allows 40 or 48</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-sh-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assume the database still</text><text x=\"134\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">enforces everything</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Foreign keys and cross-shard</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">transactions stop working</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-sh-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell if you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "Why can't more replicas fix a table that is too big for one machine?",
+        "question": "Why can more replicas not fix a table that is too big for one machine?",
         "options": [
           "Every replica still holds all of the data",
-          "Replicas cannot serve reads, so extra copies never reduce the load on the primary",
-          "Replicas only store indexes, which are far smaller than the table itself"
+          "Replicas cannot serve reads, so more copies never reduce the load on the primary",
+          "Replicas store only indexes, which are much smaller than the table"
         ],
         "correct": 0,
-        "why": "Replication copies everything; only splitting the data reduces each machine's share.",
+        "why": "Replication copies everything. Only a split of the data reduces the share of each machine.",
         "wrong": [
           "",
           "Replicas do serve reads.",
@@ -344,10 +344,10 @@
           "It must go to every shard"
         ],
         "correct": 2,
-        "why": "Without the key the router cannot tell which shard has the rows, so it asks them all.",
+        "why": "Without the key, the router cannot tell which shard has the rows, so it asks all shards.",
         "wrong": [
-          "It works, just at higher cost.",
-          "A random shard would miss most rows.",
+          "It works, but at a higher cost.",
+          "A random shard misses most rows.",
           ""
         ],
         "teaches": "model"
@@ -355,63 +355,63 @@
       {
         "question": "What makes a good shard key?",
         "options": [
-          "A timestamp, because every new row then lands in a fresh, predictable position",
-          "One most queries include, shared by tables queried together",
-          "Any column with few values, because that keeps the number of shards small and simple"
+          "A timestamp, because every new row then lands in a new, predictable position",
+          "A key that most queries include, and that all tables queried together share",
+          "Any column with few values, because this keeps the number of shards small"
         ],
         "correct": 1,
         "why": "Queries with the key stay on one shard, and joins within a key still work.",
         "wrong": [
-          "Time keys tend to pile new writes onto one shard.",
+          "Time keys tend to put new writes on one shard.",
           "",
-          "Few values means few, uneven shards."
+          "Few values give few shards that are not even."
         ],
         "teaches": "how"
       },
       {
-        "question": "After sharding, what does the database stop enforcing across shards?",
+        "question": "After sharding, which rules does the database no longer enforce across shards?",
         "options": [
           "Nothing changes",
           "Foreign keys, global unique indexes and cross-shard transactions",
           "Column types"
         ],
         "correct": 1,
-        "why": "Each shard only knows its own rows, so global rules must be rebuilt in the application.",
+        "why": "Each shard knows only its own rows, so the application must rebuild global rules.",
         "wrong": [
-          "These guarantees are lost unless rebuilt.",
+          "The team loses these guarantees unless it rebuilds them.",
           "",
           "Each shard still enforces its own types."
         ],
         "teaches": "how"
       },
       {
-        "question": "Why might 480 shards be better than 512?",
+        "question": "Why can 480 shards be better than 512?",
         "options": [
           "480 divides evenly into many host counts, so you can grow a few hosts at a time",
-          "Smaller numbers are faster",
-          "512 is not allowed"
+          "Smaller numbers are always faster for the database",
+          "The database does not allow 512 shards"
         ],
         "correct": 0,
-        "why": "With 512 you can only split in halves, forcing a jump from 32 to 64 hosts.",
+        "why": "With 512 you can only split in halves, and this forces a jump from 32 to 64 hosts.",
         "wrong": [
           "",
-          "Speed is unrelated.",
-          "512 is allowed, just less flexible."
+          "Speed is not related.",
+          "The database allows 512, but it is less flexible."
         ],
         "teaches": "mistakes"
       },
       {
-        "question": "Why did Figma shard logically with views before moving data?",
+        "question": "Why did Figma shard logically with views before it moved data?",
         "options": [
-          "Views are faster than tables, so the queries ran quicker after the change",
-          "Postgres requires it before any data can be moved to a separate database",
-          "So the step could be reversed with a configuration change"
+          "Views are faster than tables, so queries ran quicker after the change",
+          "Postgres needs it before any data can move to a separate database",
+          "So a configuration change can reverse the step"
         ],
         "correct": 2,
-        "why": "The risky, less reversible physical move came only after the logical step had proved itself.",
+        "why": "The risky physical move, which is less reversible, came only after the logical step proved itself.",
         "wrong": [
           "Views added up to 10% overhead.",
-          "It was Figma's choice, not a requirement.",
+          "It was a choice of Figma, not a need.",
           ""
         ],
         "teaches": "example"
@@ -419,31 +419,31 @@
     ],
     "postsOutcome": "After this you can describe how two companies sharded Postgres under pressure, with different routing choices.",
     "differOutcome": "After this you can explain when to route in the application and when to build a proxy.",
-    "exercisesOutcome": "After this you can apply the concept to a growing table, design a sharding plan, and plan for ten times the scale.",
+    "exercisesOutcome": "After this you can apply the concept to a table that grows, design a sharding plan, and plan for ten times the scale.",
     "exercises": [
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 140\" role=\"img\" aria-labelledby=\"dg-sh-ex1-sk-t\" class=\"dg\"><title id=\"dg-sh-ex1-sk-t\">Model answer: start sharding before the database is in crisis: pick a key most queries include, fix a shard count with many divisors, and plan the move with double writes and verification.</title><defs><marker id=\"dg-sh-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"280\" y=\"16\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">start now, before the database is in crisis</text><rect x=\"14\" y=\"30\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Pick a shard key</text><text x=\"89\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">most queries</text><text x=\"89\" y=\"83.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">include</text><rect x=\"205\" y=\"30\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Fix a shard count</text><text x=\"280\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with many</text><text x=\"280\" y=\"83.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">divisors</text><rect x=\"396\" y=\"30\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Plan the move:</text><text x=\"471\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">double writes,</text><text x=\"471\" y=\"83.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">verification</text><path d=\"M164,63 L205,63\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex1-sk-a)\"/><path d=\"M355,63 L396,63\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex1-sk-a)\"/></svg>",
-        "prompt": "Your largest table is growing fast and vacuum (Postgres's clean-up of dead rows) is starting to stall, but the database still copes. What do you do now?",
-        "answer": "Start sharding now, before the database is in crisis: pick a key most queries include, fix a shard count with many divisors, and plan the move with double writes and verification.",
-        "tradeoffs": "Work and complexity now, before the pain is obvious.",
+        "prompt": "Your largest table grows fast, and vacuum (the Postgres cleanup of dead rows) starts to stall. The database still copes. What do you do now?",
+        "answer": "Start sharding now, before the database is in crisis. Pick a key that most queries include. Fix a shard count with many divisors. Plan the move with double writes and verification.",
+        "tradeoffs": "You do work and add complexity now, before the pain is clear.",
         "wrongAnswers": [
-          "Waiting until the database is failing.",
-          "Adding replicas to fix write load.",
-          "Picking a shard count that only splits in halves."
+          "Wait until the database fails.",
+          "Add replicas to fix write load.",
+          "Pick a shard count that only splits in halves."
         ],
         "teaches": "mistakes"
       },
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-sh-ex2-sk-t\" class=\"dg\"><title id=\"dg-sh-ex2-sk-t\">Model answer: group tables by shard key, hash the key into a fixed set of logical shards, route through a proxy or one library behind feature flags, verify with dark reads, then split physically.</title><defs><marker id=\"dg-sh-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Group tables</text><text x=\"89\" y=\"65.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">by shard key</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Hash key into fixed</text><text x=\"280\" y=\"65.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">logical shards</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard logically</text><text x=\"471\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">first, behind</text><text x=\"471\" y=\"73.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">feature flags</text><path d=\"M164,53 L205,53\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex2-sk-a)\"/><path d=\"M355,53 L396,53\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex2-sk-a)\"/><rect x=\"396\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"471\" y=\"151.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Route through a</text><text x=\"471\" y=\"167.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">proxy or one</text><text x=\"471\" y=\"183.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">library</text><rect x=\"205\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"159.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Verify with</text><text x=\"280\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">dark reads</text><rect x=\"14\" y=\"130\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"159.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Split physically</text><text x=\"89\" y=\"175.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">last</text><path d=\"M471,86 L471,130\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex2-sk-a)\"/><path d=\"M396,163 L355,163\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex2-sk-a)\"/><path d=\"M205,163 L164,163\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex2-sk-a)\"/></svg>",
-        "prompt": "Design a sharding migration for a live product with many tables and little downtime allowed.",
-        "answer": "Group tables by shard key, hash the key into a fixed set of logical shards, shard logically first behind feature flags, route through a proxy or one library, verify with dark reads, then split physically.",
-        "tradeoffs": "A proxy that supports only some SQL; lost foreign keys and cross-shard transactions.",
+        "prompt": "Design a sharding migration for a live product with many tables and little allowed downtime.",
+        "answer": "Group tables by shard key. Hash the key into a fixed set of logical shards. Shard logically first, behind feature flags. Route through a proxy or one library. Verify with dark reads, then split physically.",
+        "tradeoffs": "A proxy that supports only some SQL. Lost foreign keys and lost cross-shard transactions.",
         "wrongAnswers": [
           "One big cutover with no way back.",
-          "Routing logic scattered through the code.",
-          "Assuming the database still enforces everything."
+          "Routing logic in many places in the code.",
+          "The belief that the database still enforces everything."
         ],
         "teaches": "posts"
       },
@@ -451,19 +451,19 @@
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 250\" role=\"img\" aria-labelledby=\"dg-sh-ex3-sk-t\" class=\"dg\"><title id=\"dg-sh-ex3-sk-t\">Model answer: move whole logical shards to new hosts a few at a time; queries without the shard key fan out to every shard, which grows with the shard count.</title><defs><marker id=\"dg-sh-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Old host:</text><text x=\"89\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">logical shards</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">New host:</text><text x=\"471\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">moved whole</text><path d=\"M164,45 L396,45\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex3-sk-a)\"/><text x=\"280\" y=\"40\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a few at a time</text><text x=\"14\" y=\"100\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">QUERY WITHOUT THE SHARD KEY</text><rect x=\"14\" y=\"150\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"171.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Query without</text><text x=\"89\" y=\"187.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">the key</text><rect x=\"396\" y=\"114\" width=\"150\" height=\"34\" class=\"dg-box\"/><text x=\"471\" y=\"135.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><rect x=\"396\" y=\"158\" width=\"150\" height=\"34\" class=\"dg-box\"/><text x=\"471\" y=\"179.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><rect x=\"396\" y=\"202\" width=\"150\" height=\"34\" class=\"dg-box\"/><text x=\"471\" y=\"223.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shard</text><path d=\"M164,165 L280,165 L280,131 L396,131\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex3-sk-a)\"/><path d=\"M164,175 L396,175\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex3-sk-a)\"/><path d=\"M164,185 L280,185 L280,219 L396,219\" class=\"dg-line\" marker-end=\"url(#dg-sh-ex3-sk-a)\"/><text x=\"222\" y=\"150\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">scatter-gather</text></svg>",
         "prompt": "Data grows ten times after sharding. How do you add capacity?",
-        "answer": "Move whole logical shards to new hosts, a few at a time, which the fixed shard count allows. Watch for queries without the key, since scatter-gather grows with the number of shards.",
-        "tradeoffs": "Each move is a migration; too many keyless queries limit how far you can scale.",
+        "answer": "Move whole logical shards to new hosts, a few at a time. The fixed shard count allows this. Watch queries without the key, because scatter-gather cost grows with the number of shards.",
+        "tradeoffs": "Each move is a migration. Many queries without the key limit how far you can scale.",
         "wrongAnswers": [
-          "Rehashing every key to a new shard count.",
-          "Doubling hosts each time.",
-          "Ignoring the growth of scatter-gather queries."
+          "Rehash every key to a new shard count.",
+          "Double the hosts each time.",
+          "Ignore the growth of scatter-gather queries."
         ],
         "teaches": "example"
       }
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Indexing and Search builds on this: an index has to be sharded too, and the shard key decides whether a search touches one machine or all of them. Object Storage is another use of it: placing objects across many drives and machines."
+      "body": "Indexing and Search builds on this. The system must shard an index too, and the shard key decides if a search touches one machine or all machines. Object Storage is another use of the idea: it places objects across many drives and machines."
     }
   }
 }

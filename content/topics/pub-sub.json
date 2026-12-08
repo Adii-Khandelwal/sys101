@@ -3,15 +3,15 @@
   "title": "Publish-Subscribe",
   "group": "Messaging",
   "interviewRelevance": "niche",
-  "concept": "Publish-subscribe lets a producer announce that something happened without knowing who needs to hear it: every subscriber gets its own copy of each message. A queue hands each message to one consumer; pub-sub hands it to every subscription, and only inside a subscription do consumers share the work. That makes it easy to add readers later, but each subscription now has its own backlog, its own failures and its own idea of order, so the design has to say what a subscriber can count on.",
+  "concept": "Publish-subscribe lets a producer announce an event without any need to know who needs it. Every subscriber gets its own copy of each message. A queue gives each message to one consumer. Pub-sub gives it to every subscription, and only the consumers inside one subscription share the work.\n\nThis makes it easy to add readers later. But each subscription has its own backlog, its own failures and its own order. The design must say what a subscriber can count on.",
   "prerequisites": [
     "message-queues"
   ],
   "summary": {
     "points": [
-      "A queue hands each message to one consumer; pub-sub hands it to every subscription, and only inside a subscription do consumers share the work.",
+      "A queue gives each message to one consumer. Pub-sub gives it to every subscription, and only consumers inside one subscription share the work.",
       "Spotify gives each kind of message its own topic and pipeline, so a noisy or blocked kind delays only itself.",
-      "Uber's Consumer Proxy gives up order inside a partition so any worker can take any message, which suits work where order does not matter."
+      "Uber's Consumer Proxy gives up order inside a partition so any worker can take any message. This suits work where order does not matter."
     ],
     "figures": [
       {
@@ -22,13 +22,13 @@
       {
         "postId": "uber-consumer-proxy-2021",
         "row": 1,
-        "label": "over 300 microservices use Kafka for pub-sub message queueing"
+        "label": "over 300 microservices use Kafka to queue messages for pub-sub"
       }
     ]
   },
-  "thirtySeconds": "Pub-sub lets a producer announce that something happened without knowing who needs to hear it. Every subscription gets its own copy and its own position, so readers never wait for each other, and only consumers inside one subscription share the work. Delivery is at least once, so I make consumers safe to repeat. Order holds only inside a partition, and a message that always fails goes to a dead letter queue. Uber's 2021 post says over 300 microservices use Kafka for pub-sub, with a proxy that pushes messages to services.",
+  "thirtySeconds": "Pub-sub lets a producer announce an event without any need to know who needs it. Every subscription gets its own copy and its own position, so readers never wait for each other. Only consumers inside one subscription share the work. Delivery is at least once, so I make consumers safe to repeat. Order holds only inside a partition, and a message that always fails goes to a dead letter queue. Uber's 2021 post says over 300 microservices use Kafka for pub-sub, with a proxy that pushes messages to services.",
   "prerequisiteReasons": {
-    "message-queues": "Publish-subscribe takes from message queues the lease, the acknowledgement and at-least-once delivery, now applied to each subscription separately."
+    "message-queues": "Publish-subscribe takes the lease, the acknowledgement and at-least-once delivery from message queues. It applies them to each subscription separately."
   },
   "posts": [
     {
@@ -38,37 +38,37 @@
       "company": "Spotify",
       "verifiedOn": "2026-10-13",
       "published": "2019-11-12",
-      "ageNote": "From November 2019. It is here for a fundamental that has not changed: giving every kind of event its own topic and pipeline so one noisy or blocked kind cannot hold up the rest. The post itself says Spotify was rolling out a next-generation system, and no newer source cited here confirms this setup is still in use, so the figures, the VM counts and the choice of Cloud Pub/Sub may have changed.",
+      "ageNote": "From November 2019. It teaches a fundamental that is unchanged: give every kind of event its own topic and pipeline. Then one noisy or blocked kind cannot hold up the rest. The post says Spotify was building a next-generation system. No newer source here confirms this setup. No source here says that the figures, the VM counts and the choice of Cloud Pub/Sub are the same today.",
       "related": [
         "message-queues"
       ],
       "digest": {
-        "problem": "Spotify moved its infrastructure to Google Cloud Platform in 2015 and had to redesign Event Delivery, the system that carries every event about users and operations from clients and hundreds of systems to storage for analysis. Royalty payments, company metrics and A/B test results depend on it. The earlier system was built on Kafka; after running the Cloud Pub/Sub version for 2.5 years, the post describes what worked and what did not.",
-        "constraints": "Some events are business critical, such as the one emitted when a user finishes a track, which is used to pay royalties and to count active users, and they carry external delivery and quality SLAs. Volume ranges from a few hundred events an hour to more than a million a second, and event size from a few bytes to tens of kilobytes. The new system also had to pass strict auditing, and it kept the old producing and consuming interface so both systems could run side by side.",
+        "problem": "Spotify moved its infrastructure to Google Cloud Platform in 2015. It had to redesign Event Delivery. This system carries every event about users and operations from clients and hundreds of systems to storage for analysis. Royalty payments, company metrics and A/B test results depend on it. The earlier system used Kafka. The post describes what worked and what did not in the Cloud Pub/Sub version after 2.5 years.",
+        "constraints": "Some events are business critical, for example the event for a user who finishes a track. Spotify uses it to pay royalties and to count active users. These events have external delivery and quality SLAs. Volume goes from a few hundred events an hour to more than a million a second. Event size goes from a few bytes to tens of kilobytes.\n\nThe new system had to pass strict audits. It kept the old interface for producers and consumers, so both systems were able to run side by side.",
         "walkthrough": [
           {
             "step": "Publish through one entry point",
-            "explanation": "An Event Service parses each event, recognises its type, rejects malformed or unrecognised events, and publishes the rest to Cloud Pub/Sub."
+            "explanation": "An Event Service parses each event and recognises its type. It rejects malformed or unrecognised events and publishes the rest to Cloud Pub/Sub."
           },
           {
             "step": "One topic per event type",
-            "explanation": "Every event type gets its own topic, its own ETL process and its own final storage. Types are rated high, medium or low importance, with an SLO for each: a few hours, 24 hours and 72 hours."
+            "explanation": "Every event type has its own topic, its own ETL process and its own final storage. Spotify rates each type as high, medium or low importance. Each rating has an SLO: a few hours, 24 hours and 72 hours."
           },
           {
             "step": "Prefer liveness over lateness",
-            "explanation": "Delivered events are written into immutable hourly buckets per type, so a noisy, broken or blocked type delays only itself."
+            "explanation": "The system writes delivered events into immutable hourly buckets for each type. A noisy, broken or blocked type delays only itself."
           },
           {
             "step": "Use managed services",
-            "explanation": "Cloud Pub/Sub is the backbone, with Cloud Storage for data, Compute Engine for the ETL, and Dataproc for deduplication. Close to 15 microservices run on around 2,500 VMs."
+            "explanation": "Cloud Pub/Sub is the backbone. Cloud Storage holds the data, Compute Engine runs the ETL and Dataproc removes duplicates. Close to 15 microservices run on around 2,500 VMs."
           },
           {
             "step": "Migrate the big fish first",
-            "explanation": "Business-critical event types moved first, with both systems running in parallel to compare that all data arrived. Traffic went to the new system at 100% in one day, and the Kafka-based system was shut down in February 2017."
+            "explanation": "Spotify moved the business-critical event types first and ran both systems in parallel to check that all data arrived. It sent 100% of the traffic to the new system in one day. It shut down the Kafka-based system in February 2017."
           },
           {
             "step": "Let owners define event types",
-            "explanation": "Teams define and emit new event types without involving the delivery team. A central composer creates the topic, subscription, ETL cluster, schema, SLO and monitoring for each one."
+            "explanation": "Teams define and emit new event types without help from the delivery team. A central composer creates the topic, subscription, ETL cluster, schema, SLO and monitoring for each type."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-spotify-es-t\" class=\"dg\"><title id=\"dg-spotify-es-t\">Spotify's event delivery after 2017: clients and internal systems send events to an Event Service, which publishes each event type to its own Cloud Pub/Sub topic; each type has its own ETL and storage, so a blocked type does not halt the others.</title><defs><marker id=\"dg-spotify-es-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"106\" width=\"100\" height=\"48\" class=\"dg-box\"/><text x=\"64\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">Event Service</text><path d=\"M114,130 L166,56\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M114,130 L166,130\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M114,130 L166,204\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><rect x=\"170\" y=\"36\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"235\" y=\"60.5\" class=\"dg-label\" text-anchor=\"middle\">EndSong topic</text><rect x=\"170\" y=\"110\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"235\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">PageView topic</text><rect x=\"170\" y=\"184\" width=\"130\" height=\"40\" class=\"dg-box dg-dashed\"/><text x=\"235\" y=\"208.5\" class=\"dg-label\" text-anchor=\"middle\">other types</text><path d=\"M300,56 L346,56\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M300,130 L346,130\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M300,204 L346,204\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><rect x=\"350\" y=\"36\" width=\"70\" height=\"40\" class=\"dg-box\"/><text x=\"385\" y=\"60.5\" class=\"dg-label\" text-anchor=\"middle\">ETL</text><rect x=\"350\" y=\"110\" width=\"70\" height=\"40\" class=\"dg-box\"/><text x=\"385\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">ETL</text><rect x=\"350\" y=\"184\" width=\"70\" height=\"40\" class=\"dg-box\"/><text x=\"385\" y=\"208.5\" class=\"dg-label\" text-anchor=\"middle\">ETL</text><path d=\"M420,56 L456,56\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M420,130 L456,130\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><path d=\"M420,204 L456,204\" class=\"dg-line\" marker-end=\"url(#dg-spotify-es-a)\"/><rect x=\"460\" y=\"36\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"505\" y=\"60.5\" class=\"dg-label\" text-anchor=\"middle\">storage</text><rect x=\"460\" y=\"110\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"505\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">storage</text><rect x=\"460\" y=\"184\" width=\"90\" height=\"40\" class=\"dg-box\"/><text x=\"505\" y=\"208.5\" class=\"dg-label\" text-anchor=\"middle\">storage</text><text x=\"280\" y=\"260\" class=\"dg-note\" text-anchor=\"middle\">one topic, one ETL and one store for every event type</text><text x=\"280\" y=\"278\" class=\"dg-note\" text-anchor=\"middle\">a blocked or noisy type does not halt the rest</text></svg>",
@@ -91,7 +91,7 @@
           },
           {
             "value": "over 350 TB",
-            "meaning": "Raw events flowing through daily"
+            "meaning": "Raw events that pass through each day"
           },
           {
             "value": "100 billion to 500 billion",
@@ -99,16 +99,16 @@
           },
           {
             "value": "about 15 services, 2,500 VMs",
-            "meaning": "The system's size; a fleet-wide deploy could take up to three hours"
+            "meaning": "The size of the system. A deploy of the whole fleet can take up to three hours"
           }
         ],
         "tradeoffs": {
-          "chosen": "Managed Cloud Pub/Sub as the backbone, with a separate topic, ETL and storage for each event type, and liveness over lateness.",
+          "chosen": "Managed Cloud Pub/Sub as the backbone. A separate topic, ETL and storage for each event type. Liveness over lateness.",
           "rejected": "The earlier Kafka-based system, Dataflow for the ETL, and Google's official Java client libraries at the time.",
-          "why": "The post says the operational difficulties of the Kafka system taught the team that not all events are equal, so it isolated them as early as possible. Dataflow looked right for the ETL but failed when the proof of concept was productionised, and the official Pub/Sub client libraries were not ready for the team's use and scale, so Spotify wrote its own and used them for more than a year before switching to Google's."
+          "why": "The post says the operational problems of the Kafka system taught the team that not all events are equal. So the team isolated them as early as possible. Dataflow looked right for the ETL but failed when the team tried to use the proof of concept in production. The official Pub/Sub client libraries were not ready for the scale of the team. So Spotify wrote its own libraries and used them for more than a year before it changed to the libraries from Google."
         },
-        "failures": "Dataflow did not survive productionising. The first Pub/Sub client libraries failed for Spotify's scale. The default GCE health checker replaced an unhealthy machine with a new one of the same name, which the Puppet certificate authority rejected, so Spotify wrote its own health checker. Autoscaling made fleet-wide deploys take up to three hours, and giving engineers data for free led to waste, which the team now limits with short cost-saving sprints.",
-        "takeaways": "Give each kind of message its own topic and pipeline, so a noisy or blocked kind delays only itself, and rank the kinds by importance so incidents are handled in order. The post does not discuss delivery guarantees or ordering, so it shows how a pub-sub system is split up and run, not what a subscriber may assume about duplicates or sequence. Plan capacity early: the post saw data grow an order of magnitude faster than service traffic."
+        "failures": "Dataflow failed in production. The first Pub/Sub client libraries failed at the scale of Spotify. The default health checker of GCE replaced an unhealthy machine with a new machine of the same name. The Puppet certificate authority rejected the new machine, so Spotify wrote its own health checker.\n\nAutomatic scaling made a deploy of the whole fleet take up to three hours. Free access to resources led to waste. The team now limits waste with short cost-saving sprints.",
+        "takeaways": "Give each kind of message its own topic and pipeline, so a noisy or blocked kind delays only itself. Rank the kinds by importance, so the team handles incidents in order. The post does not discuss delivery guarantees or ordering. It shows how to split and run a pub-sub system. It does not show what a subscriber can assume about duplicates or sequence.\n\nPlan capacity early. In the post, data grew an order of magnitude faster than service traffic."
       }
     },
     {
@@ -118,38 +118,38 @@
       "company": "Uber",
       "verifiedOn": "2026-10-13",
       "published": "2021-08-31",
-      "ageNote": "From August 2021. It is here for a fundamental that has not changed: a log partition limits how many consumers can work in parallel, and per-message work needs something between the log and the workers. No newer Uber source cited here confirms Consumer Proxy is unchanged, so the figures, such as 12 million messages a second and 300 services, may have changed.",
+      "ageNote": "From August 2021. It teaches a fundamental that is unchanged: a log partition limits how many consumers can work in parallel. Work for each message needs a component between the log and the workers. No newer Uber source here shows that Consumer Proxy stays the same. No source here says that the figures, such as 12 million messages a second and 300 services, are the same today.",
       "related": [
         "message-queues",
         "circuit-breakers"
       ],
       "digest": {
-        "problem": "Uber runs one of the largest Apache Kafka deployments, and more than 300 microservices use it for pub-sub message queueing between services. After five years of scaling that use from 1 million to 12 million messages a second, the team hit two problems: partitions limited how many consumers could work in parallel, and one slow or unprocessable message blocked every message behind it in the same partition.",
-        "constraints": "Kafka assumes ordered consumption: a partition is read by one consumer in a group, which processes a message, commits it, and only then takes the next. Most queueing at Uber does not use autocommit, because at-least-once processing is required and a use like billing cannot lose data. Uber has over 1000 microservices in Go, Java, Python and NodeJS, and upgrading client libraries across them usually takes months.",
+        "problem": "Uber runs one of the largest Apache Kafka deployments. More than 300 microservices use it to queue pub-sub messages between services. The use grew from 1 million to 12 million messages a second in 5 years. The team then found two problems. Partitions limited how many consumers can work in parallel. One slow or unprocessable message blocked every message behind it in the same partition.",
+        "constraints": "Kafka expects ordered consumption. One consumer in a group reads a partition. It processes a message, commits it, and only then takes the next.\n\nMost Uber queues do not use autocommit. They need at-least-once delivery, and a service such as billing cannot lose data. Uber has over 1000 microservices in Go, Java, Python and NodeJS. An upgrade of the client libraries across them usually takes months.",
         "walkthrough": [
           {
             "step": "Name the mismatch",
-            "explanation": "The post's hypothetical billing example: if each call to a payment provider takes 1 second, a topic needs 1,000 partitions to process 1,000 events a second. A cluster sustains about 200,000 partitions, which would cap it at about 200 such topics, while each partition could carry far more than the 1 message a second it is used for."
+            "explanation": "The post gives a hypothetical billing example. Each call to a payment provider takes 1 second. To process 1,000 events a second, a topic needs 1,000 partitions. A cluster can sustain about 200,000 partitions, so it holds only about 200 such topics. Each partition can carry far more than the 1 message a second of this use."
           },
           {
             "step": "Put a push proxy between Kafka and services",
-            "explanation": "Consumer Proxy fetches messages with the Kafka protocol and pushes each one to a consumer service instance over gRPC. The service replies with a status code, and the proxy commits to Kafka when it is safe."
+            "explanation": "Consumer Proxy uses the Kafka protocol to fetch messages. It pushes each message to a consumer service instance over gRPC. The service replies with a status code. The proxy commits to Kafka when it is safe."
           },
           {
             "step": "Process in parallel inside a partition",
-            "explanation": "One proxy node reads a partition but fans a batch out to any number of service instances, so the instance count no longer depends on the partition count."
+            "explanation": "One proxy node reads a partition and sends a batch to any number of service instances. The number of instances does not depend on the number of partitions."
           },
           {
             "step": "Acknowledge one message at a time",
-            "explanation": "Services acknowledge single messages out of order. The proxy tracks acknowledged offsets and commits to Kafka only when everything before them is acknowledged, so a slow message does not stop later ones from being fetched."
+            "explanation": "Services acknowledge single messages out of order. The proxy tracks the acknowledged offsets. It commits to Kafka only when the service acknowledges all earlier messages. A slow message does not stop the proxy, and the proxy still fetches later messages."
           },
           {
             "step": "Park poison pills",
-            "explanation": "A service can reply with an error code that makes the proxy save the message to a dead letter queue topic, where it counts as negatively acknowledged. Users can later replay it to the service or discard it."
+            "explanation": "A service can reply with an error code. The proxy then saves the message to a dead letter queue topic, where it counts as negatively acknowledged. Users can replay it to the service later or discard it."
           },
           {
             "step": "Control the flow",
-            "explanation": "Each service sets a tracker size and a processing timeout, the proxy adjusts its push rate from the status codes, and a circuit breaker stops pushing when a service is fully down."
+            "explanation": "Each service sets a tracker size and a processing timeout. The proxy changes its push rate from the status codes. A circuit breaker stops the push when a service is fully down."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 320\" role=\"img\" aria-labelledby=\"dg-uber-cp-t\" class=\"dg\"><title id=\"dg-uber-cp-t\">Uber's Consumer Proxy: it reads a Kafka partition, pushes each message over gRPC to many instances of a consumer service, tracks acknowledgements one message at a time, commits to Kafka only when earlier messages are acknowledged, and sends poison pill messages to a dead letter queue topic.</title><defs><marker id=\"dg-uber-cp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"100\" width=\"110\" height=\"60\" class=\"dg-box\"/><text x=\"69\" y=\"126\" class=\"dg-label\" text-anchor=\"middle\">Kafka topic</text><text x=\"69\" y=\"143\" class=\"dg-label\" text-anchor=\"middle\">one partition</text><path d=\"M124,130 L186,130\" class=\"dg-line\" marker-end=\"url(#dg-uber-cp-a)\"/><rect x=\"190\" y=\"90\" width=\"130\" height=\"80\" class=\"dg-box dg-accent\"/><text x=\"255\" y=\"126\" class=\"dg-label\" text-anchor=\"middle\">Consumer</text><text x=\"255\" y=\"143\" class=\"dg-label\" text-anchor=\"middle\">Proxy</text><path d=\"M320,110 L376,52\" class=\"dg-line\" marker-end=\"url(#dg-uber-cp-a)\"/><path d=\"M320,130 L376,130\" class=\"dg-line\" marker-end=\"url(#dg-uber-cp-a)\"/><path d=\"M320,150 L376,208\" class=\"dg-line\" marker-end=\"url(#dg-uber-cp-a)\"/><rect x=\"380\" y=\"32\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"440\" y=\"56.5\" class=\"dg-label\" text-anchor=\"middle\">instance</text><rect x=\"380\" y=\"110\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"440\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">instance</text><rect x=\"380\" y=\"188\" width=\"120\" height=\"40\" class=\"dg-box\"/><text x=\"440\" y=\"212.5\" class=\"dg-label\" text-anchor=\"middle\">instance</text><text x=\"440\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\">pushed over gRPC</text><path d=\"M255,170 L255,212\" class=\"dg-line\" marker-end=\"url(#dg-uber-cp-a)\"/><rect x=\"190\" y=\"216\" width=\"130\" height=\"36\" class=\"dg-box\"/><text x=\"255\" y=\"238.5\" class=\"dg-label\" text-anchor=\"middle\">DLQ topic</text><text x=\"265\" y=\"196\" class=\"dg-note\" text-anchor=\"start\">poison pill</text><text x=\"280\" y=\"284\" class=\"dg-note\" text-anchor=\"middle\">acks come back one message at a time;</text><text x=\"280\" y=\"302\" class=\"dg-note\" text-anchor=\"middle\">Kafka is committed only for a gapless run</text></svg>",
@@ -160,7 +160,7 @@
           },
           {
             "value": "over 300",
-            "meaning": "Microservices using Kafka for pub-sub message queueing"
+            "meaning": "Microservices that use Kafka to queue pub-sub messages"
           },
           {
             "value": "about 200,000",
@@ -180,21 +180,21 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "A proxy that pushes messages to services, with out-of-order acknowledgement, a dead letter queue and flow control, built on an internal clustering framework.",
-          "rejected": "A client-side library wrapper (tried earlier), Confluent Kafka Rest Proxy, and Kafka Connect.",
-          "why": "A library would have to be written and upgraded in four languages across over 1000 services, and a rolling restart could set off group rebalance storms. Kafka Rest Proxy kept one partition per proxy instance and had no single-message acknowledgement or dead letter queue. Kafka Connect was passed over because Uber wanted tighter control of rebalancing for its latency target and bounded consumption to replay from the dead letter queue."
+          "chosen": "A proxy that pushes messages to services, with out-of-order acknowledgement, a dead letter queue and flow control. It uses an internal clustering framework.",
+          "rejected": "A wrapper library on the client side (tried earlier), the Kafka Rest Proxy of Confluent, and Kafka Connect.",
+          "why": "A library needs code and upgrades in four languages across over 1000 services. A rolling restart can cause group rebalance storms. Kafka Rest Proxy kept one partition for each proxy instance. It had no single-message acknowledgement and no dead letter queue.\n\nUber did not choose Kafka Connect for two reasons. It wanted tighter control of how groups rebalance, for its latency target. It also wanted bounded consumption to replay from the dead letter queue."
         },
-        "failures": "Out-of-order commit alone still has limits: messages can be duplicated after a group rebalance, and a poison pill can never be acknowledged, so it blocks commits behind it, which is what the dead letter queue fixes. Uber accepts the duplicates because consumer services usually deduplicate. The post also says the flow-control settings are hard to tune, and plans adaptive flow control.",
-        "takeaways": "A queue and a log want different things from consumers: ordered, one-at-a-time reading ties parallelism to partitions, while queue work wants any worker to take any message. A push proxy buys that parallelism by giving up order inside a partition, so use it only where order does not matter. Acknowledge singly, commit only a gapless run, and give poison pills somewhere to go. The 10 second P99 is a target, not a result."
+        "failures": "Out-of-order commit alone still has limits. A group rebalance can duplicate messages. A service can never acknowledge a poison pill, so it blocks the commits behind it. The dead letter queue fixes this.\n\nUber accepts the duplicates because consumer services usually remove duplicates. The post also says the flow-control settings are hard to tune. Uber plans adaptive flow control.",
+        "takeaways": "A queue and a log want different things from consumers. Ordered, one-at-a-time reading ties parallelism to partitions. Queue work wants any worker to take any message. A push proxy gives parallelism but gives up order inside a partition.\n\nUse it only where order does not matter. Acknowledge one message at a time. Commit only a run of messages with no gaps. Give poison pills a place to go. The 10 second P99 is a target, not a result."
       }
     }
   ],
-  "comparison": "Both put a topic between publishers and the systems that read it, and were run at large scale, so both are about what happens on the reading side once the topic exists: backlogs, slow readers and bad messages. Spotify's post is from 2019 and Uber's from 2021, and both may have changed since.\n\nSpotify's readers are ETL jobs (extract, transform, load) that write events to storage, so it solved isolation: one topic, one ETL and one store per event type, with a service level for each importance, so a blocked type delays only itself. Uber's readers are services that call other services for each message, so it solved parallelism: a proxy between Kafka and the services that gives up ordering inside a partition so any instance can take any message.\n\nSpotify's evidence is about volume, with a peak above 8 million events a second and over 500 event types, and its post does not discuss delivery guarantees or ordering. Uber's evidence is about why partitions limit throughput, and the post notes that duplicates are tolerated because consumers deduplicate. Its P99 (the time that 99% of messages beat) under 10 seconds is a target, not a measurement.",
+  "comparison": "Both posts put a topic between publishers and the systems that read it, and both run at large scale. So both are about the reading side after the topic exists: backlogs, slow readers and bad messages. The Spotify post is from 2019 and the Uber post is from 2021. No source here says that either is the same today.\n\nSpotify's readers are ETL jobs (extract, transform, load) that write events to storage. Spotify solved isolation. It uses one topic, one ETL and one store for each event type, with a service level for each importance rating. A blocked type delays only itself. Uber's readers are services that call other services for each message, and Uber solved parallelism. A proxy between Kafka and the services gives up order inside a partition, so any instance can take any message.\n\nThe evidence from Spotify is about volume: a peak above 8 million events a second and over 500 event types. Its post does not discuss delivery guarantees or ordering. The evidence from Uber is about why partitions limit throughput. Its post says Uber accepts duplicates because consumers remove them. Its P99 (the time that 99% of messages beat) under 10 seconds is a target, not a measurement.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 280\" role=\"img\" aria-labelledby=\"dg-ps-cmp-t\" class=\"dg\"><title id=\"dg-ps-cmp-t\">Spotify and Uber both put a topic between publishers and readers. Spotify isolates each event type with its own topic, ETL and store, so a blocked type delays only itself. Uber puts a proxy between Kafka and services so any instance can take any message, giving up ordering inside a partition.</title><defs><marker id=\"dg-ps-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SPOTIFY 2019: readers are ETL jobs</text><rect x=\"14\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One topic per</text><text x=\"88.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">event type</text><rect x=\"206\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Own ETL and store</text><text x=\"280.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">for each type</text><path d=\"M162,67 L206,67\" class=\"dg-line\" marker-end=\"url(#dg-ps-cmp-a)\"/><rect x=\"398\" y=\"34\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"472.0\" y=\"63.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A blocked type</text><text x=\"472.0\" y=\"79.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">delays only itself</text><path d=\"M354,67 L398,67\" class=\"dg-line\" marker-end=\"url(#dg-ps-cmp-a)\"/><path d=\"M14,118 L546,118\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"146\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">UBER 2021: readers are services</text><rect x=\"14\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"88.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Kafka partition</text><rect x=\"206\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box\"/><text x=\"280.0\" y=\"189.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer Proxy</text><text x=\"280.0\" y=\"205.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">pushes over gRPC</text><path d=\"M162,193 L206,193\" class=\"dg-line\" marker-end=\"url(#dg-ps-cmp-a)\"/><rect x=\"398\" y=\"160\" width=\"148\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"472.0\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Any instance takes</text><text x=\"472.0\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">any message; order</text><text x=\"472.0\" y=\"213.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">is given up</text><path d=\"M354,193 L398,193\" class=\"dg-line\" marker-end=\"url(#dg-ps-cmp-a)\"/><path d=\"M14,238 L546,238\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"268\" class=\"dg-note dg-note-accent\" text-anchor=\"start\" font-size=\"11\">They diverge on readers: isolation (Spotify) or parallelism (Uber).</text></svg>",
   "glossary": [
     {
       "term": "Topic",
-      "definition": "A named stream that publishers send messages to, without knowing who reads it."
+      "definition": "A named stream that publishers send messages to. Publishers do not need to know who reads it."
     },
     {
       "term": "Publisher",
@@ -210,11 +210,11 @@
     },
     {
       "term": "Fan-out",
-      "definition": "Delivering one published message to every subscription on its topic."
+      "definition": "Delivery of one published message to every subscription on its topic."
     },
     {
       "term": "Partition",
-      "definition": "A slice of a topic. Order is usually kept only inside one partition, and a partition is read by one consumer of a group at a time."
+      "definition": "A slice of a topic. A topic usually keeps order only inside one partition. One consumer of a group reads a partition at a time."
     },
     {
       "term": "Consumer group",
@@ -222,46 +222,46 @@
     },
     {
       "term": "Acknowledgement",
-      "definition": "A consumer's signal that it finished a message. Without one in time, the message is delivered again.",
+      "definition": "The signal of a consumer that it finished a message. If it does not send one in time, the system delivers the message again.",
       "diagram": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-ps-gl-ack-t\" class=\"dg\"><title id=\"dg-ps-gl-ack-t\">A subscription delivers a message to a consumer; the consumer acknowledges it when done, and without an acknowledgement in time the message is delivered again.</title><defs><marker id=\"dg-ps-gl-ack-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"40\" y=\"16\" width=\"140\" height=\"46\" class=\"dg-box\"/><text x=\"110\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Subscription</text><rect x=\"380\" y=\"16\" width=\"140\" height=\"46\" class=\"dg-box\"/><text x=\"450\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><path d=\"M180,39 L380,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-ack-a)\"/><text x=\"280\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">deliver</text><path d=\"M450,62 L450,78 L110,78 L110,62\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-ack-a)\"/><text x=\"280\" y=\"98\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">acknowledge when done; no acknowledgement in time, delivered again</text></svg>"
     },
     {
       "term": "At-least-once delivery",
-      "definition": "Every message arrives, possibly more than once, so consumers must be safe to run twice."
+      "definition": "Every message arrives, maybe more than once, so consumers must be safe to run twice."
     },
     {
       "term": "Dead letter queue",
-      "definition": "A place where a message that keeps failing is parked, so it stops blocking the messages behind it.",
+      "definition": "A place for a message that keeps failing. The message waits there, so it does not block the messages behind it.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-ps-gl-dlq-t\" class=\"dg\"><title id=\"dg-ps-gl-dlq-t\">A message that keeps failing is moved from the queue to a dead letter queue, so the messages behind it keep flowing.</title><defs><marker id=\"dg-ps-gl-dlq-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"55\" height=\"46\" class=\"dg-box\"/><text x=\"41.5\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><path d=\"M69,39 L221,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-dlq-a)\"/><text x=\"145\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">tries</text><rect x=\"221\" y=\"16\" width=\"76\" height=\"46\" class=\"dg-box\"/><text x=\"259\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><path d=\"M297,39 L449,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-dlq-a)\"/><text x=\"373\" y=\"31\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">keeps failing</text><rect x=\"449\" y=\"16\" width=\"97\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"497.5\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Dead letter</text><text x=\"497.5\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">queue</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">the failing message is parked; the ones behind it go on</text></svg>"
     },
     {
       "term": "Head-of-line blocking",
-      "definition": "One slow or unprocessable message holding up every message behind it.",
+      "definition": "One slow or unprocessable message that holds up every message behind it.",
       "diagram": "<svg viewBox=\"0 0 560 100\" role=\"img\" aria-labelledby=\"dg-ps-gl-hb-t\" class=\"dg\"><title id=\"dg-ps-gl-hb-t\">One slow message at the front of a queue holds up every message behind it.</title><defs><marker id=\"dg-ps-gl-hb-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box\"/><text x=\"48.5\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Message</text><path d=\"M83,39 L166,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-hb-a)\"/><rect x=\"166\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box\"/><text x=\"200.5\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Message</text><path d=\"M235,39 L318,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-hb-a)\"/><rect x=\"318\" y=\"16\" width=\"69\" height=\"46\" class=\"dg-box dg-accent\"/><text x=\"352.5\" y=\"35.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Slow</text><text x=\"352.5\" y=\"51.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">message</text><path d=\"M387,39 L470,39\" class=\"dg-line\" marker-end=\"url(#dg-ps-gl-hb-a)\"/><rect x=\"470\" y=\"16\" width=\"76\" height=\"46\" class=\"dg-box\"/><text x=\"508\" y=\"43.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"280\" y=\"90\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">every message behind it waits</text></svg>"
     }
   ],
   "mistakes": [
-    "Mixing up a subscription and a consumer. Two copies of one service in separate subscriptions each process every message, and two different services sharing one subscription each see only some of them.",
-    "Assuming one global order. A topic usually keeps order only inside a partition, so events that must stay in sequence need the same key, and a subscriber that sees them out of order has to cope.",
-    "Assuming each message arrives exactly once, and having no plan for a message that always fails. Retries mean duplicates, and one bad message can block everything behind it unless it is parked in a dead letter queue."
+    "A mix-up of a subscription and a consumer. Two copies of one service in separate subscriptions each process every message. Two different services in one subscription each see only some of the messages.",
+    "The assumption of one global order. A topic usually keeps order only inside a partition. Events that must stay in sequence need the same key. A subscriber that sees events out of order must cope.",
+    "Assume that each message arrives exactly once, and have no plan for a message that always fails. Retries cause duplicates. One bad message can block everything behind it, unless the system moves it to a dead letter queue."
   ],
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why systems publish events to a topic instead of calling each interested system directly.",
-      "body": "When an order is placed, billing, email, analytics and fraud checks all want to know. If the order service calls each one, it must know them all, a slow one slows the order, and adding another means changing the order service.\n\nPublish-subscribe reverses this. The order service publishes one message to a topic and moves on. Each interested system subscribes and gets its own copy at its own pace. A queue hands each message to one consumer; pub-sub hands it to every subscription. The price is that each subscription now has its own backlog and its own failures, and you have to decide what order and how many deliveries a subscriber can rely on.",
+      "outcome": "After this you can explain why systems publish events to a topic, and do not call each interested system directly.",
+      "body": "When a customer places an order, billing, email, analytics and fraud checks all need to know. If the order service calls each one, it must know them all. A slow one slows the order. A new one means a change to the order service.\n\nPublish-subscribe reverses this. The order service publishes one message to a topic and moves on. Each interested system subscribes and gets its own copy at its own pace.\n\nA queue gives each message to one consumer. Pub-sub gives it to every subscription. The cost is that each subscription has its own backlog and its own failures. You must decide what order and how many deliveries a subscriber can rely on.",
       "diagram": "<svg viewBox=\"0 0 560 350\" role=\"img\" aria-labelledby=\"dg-ps-why-t\" class=\"dg\"><title id=\"dg-ps-why-t\">Direct calls against publish-subscribe: the order service calls billing, email, analytics and fraud checks one by one, or publishes one message to a topic that each subscriber receives.</title><defs><marker id=\"dg-ps-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"12\" y=\"16\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Direct calls: the order service must know them all</text><rect x=\"12\" y=\"26\" width=\"110\" height=\"150\" class=\"dg-box\"/><text x=\"67\" y=\"97\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Order</text><text x=\"67\" y=\"114\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">service</text><rect x=\"240\" y=\"26\" width=\"150\" height=\"32\" class=\"dg-box\"/><text x=\"315\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Billing</text><path d=\"M122,42 L240,42\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"240\" y=\"66\" width=\"150\" height=\"32\" class=\"dg-box\"/><text x=\"315\" y=\"86.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email</text><path d=\"M122,82 L240,82\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"240\" y=\"106\" width=\"150\" height=\"32\" class=\"dg-box\"/><text x=\"315\" y=\"126.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Analytics</text><path d=\"M122,122 L240,122\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"240\" y=\"146\" width=\"150\" height=\"32\" class=\"dg-box\"/><text x=\"315\" y=\"166.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Fraud checks</text><path d=\"M122,162 L240,162\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><text x=\"12\" y=\"198\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">Publish once: each subscriber gets its own copy at its own pace</text><rect x=\"12\" y=\"208\" width=\"110\" height=\"130\" class=\"dg-box\"/><text x=\"67\" y=\"269\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Order</text><text x=\"67\" y=\"286\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">service</text><rect x=\"170\" y=\"208\" width=\"90\" height=\"130\" class=\"dg-box dg-accent\"/><text x=\"215\" y=\"277.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Topic</text><path d=\"M122,273 L170,273\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"330\" y=\"208.0\" width=\"150\" height=\"26\" class=\"dg-box\"/><text x=\"405\" y=\"225.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Billing</text><path d=\"M260,221 L330,221\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"330\" y=\"240.5\" width=\"150\" height=\"26\" class=\"dg-box\"/><text x=\"405\" y=\"258\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email</text><path d=\"M260,253.5 L330,253.5\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"330\" y=\"273.0\" width=\"150\" height=\"26\" class=\"dg-box\"/><text x=\"405\" y=\"290.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Analytics</text><path d=\"M260,286 L330,286\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/><rect x=\"330\" y=\"305.5\" width=\"150\" height=\"26\" class=\"dg-box\"/><text x=\"405\" y=\"323\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Fraud checks</text><path d=\"M260,318.5 L330,318.5\" class=\"dg-line\" marker-end=\"url(#dg-ps-why-a)\"/></svg>"
     },
     "mentalModel": {
-      "outcome": "After this you can picture a message fanning out to subscriptions and telling a queue from pub-sub.",
-      "body": "Think of a magazine. The publisher prints each issue once and sends it to the topic. Every subscription is a separate subscriber, and each gets its own copy, so the publisher never needs to know who they are or how many there are. Each subscriber also keeps its own bookmark: one can be three issues behind without affecting the others.\n\nA queue is the special case of one subscription that several workers share, so each message goes to just one of them. Pub-sub is many such subscriptions side by side. When a subscriber takes a message it must acknowledge it; if it does not in time, the message comes back, which is at-least-once delivery.",
+      "outcome": "After this you can picture how a message goes to many subscriptions and tell a queue from pub-sub.",
+      "body": "Think of a magazine. The publisher prints each issue once and sends it to the topic. Every subscription is a separate subscriber and gets its own copy. The publisher does not need to know who they are or how many there are. Each subscriber also keeps its own bookmark. One subscriber can be three issues behind and the others see no effect.\n\nA queue is the special case of one subscription that several workers share, so each message goes to only one of them. Pub-sub is many such subscriptions side by side. A subscriber that takes a message must acknowledge it. If it does not acknowledge in time, the message comes back. This is at-least-once delivery.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-pubsub-t\" class=\"dg\"><title id=\"dg-c-pubsub-t\">Publish-subscribe: a publisher sends each message to a topic once; the topic gives every subscription its own copy; workers inside one subscription share that subscription's messages.</title><defs><marker id=\"dg-c-pubsub-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"110\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"64\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">Publisher</text><path d=\"M114,130 L166,130\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><rect x=\"170\" y=\"100\" width=\"120\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"230\" y=\"126\" class=\"dg-label\" text-anchor=\"middle\">Topic</text><text x=\"230\" y=\"143\" class=\"dg-label\" text-anchor=\"middle\">stored durably</text><text x=\"230\" y=\"28\" class=\"dg-note\" text-anchor=\"middle\">subscriptions</text><path d=\"M290,120 L346,58\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><path d=\"M290,130 L346,130\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><path d=\"M290,140 L346,202\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><rect x=\"350\" y=\"38\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"405\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\">email</text><rect x=\"350\" y=\"110\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"405\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">billing</text><rect x=\"350\" y=\"182\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"405\" y=\"206.5\" class=\"dg-label\" text-anchor=\"middle\">analytics</text><path d=\"M460,58 L484,58\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><path d=\"M460,130 L484,110\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><path d=\"M460,130 L484,152\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><path d=\"M460,202 L484,202\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-a)\"/><rect x=\"488\" y=\"40\" width=\"64\" height=\"36\" class=\"dg-box\"/><text x=\"520\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\">worker</text><rect x=\"488\" y=\"92\" width=\"64\" height=\"32\" class=\"dg-box\"/><text x=\"520\" y=\"112.5\" class=\"dg-label\" text-anchor=\"middle\">worker</text><rect x=\"488\" y=\"136\" width=\"64\" height=\"32\" class=\"dg-box\"/><text x=\"520\" y=\"156.5\" class=\"dg-label\" text-anchor=\"middle\">worker</text><rect x=\"488\" y=\"184\" width=\"64\" height=\"36\" class=\"dg-box\"/><text x=\"520\" y=\"206.5\" class=\"dg-label\" text-anchor=\"middle\">worker</text><text x=\"280\" y=\"260\" class=\"dg-note\" text-anchor=\"middle\">every subscription gets its own copy of every message</text><text x=\"280\" y=\"278\" class=\"dg-note\" text-anchor=\"middle\">workers inside one subscription share its messages</text></svg>"
     },
     "howItWorks": {
-      "outcome": "After this you can walk through publishing, fan-out, acknowledgement, ordering and failure handling.",
+      "outcome": "After this you can walk through publish, fan-out, acknowledgement, order and failure handling.",
       "steps": [
         {
           "step": "Publish to a topic",
-          "explanation": "The publisher sends a message and waits for the topic to confirm it is stored. It does not know who will read it."
+          "explanation": "The publisher sends a message and waits for the topic to confirm that it stored the message. The publisher does not know who will read it."
         },
         {
           "step": "Fan out to subscriptions",
@@ -269,19 +269,19 @@
         },
         {
           "step": "Share work inside a subscription",
-          "explanation": "Consumers in one subscription, often called a consumer group, split its messages, so each message goes to one of them. This is the queue behaviour, and it is how you scale a single reader."
+          "explanation": "Consumers in one subscription, often called a consumer group, split its messages. Each message goes to one of them. This is the queue behaviour. It is how you scale one reader."
         },
         {
           "step": "Acknowledge or get it again",
-          "explanation": "A consumer acknowledges when it has finished. With no acknowledgement in time the message is delivered again. That is at-least-once delivery, so consumers must be safe to run twice. At-most-once is the opposite choice: no repeats, but a crash can lose a message. Exactly-once is usually at-least-once with deduplication, which means skipping a message that was already handled."
+          "explanation": "A consumer acknowledges when it finishes. If no acknowledgement comes in time, the system delivers the message again. This is at-least-once delivery, so consumers must be safe to run twice. At-most-once is the opposite choice: no repeats, but a crash can lose a message. Exactly-once is usually at-least-once with deduplication, which means that the consumer skips a message that it already handled."
         },
         {
           "step": "Keep order only where promised",
-          "explanation": "A topic is split into partitions for scale, and order is usually kept only inside one partition. Events that must stay in sequence share a key, so they land in the same partition. Parallel readers across partitions have no shared order."
+          "explanation": "A topic has partitions for scale. A partition keeps order. A topic does not keep order across partitions. Events that must stay in sequence share a key, so they go to the same partition. Parallel readers across partitions have no shared order."
         },
         {
-          "step": "Park what keeps failing",
-          "explanation": "A message that cannot be processed blocks the messages behind it in its partition. After a few retries it is moved to a dead letter queue so the rest can proceed."
+          "step": "Park the message that fails every time",
+          "explanation": "A message that a consumer cannot process blocks the messages behind it in its partition. After a few retries, the system moves it to a dead letter queue. The other messages can then continue."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 320\" role=\"img\" aria-labelledby=\"dg-c-pubsub-how-t\" class=\"dg\"><title id=\"dg-c-pubsub-how-t\">How publish-subscribe delivers: the publisher sends to a topic, the topic hands messages to a subscription, a consumer receives and acknowledges them; a message with no acknowledgement is delivered again, and one that keeps failing goes to a dead letter queue.</title><defs><marker id=\"dg-c-pubsub-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"96\" height=\"40\" class=\"dg-box\"/><text x=\"62\" y=\"54.5\" class=\"dg-label\" text-anchor=\"middle\">Publisher</text><path d=\"M110,50 L156,50\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-how-a)\"/><rect x=\"160\" y=\"20\" width=\"130\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"225\" y=\"46\" class=\"dg-label\" text-anchor=\"middle\">Topic</text><text x=\"225\" y=\"63\" class=\"dg-label\" text-anchor=\"middle\">split by key</text><path d=\"M290,50 L346,50\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-how-a)\"/><rect x=\"350\" y=\"20\" width=\"130\" height=\"60\" class=\"dg-box\"/><text x=\"415\" y=\"46\" class=\"dg-label\" text-anchor=\"middle\">Subscription</text><text x=\"415\" y=\"63\" class=\"dg-label\" text-anchor=\"middle\">own position</text><path d=\"M395,80 L395,126\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-how-a)\"/><text x=\"388\" y=\"108\" class=\"dg-note\" text-anchor=\"end\">deliver</text><path d=\"M445,126 L445,84\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-pubsub-how-a)\"/><text x=\"455\" y=\"104\" class=\"dg-note\" text-anchor=\"start\">no ack:</text><text x=\"455\" y=\"118\" class=\"dg-note\" text-anchor=\"start\">sent again</text><rect x=\"350\" y=\"130\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"415\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\">Consumer</text><path d=\"M346,150 L284,150\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-how-a)\"/><rect x=\"150\" y=\"130\" width=\"130\" height=\"40\" class=\"dg-box\"/><text x=\"215\" y=\"154.5\" class=\"dg-label\" text-anchor=\"middle\">Dead letter queue</text><text x=\"215\" y=\"192\" class=\"dg-note\" text-anchor=\"middle\">after too many failures</text><text x=\"280\" y=\"262\" class=\"dg-note\" text-anchor=\"middle\">order is kept only inside one key's partition</text><text x=\"280\" y=\"280\" class=\"dg-note\" text-anchor=\"middle\">a slow subscription builds its own backlog</text></svg>"
@@ -291,7 +291,7 @@
       "steps": [
         {
           "step": "Publish once",
-          "explanation": "The order service publishes OrderPlaced with the customer's ID as the key, and returns to the customer without waiting for anyone."
+          "explanation": "The order service publishes OrderPlaced with the ID of the customer as the key. It returns to the customer and does not wait for anyone."
         },
         {
           "step": "Three subscriptions receive it",
@@ -299,56 +299,56 @@
         },
         {
           "step": "Email slows down",
-          "explanation": "The email provider is slow, so the email subscription's backlog grows. Billing and analytics are unaffected because each has its own position."
+          "explanation": "The email provider is slow, so the backlog of the email subscription grows. Billing and analytics see no effect because each has its own position."
         },
         {
           "step": "A crash causes a repeat",
-          "explanation": "An email worker sends a message and crashes before acknowledging. The message is delivered again, so the worker records each order ID it has emailed and skips the second send."
+          "explanation": "An email worker sends a message and crashes before it acknowledges. The system delivers the message again. The worker records each order ID it emailed, so it skips the second send."
         },
         {
           "step": "Order matters for one customer",
-          "explanation": "Because the key is the customer ID, one customer's events reach one partition and are read in order. Different customers are read in parallel with no order between them."
+          "explanation": "The key is the customer ID, so all events of one customer go to one partition. A consumer reads them in order. Consumers read different customers in parallel, with no order between them."
         },
         {
           "step": "Add a fraud check later",
-          "explanation": "A new subscription starts reading the topic. The order service is not changed or redeployed."
+          "explanation": "A new subscription starts to read the topic. Nobody changes or redeploys the order service."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-pubsub-ex-t\" class=\"dg\"><title id=\"dg-c-pubsub-ex-t\">Worked example: an order service publishes OrderPlaced once; the email subscription falls behind and builds a backlog while billing keeps up; a fraud check subscription is added later without changing the publisher.</title><defs><marker id=\"dg-c-pubsub-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"110\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"69\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">Order service</text><path d=\"M124,130 L166,130\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-ex-a)\"/><rect x=\"170\" y=\"100\" width=\"130\" height=\"60\" class=\"dg-box dg-accent\"/><text x=\"235\" y=\"126\" class=\"dg-label\" text-anchor=\"middle\">OrderPlaced</text><text x=\"235\" y=\"143\" class=\"dg-label\" text-anchor=\"middle\">topic</text><path d=\"M300,120 L356,58\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-ex-a)\"/><path d=\"M300,130 L356,130\" class=\"dg-line\" marker-end=\"url(#dg-c-pubsub-ex-a)\"/><path d=\"M300,142 L356,212\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-pubsub-ex-a)\"/><rect x=\"360\" y=\"38\" width=\"110\" height=\"40\" class=\"dg-box dg-accent\"/><text x=\"415\" y=\"62.5\" class=\"dg-label\" text-anchor=\"middle\">email</text><rect x=\"360\" y=\"110\" width=\"110\" height=\"40\" class=\"dg-box\"/><text x=\"415\" y=\"134.5\" class=\"dg-label\" text-anchor=\"middle\">billing</text><rect x=\"360\" y=\"192\" width=\"110\" height=\"40\" class=\"dg-box dg-dashed\"/><text x=\"415\" y=\"216.5\" class=\"dg-label\" text-anchor=\"middle\">fraud check</text><text x=\"415\" y=\"28\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">backlog grows</text><text x=\"415\" y=\"252\" class=\"dg-note\" text-anchor=\"middle\">added later</text><text x=\"280\" y=\"284\" class=\"dg-note\" text-anchor=\"middle\">none of this changes the order service</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three mistakes with pub-sub.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 244\" role=\"img\" aria-labelledby=\"dg-ps-mist-t\" class=\"dg\"><title id=\"dg-ps-mist-t\">Three pub-sub mistakes and what happens: mixing up subscription and consumer, assuming one global order, and assuming exactly-once delivery with no dead letter queue.</title><defs><marker id=\"dg-ps-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"134\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">THE MISTAKE</text><text x=\"426\" y=\"22\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">WHAT HAPPENS</text><rect x=\"14\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Subscription and consumer</text><text x=\"134\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">mixed up</text><rect x=\"306\" y=\"34\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Own subscriptions: both get all</text><text x=\"426\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Shared one: each gets some</text><path d=\"M254,59 L306,59\" class=\"dg-line\" marker-end=\"url(#dg-ps-mist-a)\"/><rect x=\"14\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"133.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assumed one global order</text><rect x=\"306\" y=\"104\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"125.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Order holds only inside a</text><text x=\"426\" y=\"141.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">partition: use the same key</text><path d=\"M254,129 L306,129\" class=\"dg-line\" marker-end=\"url(#dg-ps-mist-a)\"/><rect x=\"14\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"134\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assumed exactly once,</text><text x=\"134\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">no plan for a bad message</text><rect x=\"306\" y=\"174\" width=\"240\" height=\"50\" class=\"dg-box\"/><text x=\"426\" y=\"195.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retries duplicate; park bad</text><text x=\"426\" y=\"211.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">ones in a dead letter queue</text><path d=\"M254,199 L306,199\" class=\"dg-line\" marker-end=\"url(#dg-ps-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can tell whether you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "An order service must tell billing, email and analytics that an order was placed, and a fourth system will need it next year. Which design avoids changing the order service later?",
+        "question": "An order service must tell billing, email and analytics that an order exists, and a fourth system will need it next year. Which design avoids a change to the order service later?",
         "options": [
-          "The order service calls each system directly, and a new call is added later for the fourth system",
+          "The order service calls each system directly, and adds a new call later for the fourth system",
           "The order service publishes to a topic and each system has its own subscription",
           "All of the systems share one subscription, so any system can read any order message"
         ],
         "correct": 1,
-        "why": "The publisher only knows the topic, and every subscription receives every message, so a new system just adds a subscription.",
+        "why": "The publisher knows only the topic, and every subscription receives every message. A new system only adds a subscription.",
         "wrong": [
-          "The order service has to know every receiver, so adding a fourth means changing and redeploying it.",
+          "The order service must know every receiver. A fourth system means a change and a redeploy of the order service.",
           "",
-          "Systems sharing one subscription split the messages between them, so each would see only some orders."
+          "Systems in one subscription split the messages between them, so each system sees only some orders."
         ],
         "teaches": "why"
       },
       {
-        "question": "Three workers read from the same subscription. One message is published. What happens?",
+        "question": "Three workers read from the same subscription. A publisher sends one message. What happens?",
         "options": [
           "Only one worker receives it",
           "All three workers receive a copy",
-          "The message is split into three parts"
+          "The system splits the message into three parts"
         ],
         "correct": 0,
-        "why": "Workers inside one subscription share its messages, so each message goes to one of them. That is the queue behaviour inside pub-sub.",
+        "why": "Workers inside one subscription share its messages, so each message goes to one of them. This is the queue behaviour inside pub-sub.",
         "wrong": [
           "",
-          "Copies go to separate subscriptions, not to workers sharing one; three copies would triple the work.",
-          "A message is delivered whole; it is never divided between workers."
+          "Copies go to separate subscriptions, not to workers in one subscription. Three copies triple the work.",
+          "The system delivers a message whole. It never divides a message between workers."
         ],
         "teaches": "model"
       },
@@ -356,106 +356,106 @@
         "question": "Two subscriptions read one topic. The email subscription falls far behind. What happens to billing?",
         "options": [
           "Billing slows down to match email, because both subscriptions share one position in the topic",
-          "Messages are dropped for both, because the topic discards anything a subscription has not read",
-          "Billing keeps receiving messages at its own pace while email builds a backlog"
+          "The topic drops messages for both, because it discards anything that a subscription does not read",
+          "Billing keeps its own pace while email builds a backlog"
         ],
         "correct": 2,
         "why": "Each subscription has its own position and backlog, so a slow reader delays only itself.",
         "wrong": [
           "Subscriptions do not wait for each other, so one slow reader cannot set the pace for another.",
-          "Messages stay in the topic until each subscription acknowledges them; one reader falling behind does not discard them for the other.",
+          "Messages stay in the topic until each subscription acknowledges them. If one reader falls behind, the topic does not discard the messages for the other.",
           ""
         ],
         "teaches": "model"
       },
       {
-        "question": "A subscriber crashes after processing a message but before acknowledging it, under at-least-once delivery. What should you expect?",
+        "question": "A subscriber crashes after it processes a message but before it acknowledges the message, under at-least-once delivery. What must you expect?",
         "options": [
-          "The message is delivered again, so processing it twice must be safe",
-          "The message is lost, because the crash happened before it was acknowledged",
-          "The message is skipped for good, because the work had already been done"
+          "The system delivers the message again, so processing it twice must be safe",
+          "The system loses the message, because the crash came before the acknowledgement",
+          "The system skips the message for good, because the work is already done"
         ],
         "correct": 0,
-        "why": "With no acknowledgement the system cannot tell the work was done, so it delivers again. The consumer has to be idempotent.",
+        "why": "Without an acknowledgement, the system cannot know that the work is done. So it delivers the message again. The consumer must be idempotent.",
         "wrong": [
           "",
-          "At-least-once delivery exists to prevent loss, so an unacknowledged message is not dropped.",
-          "Nothing marks it finished, so it is not skipped; it comes back."
+          "At-least-once delivery exists to prevent loss, so the system does not drop an unacknowledged message.",
+          "Nothing marks the message as finished, so the system does not skip it. It comes back."
         ],
         "teaches": "how"
       },
       {
-        "question": "Events for one customer must be handled in order, while many consumers work in parallel. What do you do?",
+        "question": "Events for one customer must stay in order, while many consumers work in parallel. What do you do?",
         "options": [
           "Use one global order across the whole topic",
           "Key events by customer so they land in one partition, and rely on order only inside it",
           "Let consumers process events in whatever order they arrive"
         ],
         "correct": 1,
-        "why": "Order is kept inside a partition, and a key sends all of a customer's events to the same one, while other customers run in parallel on other partitions.",
+        "why": "A partition keeps order, and a key sends all events of one customer to the same partition. Other customers run in parallel on other partitions.",
         "wrong": [
-          "A single global order would mean one reader at a time, which removes the parallelism you wanted.",
+          "One global order means one reader at a time. This removes the parallelism that you want.",
           "",
-          "Without a key, a customer's events can spread over partitions and arrive out of sequence."
+          "Without a key, the events of a customer can go to different partitions and arrive out of sequence."
         ],
         "teaches": "how"
       },
       {
-        "question": "One message can never be processed, and it blocks the messages behind it. What fixes this?",
+        "question": "No consumer can process one message, and it blocks the messages behind it. What fixes this?",
         "options": [
           "Retry it forever",
           "Delete the whole subscription",
           "Retry it a limited number of times, then move it to a dead letter queue and carry on"
         ],
         "correct": 2,
-        "why": "Parking the failing message lets the others proceed, and it can be inspected and replayed later.",
+        "why": "If you park the failing message, the other messages can continue. You can inspect and replay the parked message later.",
         "wrong": [
-          "Retrying forever keeps the block in place and still never succeeds.",
-          "Deleting the subscription throws away the backlog of good messages as well.",
+          "If you retry forever, the block stays and the message still never succeeds.",
+          "If you delete the subscription, you also lose the backlog of good messages.",
           ""
         ],
         "teaches": "how"
       }
     ],
-    "postsOutcome": "After this you can describe how two companies organised and read from topics at large scale, and what each post leaves out.",
-    "differOutcome": "After this you can explain the difference between isolating readers by event type and adding parallelism to a partitioned log.",
+    "postsOutcome": "After this you can describe how two companies organised topics and read from them at large scale, and what each post leaves out.",
+    "differOutcome": "After this you can explain the difference between isolation of readers by event type and parallelism for a partitioned log.",
     "exercisesOutcome": "After this you can apply pub-sub to a slow call, design the topics for a notification system, and plan for ten times the load.",
     "exercises": [
       {
         "level": "apply",
         "diagram": "<svg viewBox=\"0 0 560 255\" role=\"img\" aria-labelledby=\"dg-ps-ex1-sk-t\" class=\"dg\"><title id=\"dg-ps-ex1-sk-t\">Model answer: checkout publishes an OrderPlaced event to a topic and returns; email, inventory and analytics each have their own subscription and backlog.</title><defs><marker id=\"dg-ps-ex1-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"90\" width=\"118\" height=\"50\" class=\"dg-box\"/><text x=\"73\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Checkout</text><text x=\"73\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">replies fast</text><rect x=\"170\" y=\"90\" width=\"122\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"231\" y=\"111.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Topic:</text><text x=\"231\" y=\"127.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">OrderPlaced</text><rect x=\"346\" y=\"20\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"446\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Email subscription</text><rect x=\"346\" y=\"90\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"446\" y=\"119.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Inventory subscription</text><rect x=\"346\" y=\"160\" width=\"200\" height=\"50\" class=\"dg-box\"/><text x=\"446\" y=\"181.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Analytics subscription</text><text x=\"446\" y=\"197.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">own backlog</text><path d=\"M132,115 L170,115\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex1-sk-a)\"/><path d=\"M292,100 L318,100 L318,45 L346,45\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex1-sk-a)\"/><path d=\"M292,115 L346,115\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex1-sk-a)\"/><path d=\"M292,130 L318,130 L318,185 L346,185\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex1-sk-a)\"/><text x=\"280\" y=\"240\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">each consumer must be safe to run twice: delivery is at-least-once</text></svg>",
         "prompt": "A checkout service calls the email, inventory and analytics services in turn. The analytics service is slow, so checkouts time out. What do you change?",
-        "answer": "Publish an OrderPlaced event to a topic and return to the customer. Give email, inventory and analytics a subscription each. A slow analytics service now builds its own backlog instead of delaying checkout. Make each consumer safe to run twice, because delivery is at-least-once.",
-        "tradeoffs": "Analytics and email now lag behind checkout, and you run a topic and three consumers. Anything checkout must know before it responds, such as stock, still needs a direct call.",
+        "answer": "Publish an OrderPlaced event to a topic and return to the customer. Give email, inventory and analytics a subscription each. A slow analytics service now builds its own backlog and does not delay checkout. Make each consumer safe to run twice, because delivery is at-least-once.",
+        "tradeoffs": "Analytics and email now lag behind checkout, and you run a topic and three consumers. Checkout still needs a direct call for anything it must know before it responds, such as stock.",
         "wrongAnswers": [
-          "Raising the timeout on the analytics call.",
-          "Putting all three services in one subscription so they share the work.",
-          "Assuming each service will see each event exactly once."
+          "Raise the timeout on the analytics call.",
+          "Put all three services in one subscription so they share the work.",
+          "Assume that each service will see each event exactly once."
         ],
         "teaches": "why"
       },
       {
         "level": "design",
         "diagram": "<svg viewBox=\"0 0 560 230\" role=\"img\" aria-labelledby=\"dg-ps-ex2-sk-t\" class=\"dg\"><title id=\"dg-ps-ex2-sk-t\">Model answer: each event type or importance level gets its own topic, subscription and backlog alert, so a burst fills only its own backlog and critical events are drained first.</title><defs><marker id=\"dg-ps-ex2-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"89\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Page views</text><rect x=\"205\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Own topic and</text><text x=\"280\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">subscription</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"41.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Own backlog,</text><text x=\"471\" y=\"57.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">own alert</text><path d=\"M164,45 L205,45\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex2-sk-a)\"/><path d=\"M355,45 L396,45\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex2-sk-a)\"/><rect x=\"14\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Critical events,</text><text x=\"89\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">keyed by user ID</text><rect x=\"205\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Own topic and</text><text x=\"280\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">subscription</text><rect x=\"396\" y=\"110\" width=\"150\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"471\" y=\"139.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Drained first</text><text x=\"471\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in an incident</text><path d=\"M164,143 L205,143\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex2-sk-a)\"/><path d=\"M355,143 L396,143\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex2-sk-a)\"/><text x=\"280\" y=\"205\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">a burst fills only its own backlog</text></svg>",
-        "prompt": "Design the topics for a notification system with a few high-value events, such as password resets, and many noisy ones, such as page views. How do you stop the noisy ones hurting the important ones?",
-        "answer": "Use a separate topic and subscription per event type, or per importance level, with its own consumers and its own backlog alert. A burst of page views then fills only its own backlog. Rank the types so that, in an incident, the critical ones are drained first, and key events that need order, such as one user's password resets, by user ID.",
-        "tradeoffs": "More topics to name, monitor and clean up. Spotify automated this with a service that creates the topic, subscription, schema and monitoring for each new event type.",
+        "prompt": "Design the topics for a notification system. It has a few high-value events, such as password resets, and many noisy events, such as page views. How do you make sure that the noisy events do not harm the important ones?",
+        "answer": "Use a separate topic and subscription for each event type, or for each importance level. Give each its own consumers and its own backlog alert. A burst of page views then fills only its own backlog. Rank the types, so that in an incident the team drains the critical ones first. Key the events that need order, such as the password resets of one user, by user ID.",
+        "tradeoffs": "You have more topics to name, monitor and clean up. Spotify automated this with a service that creates the topic, subscription, schema and monitoring for each new event type.",
         "wrongAnswers": [
           "One topic for everything with a type field, read by one shared group.",
-          "Dropping page views when load rises, without telling their owners.",
-          "Using one partition to keep a global order."
+          "Drop page views when load rises, and do not tell their owners.",
+          "Use one partition to keep a global order."
         ],
         "teaches": "how"
       },
       {
         "level": "scale",
         "diagram": "<svg viewBox=\"0 0 560 240\" role=\"img\" aria-labelledby=\"dg-ps-ex3-sk-t\" class=\"dg\"><title id=\"dg-ps-ex3-sk-t\">Model answer: a dispatcher between the topic and the workers fans messages out to many instances, with per-message acknowledgement, a dead letter queue and flow control, at the cost of order inside a partition.</title><defs><marker id=\"dg-ps-ex3-sk-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"70\" width=\"150\" height=\"66\" class=\"dg-box\"/><text x=\"89\" y=\"91.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Partitions:</text><text x=\"89\" y=\"107.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">one message at</text><text x=\"89\" y=\"123.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a time</text><rect x=\"205\" y=\"57\" width=\"150\" height=\"92\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"83.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Dispatcher:</text><text x=\"280\" y=\"99.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per-message ack,</text><text x=\"280\" y=\"115.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">dead letter queue,</text><text x=\"280\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">flow control</text><rect x=\"396\" y=\"20\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"49.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Worker A</text><rect x=\"396\" y=\"78\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"107.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Worker B</text><rect x=\"396\" y=\"136\" width=\"150\" height=\"50\" class=\"dg-box\"/><text x=\"471\" y=\"165.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Worker C</text><path d=\"M164,103 L205,103\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex3-sk-a)\"/><path d=\"M355,73 L375,73 L375,45 L396,45\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex3-sk-a)\"/><path d=\"M355,103 L396,103\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex3-sk-a)\"/><path d=\"M355,133 L375,133 L375,161 L396,161\" class=\"dg-line\" marker-end=\"url(#dg-ps-ex3-sk-a)\"/><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">workers scale on their own, but order inside a partition is given up</text></svg>",
-        "prompt": "Traffic grows ten times. Each message needs a call to another service that takes 100 ms, and the topic has a fixed number of partitions, so adding consumers does not help. What do you do?",
-        "answer": "With one message at a time per partition, throughput is bounded by partitions divided by call time. Options: add partitions, which costs a rebalance and changes keys' placement; or put a dispatcher between the topic and the workers that fans messages out to many instances, as Uber's Consumer Proxy does. That needs single-message acknowledgement, a dead letter queue and flow control, and it gives up order inside a partition.",
-        "tradeoffs": "More partitions keep order but have limits. A dispatcher scales workers independently but loses order and adds a component to run, and duplicates can appear after a rebalance.",
+        "prompt": "Traffic grows ten times. Each message needs a call to another service that takes 100 ms. The topic has a fixed number of partitions, so more consumers do not help. What do you do?",
+        "answer": "If each partition handles one message at a time, throughput has a limit: the number of partitions divided by the call time. You have two options. Add partitions, which costs a rebalance and changes where keys go. Or put a dispatcher between the topic and the workers that sends messages to many instances, as Uber's Consumer Proxy does. This needs single-message acknowledgement, a dead letter queue and flow control. It also gives up order inside a partition.",
+        "tradeoffs": "More partitions keep order but have limits. A dispatcher scales workers independently but loses order and adds a component to run. A rebalance can also cause duplicates.",
         "wrongAnswers": [
-          "Adding consumers beyond the number of partitions and expecting them all to get work.",
-          "Turning on autocommit to go faster, which loses messages on a restart.",
+          "Add more consumers than partitions and expect them all to get work.",
+          "Turn on autocommit to go faster, which loses messages on a restart.",
           "Processing messages out of order for events that must stay in sequence."
         ],
         "teaches": "how"
@@ -463,7 +463,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Event-driven architecture builds on pub-sub, and it is the next topic on the map. When a subscriber is overwhelmed, Rate Limiting and Circuit Breakers cover how to protect it; Uber's proxy used a circuit breaker for exactly that."
+      "body": "Event-driven architecture builds on pub-sub. It is the next topic on the map. When a subscriber has too much load, Rate Limiting and Circuit Breakers show how to protect it. The proxy of Uber used a circuit breaker for this."
     }
   }
 }

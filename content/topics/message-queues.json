@@ -3,15 +3,15 @@
   "title": "Message Queues",
   "group": "Messaging",
   "interviewRelevance": "common",
-  "concept": "A message queue lets one part of a system hand work to another without waiting for it: producers add messages, the queue stores them, and consumers take them when they have capacity. That absorbs bursts and isolates failures, but it changes what can go wrong: a message can be delivered twice, delivered late or lost, so the design has to say which of those it allows, and consumers have to be safe to run twice.",
+  "concept": "A message queue lets one part of a system hand work to another part, and the first part does not wait. Producers add messages to the queue. The queue stores them. Consumers take them when they have capacity.\n\nA queue absorbs bursts and isolates failures. It also adds new failure modes: a message can arrive twice, arrive late or vanish. The design must say which of these it allows. Consumers must be safe to run twice.",
   "prerequisites": [
     "sharding"
   ],
   "summary": {
     "points": [
-      "A message can be delivered twice, late or lost, so the design says which it allows, and consumers must be safe to run twice.",
-      "Slack found that a queue keeping its backlog in memory fails exactly when it is needed most, so it put a durable log in front.",
-      "Meta's queue uses a lease plus an ack, so an unacknowledged item is redelivered, or deleted if the retry policy asks for at-most-once."
+      "A message can arrive twice, arrive late or vanish. The design must say which it allows, and consumers must be safe to run twice.",
+      "Slack found that a queue with its backlog in memory fails when it is most needed. Slack put a durable log in front of it.",
+      "Meta's queue uses a lease and an ack. The queue delivers an unacknowledged item again, or deletes it if the retry policy says at-most-once."
     ],
     "figures": [
       {
@@ -26,9 +26,9 @@
       }
     ]
   },
-  "thirtySeconds": "A queue lets one part of a system hand work to another without waiting, so a slow job does not become a slow page. A consumer takes a message under a lease and acknowledges when done. If the lease runs out, the message is delivered again, so delivery is at least once and some messages arrive twice. Consumers must be idempotent, and a message that always fails goes to a dead-letter queue. Slack's 2017 post says its job queue handled over 1.4 billion jobs on its busiest days.",
+  "thirtySeconds": "A queue lets one part of a system hand work to another part, and the first part does not wait. So a slow job does not make a slow page. A consumer takes a message under a lease and acknowledges it at the end of the work. If the lease runs out, the queue delivers the message again. This is at-least-once delivery, so some messages arrive twice and consumers must be idempotent. A message that always fails goes to a dead-letter queue.",
   "prerequisiteReasons": {
-    "sharding": "Message queues take from sharding the way one stream of work is split into partitions that separate consumers can take in parallel."
+    "sharding": "Message queues use sharding to split one stream of work into partitions. Separate consumers take the partitions in parallel."
   },
   "posts": [
     {
@@ -38,34 +38,34 @@
       "company": "Slack",
       "verifiedOn": "2026-10-13",
       "published": "2017-12-06",
-      "ageNote": "From December 2017; the page also shows an update in June 2020. It is here for a fundamental that has not changed: putting a durable log in front of an in-memory queue, so a backlog fills disk instead of memory, and choosing how many copies must confirm a write. No newer Slack source cited here confirms this setup is still in use, so its details, such as Kafka 0.10, the cluster size and Redis as the execution store, may have changed.",
+      "ageNote": "Published in December 2017. The page shows an update in June 2020. The post is here for two basic ideas that stay the same. One is a durable log in front of an in-memory queue. The other is a choice of how many copies must confirm a write.\n\nNo newer Slack source in this course confirms the setup. The details, such as Kafka 0.10, the cluster size and Redis for execution, can be different now.",
       "digest": {
-        "problem": "Slack runs work that is too slow for a web request, such as message posts, push notifications, URL unfurls, reminders and billing, through a job queue built on Redis. In an outage about a year before the post, slow database queries slowed job execution, Redis reached its memory limit, and new jobs could no longer be added. Dequeuing also needed a little free memory, so the queue stayed stuck even after the database recovered, and it took extensive manual work to bring it back.",
-        "constraints": "The queue handles over 1.4 billion jobs on the busiest days, at a peak of 33,000 per second, with jobs running from a few milliseconds to several minutes. Many features relied on the existing enqueue and dequeue behaviour, including its limited deduplication, so changing it was risky. The team wanted no stop-the-world switchover and no one-way migration.",
+        "problem": "Slack runs slow work, such as message posts, push notifications, URL unfurls, reminders and billing, through a job queue on Redis. About a year before the post, slow database queries slowed the jobs. Redis reached its memory limit, and Slack was unable to add new jobs. A dequeue also needed a little free memory. The queue stayed stuck after the database recovered, and engineers had to fix it by hand.",
+        "constraints": "On the busiest days the queue handles over 1.4 billion jobs, at a peak of 33,000 per second. A job takes from a few milliseconds to several minutes. Many features depend on the current enqueue and dequeue behaviour, and on its limited deduplication, so a change is risky. The team wanted no stop-the-world switchover and no one-way migration.",
         "walkthrough": [
           {
             "step": "Find the root causes",
-            "explanation": "Redis had little memory headroom, every client connected to every Redis host, adding workers added polling load on Redis, and dequeuing took work proportional to queue length, so long queues got harder to drain."
+            "explanation": "Redis had little memory headroom. Every client connected to every Redis host. More workers meant more polling load on Redis. A dequeue needed work in proportion to the queue length, so long queues were harder to empty."
           },
           {
             "step": "Add a durable buffer",
-            "explanation": "Instead of replacing Redis, Kafka was put in front of it, keeping the application's enqueue and dequeue interfaces unchanged."
+            "explanation": "Slack did not replace Redis. It put Kafka in front of Redis and kept the enqueue and dequeue interfaces of the application the same."
           },
           {
             "step": "Write through Kafkagate",
-            "explanation": "A small Go service takes jobs from the web app over HTTP and writes them to Kafka synchronously, so the app gets a clear success or error. It waits only for the partition leader to acknowledge, not for copies on other brokers."
+            "explanation": "A small Go service takes jobs from the web app over HTTP. It writes each job to Kafka and waits for the result, so the app gets a clear success or error. It waits only for the partition leader to acknowledge, not for copies on other brokers."
           },
           {
             "step": "Relay at a set rate",
-            "explanation": "JQRelay reads each Kafka topic and writes jobs into the matching Redis cluster at a rate set in Consul. It advances its Kafka offset only after a job is safely in Redis, and re-enqueues jobs that fail rather than dropping them."
+            "explanation": "JQRelay reads each Kafka topic and writes the jobs to the Redis cluster for that topic. The rate comes from Consul. JQRelay moves its Kafka offset only after a job is safe in Redis. It puts a failed job back in Kafka and does not drop it."
           },
           {
             "step": "Size and break it on purpose",
-            "explanation": "The cluster was load-tested at expected production rates, then tested with brokers killed hard and gracefully, two brokers lost in one zone, and an unclean leader election."
+            "explanation": "The team load-tested the cluster at the expected production rates. It then killed brokers hard and gracefully, killed two brokers in one zone, and forced an unclean leader election."
           },
           {
             "step": "Migrate with double writes",
-            "explanation": "Jobs were written to both paths while the relay ran in shadow mode, counts were compared at every hop, and canary jobs ran through every partition every minute before job types moved over one at a time."
+            "explanation": "The team wrote each job to both paths. JQRelay ran in shadow mode. The team compared the job counts at every hop. Canary jobs went through every partition each minute. Then the team moved the job types over one at a time."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-slack-jq-t\" class=\"dg\"><title id=\"dg-slack-jq-t\">Slack&#x27;s job queue after 2017: the web app posts jobs to Kafkagate, which writes them to Kafka; JQRelay moves jobs from Kafka into Redis at a configured rate; workers take jobs from Redis as before. Kafka holds the backlog, so Redis no longer runs out of memory.</title><defs><marker id=\"dg-slack-jq-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"40\" width=\"86\" height=\"44\" class=\"dg-box\"/><text x=\"57\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\">Web app</text><path d=\"M100,62 L116,62\" class=\"dg-line\" marker-end=\"url(#dg-slack-jq-a)\"/><rect x=\"120\" y=\"40\" width=\"96\" height=\"44\" class=\"dg-box\"/><text x=\"168\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\">Kafkagate</text><path d=\"M216,62 L236,62\" class=\"dg-line\" marker-end=\"url(#dg-slack-jq-a)\"/><rect x=\"240\" y=\"34\" width=\"130\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"305\" y=\"58.5\" class=\"dg-label\" text-anchor=\"middle\">Kafka</text><text x=\"305\" y=\"75.5\" class=\"dg-label\" text-anchor=\"middle\">durable backlog</text><path d=\"M370,62 L390,62\" class=\"dg-line\" marker-end=\"url(#dg-slack-jq-a)\"/><rect x=\"394\" y=\"40\" width=\"76\" height=\"44\" class=\"dg-box\"/><text x=\"432\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\">JQRelay</text><path d=\"M470,62 L490,62\" class=\"dg-line\" marker-end=\"url(#dg-slack-jq-a)\"/><rect x=\"494\" y=\"40\" width=\"52\" height=\"44\" class=\"dg-box\"/><text x=\"520\" y=\"67\" class=\"dg-label\" text-anchor=\"middle\">Redis</text><path d=\"M520,84 L520,130\" class=\"dg-line\" marker-end=\"url(#dg-slack-jq-a)\"/><rect x=\"462\" y=\"134\" width=\"84\" height=\"40\" class=\"dg-box\"/><text x=\"504\" y=\"159\" class=\"dg-label\" text-anchor=\"middle\">Workers</text><text x=\"305\" y=\"112\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">2 days retention, 3 copies</text><text x=\"432\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\">rate-limited</text><text x=\"168\" y=\"112\" class=\"dg-note\" text-anchor=\"middle\">waits for leader only</text><path d=\"M14,200 L546,200\" class=\"dg-line dg-dashed\"/><text x=\"280\" y=\"228\" class=\"dg-note\" text-anchor=\"middle\">before: jobs went straight into Redis, so a slow-down</text><text x=\"280\" y=\"244\" class=\"dg-note\" text-anchor=\"middle\">filled its memory and stopped both enqueue and dequeue</text><text x=\"280\" y=\"280\" class=\"dg-note\" text-anchor=\"middle\">figures from Slack&#x27;s 2017 post</text></svg>",
@@ -96,12 +96,12 @@
           }
         ],
         "tradeoffs": {
-          "chosen": "Kafka in front of the existing Redis queue, with a synchronous write path that waits for the leader only, and a rate-limited relay into Redis.",
-          "rejected": "Replacing Redis with Kafka outright, scaling the old design further, and existing tools for getting jobs from the web app into Kafka.",
-          "why": "Replacing Redis would have meant rewriting scheduling, execution and deduplication; adding Kafka in front fixed the memory exhaustion with the smallest change. Waiting only for the leader keeps writes fast but risks losing a job if a broker dies before it copies it, which Slack judged right for most jobs, while considering a stricter option for critical ones."
+          "chosen": "Slack put Kafka in front of the existing Redis queue. The write path waits only for the leader. A relay with a rate limit moves the jobs into Redis.",
+          "rejected": "Slack did not replace Redis with Kafka. It did not scale the old design further. It did not use existing tools to move jobs from the web app to Kafka.",
+          "why": "To replace Redis, Slack had to rewrite scheduling, execution and deduplication. Kafka in front of Redis fixed the memory problem with the smallest change. A write that waits only for the leader is fast. A job vanishes if a broker dies before it copies the job. Slack judged this right for most jobs. It considered a stricter option for critical jobs."
         },
-        "failures": "The original outage locked the queue: once Redis was full it could neither accept nor release jobs. During the rebuild, Go and PHP encoded JSON differently, escaping characters such as <, > and / in different ways, which caused mismatches that did not exist when PHP did everything. The post gives no latency figures before or after.",
-        "takeaways": "A queue that keeps its backlog in memory fails exactly when it is needed most, during a slowdown. A durable log in front turns a memory crisis into a growing backlog you can drain at a controlled rate. Decide per kind of job how many copies must confirm a write, and migrate with double writes and end-to-end counts rather than a single switchover."
+        "failures": "The first outage locked the queue. When Redis was full, it was unable to accept or release jobs. During the rebuild, Go and PHP wrote JSON in different ways. Go escapes the characters <, > and &. PHP escapes the character /.\n\nThe two outputs did not match. This did not happen when PHP did all the work. The post gives no latency figures before or after.",
+        "takeaways": "A queue with its backlog in memory fails when it is most needed, during a slowdown. A durable log in front turns a memory crisis into a growing backlog. The team can drain the backlog at a controlled rate. For each kind of job, decide how many copies must confirm a write. Migrate with double writes and end-to-end counts, not one switchover."
       }
     },
     {
@@ -111,38 +111,38 @@
       "company": "Meta",
       "verifiedOn": "2026-10-13",
       "published": "2021-02-22",
-      "ageNote": "From February 2021. It is here for fundamentals that have not changed: leases, acks and nacks, the choice between at-least-once and at-most-once delivery, and a priority queue built on sharded storage. No newer Meta source cited here confirms FOQS still works this way, so its figures and design may have changed.",
+      "ageNote": "Published in February 2021. The post is here for basic ideas that stay the same. These are leases, acks and nacks, the choice between at-least-once and at-most-once delivery, and a priority queue on sharded storage. No newer Meta source in this course confirms that FOQS works this way now. The figures and the design can be different now.",
       "digest": {
-        "problem": "Many services at Facebook need to run work later, at off-peak times or on another service, from notifications and integrity checks to video encoding and translation. FOQS is the shared queue they use: a multitenant, persistent priority queue built on sharded MySQL, where each item is one row.",
-        "constraints": "Workloads differ widely: some topics need items within milliseconds and others can wait days, and processing rates range from tens of items per minute to over 10 million per minute. Some items must be processed in a particular region. Every MySQL shard is replicated to two more regions, and FOQS has to keep working when a whole data centre is drained.",
+        "problem": "Many services at Facebook must run work later, at off-peak times or on another service. Examples are notifications, integrity checks, video encoding and translation. FOQS is the shared queue for this work. It is a multitenant, persistent priority queue on sharded MySQL. Each item is one row.",
+        "constraints": "The workloads differ. Some topics need items in milliseconds. Others can wait days. The processing rate goes from tens of items per minute to over 10 million per minute.\n\nSome items need processing in one region. Each MySQL shard has copies in two more regions. FOQS must keep working when engineers drain a data centre.",
         "walkthrough": [
           {
             "step": "Give each item a priority and a time",
-            "explanation": "An item has a priority, a payload of up to 10 Kb, small mutable metadata, a time before which it must not be delivered, a lease duration and a time to live."
+            "explanation": "An item has a priority and a payload of up to 10 Kb. It has small mutable metadata and a time before which the queue must not deliver it. It also has a lease duration and a time to live."
           },
           {
             "step": "Enqueue into shards",
-            "explanation": "A host buffers enqueue requests, and one worker per MySQL shard inserts them as rows. The returned ID contains the shard ID, so later acks can be routed to the right host."
+            "explanation": "A host buffers the enqueue requests. One worker for each MySQL shard inserts them as rows. The ID that FOQS returns contains the shard ID. FOQS uses it to send later acks to the right host."
           },
           {
             "step": "Stop feeding sick shards",
-            "explanation": "A circuit breaker stops sending work to a shard whose queries are slow or whose error rate is high, judged over a rolling window."
+            "explanation": "A circuit breaker stops work for a shard when its queries are slow or its error rate is high. FOQS checks this over a rolling window."
           },
           {
             "step": "Dequeue the best items",
-            "explanation": "Each shard keeps an in-memory index of ready items by priority. A prefetch buffer merges these across a host's shards and refills each topic in proportion to how fast it is being dequeued."
+            "explanation": "Each shard keeps an in-memory index of the ready items, sorted by priority. A prefetch buffer merges these indexes across the shards of a host. It refills each topic in proportion to the dequeue rate of the topic."
           },
           {
             "step": "Lease, then ack or nack",
-            "explanation": "A dequeue starts a lease. An ack deletes the row; a nack reschedules the item, optionally later, which allows exponential backoff. If neither arrives before the lease ends, the item is redelivered for at-least-once delivery or deleted for at-most-once."
+            "explanation": "A dequeue starts a lease. An ack deletes the row. A nack reschedules the item, with an optional delay, which allows exponential backoff. If neither arrives before the lease ends, FOQS delivers the item again for at-least-once, or deletes it for at-most-once."
           },
           {
             "step": "Let consumers pull",
-            "explanation": "Consumers discover active topics and pull items at the pace they choose, rather than having FOQS push to them, with a routing layer to find where items are."
+            "explanation": "Consumers find the active topics and pull items at their own pace. FOQS does not push items to them. A routing layer helps them find the items."
           },
           {
             "step": "Bound the background queries",
-            "explanation": "Jobs that scan rows by timestamp made MySQL keep long histories of old row versions, slowing reads. FOQS now remembers the last timestamp processed and only scans forward from it."
+            "explanation": "Background jobs scan rows by timestamp. This made MySQL keep long histories of old row versions, and reads became slower. Now FOQS remembers the last timestamp it processed and scans only forward from that point."
           }
         ],
         "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-foqs-t\" class=\"dg\"><title id=\"dg-foqs-t\">FOQS at Meta, 2021: an enqueue is buffered on a host and written as one row to a MySQL shard; a prefetch buffer merges the highest-priority ready items across the host&#x27;s shards; a consumer dequeues, then acks to delete the row or nacks to schedule it again; an expired lease means redelivery.</title><defs><marker id=\"dg-foqs-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"30\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"64\" y=\"55\" class=\"dg-label\" text-anchor=\"middle\">Enqueue</text><path d=\"M114,50 L150,50\" class=\"dg-line\" marker-end=\"url(#dg-foqs-a)\"/><rect x=\"154\" y=\"24\" width=\"150\" height=\"52\" class=\"dg-box dg-accent\"/><text x=\"229\" y=\"46.5\" class=\"dg-label\" text-anchor=\"middle\">FOQS host</text><text x=\"229\" y=\"63.5\" class=\"dg-label\" text-anchor=\"middle\">buffer per shard</text><rect x=\"352\" y=\"10\" width=\"110\" height=\"30\" class=\"dg-box\"/><text x=\"407\" y=\"30\" class=\"dg-label\" text-anchor=\"middle\">MySQL shard</text><rect x=\"352\" y=\"50\" width=\"110\" height=\"30\" class=\"dg-box\"/><text x=\"407\" y=\"70\" class=\"dg-label\" text-anchor=\"middle\">MySQL shard</text><path d=\"M304,44 L348,26\" class=\"dg-line\" marker-end=\"url(#dg-foqs-a)\"/><path d=\"M304,56 L348,64\" class=\"dg-line\" marker-end=\"url(#dg-foqs-a)\"/><text x=\"506\" y=\"30\" class=\"dg-note\" text-anchor=\"middle\">one item =</text><text x=\"506\" y=\"46\" class=\"dg-note\" text-anchor=\"middle\">one row</text><rect x=\"154\" y=\"116\" width=\"150\" height=\"52\" class=\"dg-box\"/><text x=\"229\" y=\"138.5\" class=\"dg-label\" text-anchor=\"middle\">Prefetch buffer</text><text x=\"229\" y=\"155.5\" class=\"dg-label\" text-anchor=\"middle\">best priority first</text><path d=\"M404,82 C404,130 340,142 308,142\" class=\"dg-line\" marker-end=\"url(#dg-foqs-a)\"/><path d=\"M154,142 L118,142\" class=\"dg-line\" marker-end=\"url(#dg-foqs-a)\"/><rect x=\"14\" y=\"122\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"64\" y=\"147\" class=\"dg-label\" text-anchor=\"middle\">Dequeue</text><text x=\"64\" y=\"186\" class=\"dg-note\" text-anchor=\"middle\">lease starts</text><rect x=\"14\" y=\"206\" width=\"100\" height=\"36\" class=\"dg-box\"/><text x=\"64\" y=\"229\" class=\"dg-label\" text-anchor=\"middle\">ack: delete</text><rect x=\"130\" y=\"206\" width=\"160\" height=\"36\" class=\"dg-box\"/><text x=\"210\" y=\"229\" class=\"dg-label\" text-anchor=\"middle\">nack: retry later</text><text x=\"410\" y=\"216\" class=\"dg-note\" text-anchor=\"middle\">no ack or nack in time:</text><text x=\"410\" y=\"232\" class=\"dg-note\" text-anchor=\"middle\">lease expires, redelivered</text><text x=\"280\" y=\"284\" class=\"dg-note\" text-anchor=\"middle\">figures from Meta&#x27;s 2021 post; it gives no latency numbers</text></svg>",
@@ -153,7 +153,7 @@
           },
           {
             "value": "hundreds of billions",
-            "meaning": "Items in backlogs, during widespread downstream failures"
+            "meaning": "Items in backlogs during widespread downstream failures"
           },
           {
             "value": "10s to 10+ million",
@@ -165,24 +165,24 @@
           },
           {
             "value": "two additional regions",
-            "meaning": "Where each MySQL shard is replicated"
+            "meaning": "Regions that hold a copy of each MySQL shard"
           },
           {
             "value": "a few milliseconds",
-            "meaning": "Usual read-only window while a replica catches up before promotion"
+            "meaning": "Usual read-only time while a replica catches up before it becomes the primary"
           }
         ],
         "tradeoffs": {
-          "chosen": "A pull-based priority queue on sharded MySQL, with leases and acks, and a prefetch buffer to find the highest-priority items across shards.",
-          "rejected": "A push model, where the queue sends items to consumers as soon as they are ready.",
-          "why": "Pulling lets very different consumers choose when and where to process, and keeps the queue simpler; the price is a routing layer so consumers can find items. Push delivers sooner but has to avoid overloading consumers. Rate limits are enforced globally, since per-region limits cannot be guaranteed."
+          "chosen": "A pull-based priority queue on sharded MySQL, with leases and acks. A prefetch buffer finds the highest-priority items across the shards.",
+          "rejected": "A push model, where the queue sends each item to a consumer as soon as it is ready.",
+          "why": "Pull lets very different consumers choose when and where to process items. It keeps the queue simple. The cost is a routing layer, so that consumers can find items. Push delivers sooner, but the queue must not overload the consumers. FOQS enforces rate limits globally, because it cannot guarantee a limit for one region."
         },
-        "failures": "Long-running timestamp scans slowed reads until they were bounded with checkpoints. Promoting MySQL replicas in another region could leave capacity badly unbalanced, so FOQS added enqueue forwarding to hosts with spare capacity and better routing for dequeues. Lost acks and nacks, from MySQL outages or crashed hosts, are recovered when leases expire. The post gives no latency figures, and its circuit-breaker thresholds are written only as \"x ms\" and \"x%\".",
-        "takeaways": "A lease plus an ack is what makes delivery reliable without the queue knowing whether work finished: an unacknowledged item is redelivered, or deleted for at-most-once. FOQS supports both, and at-least-once needs idempotent consumers. A queue on ordinary sharded storage can reach very large scale, but the details of background queries and failover decide whether it stays fast."
+        "failures": "Long timestamp scans slowed reads until FOQS bounded them with checkpoints. When MySQL replicas in another region became primaries, capacity became very unbalanced. FOQS added a way to forward enqueues to hosts with spare capacity, and better dequeue routes.\n\nMySQL outages or host crashes can lose acks and nacks. FOQS recovers when the leases expire. The post gives no latency figures. It writes the circuit-breaker limits only as \"x ms\" and \"x%\".",
+        "takeaways": "A lease and an ack make delivery reliable even if the queue does not know whether the work finished. The queue delivers an unacknowledged item again, or deletes it for at-most-once. FOQS supports both. At-least-once needs idempotent consumers. A queue on ordinary sharded storage can reach very large scale. The details of background queries and failover decide if it stays fast."
       }
     }
   ],
-  "comparison": "Both queues exist to absorb work that cannot be done immediately, and both keep it in durable storage so a backlog survives, but they started from different places.\n\nSlack's job queue was already in production on Redis and had failed by running out of memory, so in 2017 Slack added Kafka in front as a durable buffer with the smallest possible change, keeping Redis and its workers for execution. Meta's 2021 post describes FOQS as a general queue for many teams, so it spells out the delivery contract itself: priorities, delays, leases, acks and nacks, on sharded MySQL with replicas in other regions.\n\nSlack's post is concrete about its cluster and rollout; Meta's is concrete about the delivery model but gives no latency numbers.",
+  "comparison": "Both queues absorb work that the system cannot do at once. Both keep the work in durable storage, so a backlog survives. They started from different places.\n\nSlack's job queue already ran on Redis and failed because it ran out of memory. In 2017 Slack added Kafka in front of it as a durable buffer. This was the smallest change. Redis and its workers still run the jobs. Meta's 2021 post describes FOQS as a general queue for many teams. It states the delivery rules: priorities, delays, leases, acks and nacks, on sharded MySQL with replicas in other regions.\n\nSlack's post gives many details of its cluster and rollout. Meta's post gives many details of the delivery model but no latency figures.",
   "comparisonDiagram": "<svg viewBox=\"0 0 560 236\" role=\"img\" aria-labelledby=\"dg-mq-cmp-t\" class=\"dg\"><title id=\"dg-mq-cmp-t\">Two lanes: Slack put Kafka in front of its Redis job queue as a durable buffer; Meta built FOQS as a general queue with an explicit delivery contract on sharded MySQL.</title><defs><marker id=\"dg-mq-cmp-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"20\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">SLACK: add a buffer to a queue that failed</text><rect x=\"14\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Redis job queue</text><text x=\"92\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">ran out of memory</text><path d=\"M170,59 L202,59\" class=\"dg-line\" marker-end=\"url(#dg-mq-cmp-a)\"/><rect x=\"202\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Kafka in front as</text><text x=\"280\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">a durable buffer</text><path d=\"M358,59 L390,59\" class=\"dg-line\" marker-end=\"url(#dg-mq-cmp-a)\"/><rect x=\"390\" y=\"34\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"55.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Rate-limited relay</text><text x=\"468\" y=\"71.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">into Redis workers</text><path d=\"M14,100 L546,100\" class=\"dg-line dg-dashed\"/><text x=\"14\" y=\"126\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">META, FOQS: a general queue for many teams</text><rect x=\"14\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"92\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Priorities, delays</text><text x=\"92\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">per item</text><path d=\"M170,165 L202,165\" class=\"dg-line\" marker-end=\"url(#dg-mq-cmp-a)\"/><rect x=\"202\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Leases with ack</text><text x=\"280\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and nack</text><path d=\"M358,165 L390,165\" class=\"dg-line\" marker-end=\"url(#dg-mq-cmp-a)\"/><rect x=\"390\" y=\"140\" width=\"156\" height=\"50\" class=\"dg-box\"/><text x=\"468\" y=\"161.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Sharded MySQL,</text><text x=\"468\" y=\"177.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">replicas elsewhere</text><text x=\"280\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Both keep a backlog in durable storage</text>",
   "glossary": [
     {
@@ -195,44 +195,44 @@
     },
     {
       "term": "Acknowledgement (ack)",
-      "definition": "A consumer's signal that a message was processed, so it can be removed."
+      "definition": "The signal from a consumer that it processed a message. The queue can then remove the message."
     },
     {
       "term": "Lease",
-      "definition": "The time a consumer has to acknowledge a message before it is delivered again."
+      "definition": "The time a consumer has to acknowledge a message. After that time, the queue delivers the message again."
     },
     {
       "term": "At-least-once",
-      "definition": "Every message is delivered, but some may be delivered more than once.",
+      "definition": "The queue delivers every message, but it can deliver some more than once.",
       "diagram": "<svg viewBox=\"0 0 560 106\" role=\"img\" aria-labelledby=\"dg-mq-gl-del-t\" class=\"dg\"><title id=\"dg-mq-gl-del-t\">Delivery guarantees: at-least-once delivers every message but some more than once; at-most-once never delivers a message twice but some are lost.</title><defs><marker id=\"dg-mq-gl-del-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><text x=\"14\" y=\"12\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">AT-LEAST-ONCE: every message arrives, some more than once</text><rect x=\"14\" y=\"16\" width=\"130\" height=\"30\" class=\"dg-box\"/><text x=\"79\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Message</text><rect x=\"215\" y=\"16\" width=\"130\" height=\"30\" class=\"dg-box\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Delivered</text><rect x=\"416\" y=\"16\" width=\"130\" height=\"30\" class=\"dg-box dg-accent\"/><text x=\"481\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Delivered again</text><path d=\"M144,31 L215,31\" class=\"dg-line\" marker-end=\"url(#dg-mq-gl-del-a)\"/><path d=\"M345,31 L416,31\" class=\"dg-line\" marker-end=\"url(#dg-mq-gl-del-a)\"/><text x=\"14\" y=\"66\" class=\"dg-note\" text-anchor=\"start\" font-size=\"11\">AT-MOST-ONCE: never twice, some are lost</text><rect x=\"14\" y=\"72\" width=\"130\" height=\"30\" class=\"dg-box\"/><text x=\"79\" y=\"91.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Message</text><rect x=\"215\" y=\"72\" width=\"130\" height=\"30\" class=\"dg-box\"/><text x=\"280\" y=\"91.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Delivered</text><rect x=\"416\" y=\"72\" width=\"130\" height=\"30\" class=\"dg-box dg-accent\"/><text x=\"481\" y=\"91.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Lost</text><path d=\"M144,87 L215,87\" class=\"dg-line\" marker-end=\"url(#dg-mq-gl-del-a)\"/><path d=\"M345,87 L416,87\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-mq-gl-del-a)\"/></svg>"
     },
     {
       "term": "At-most-once",
-      "definition": "No message is delivered twice, but some may be lost."
+      "definition": "The queue never delivers a message twice, but it can lose some."
     },
     {
       "term": "Idempotent",
-      "definition": "Safe to run more than once: running it twice has the same effect as running it once."
+      "definition": "Safe to run more than once. Two runs have the same effect as one run."
     },
     {
       "term": "Backlog",
-      "definition": "Messages waiting in a queue because consumers are slower than producers."
+      "definition": "Messages that wait in a queue because consumers are slower than producers."
     }
   ],
   "mistakes": [
-    "Assuming each message is delivered exactly once. With at-least-once delivery, retries and expired leases mean duplicates, so consumers must be safe to run twice.",
-    "Keeping the backlog in memory. Slack's Redis queue filled its memory during a slowdown and then could neither accept nor release jobs.",
-    "Retrying a failing message immediately and forever. Reschedule it with a growing delay, as FOQS's nack allows, and set it aside after a limit, so one bad message does not block or flood the queue."
+    "A belief that the queue delivers each message exactly once. With at-least-once delivery, retries and expired leases cause duplicates. Consumers must be safe to run twice.",
+    "A backlog that lives only in memory. During a slowdown, the Redis queue at Slack filled its memory. It then was unable to accept or release jobs.",
+    "Retrying a message that fails, at once and without a limit. Reschedule it with a growing delay, as a nack in FOQS allows. Set it aside after a limit. One bad message then does not block or flood the queue."
   ],
   "lesson": {
     "why": {
-      "outcome": "After this you can explain why systems put a queue between the part that asks for work and the part that does it.",
-      "body": "Some work is too slow to do while a user waits: sending notifications, resizing images, charging a card, updating a search index. If the web request did it inline, every slowdown downstream would become a slow or failed page.\n\nA queue separates the two sides. The producer records the work and returns at once; consumers do it when they can. Bursts become a backlog instead of an outage, consumers can be scaled on their own, and a consumer that crashes does not lose the work. The price is that the work now happens later, possibly more than once, and you need to know which.",
+      "outcome": "After this you can explain why systems put a queue between the part that asks for work and the part that does the work.",
+      "body": "Some work is too slow to do while a user waits. Examples are notifications, image resizes, card charges and search index updates. If the web request does this work itself, each downstream slowdown makes a page slow or makes it fail.\n\nA queue separates the two sides. The producer records the work and returns at once. Consumers do the work when they can. A burst becomes a backlog and not an outage.\n\nTeams can scale the consumers on their own. A consumer that crashes does not lose the work. The cost is that the work happens later, maybe more than once. You must know which.",
       "diagram": "<svg viewBox=\"0 0 560 216\" role=\"img\" aria-labelledby=\"dg-mq-why-t\" class=\"dg\"><title id=\"dg-mq-why-t\">The producer records the work in a queue and returns at once; a consumer takes the message when it can and acknowledges it, so slow work happens later instead of making the user wait.</title><defs><marker id=\"dg-mq-why-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><path d=\"M93.3333,46 L93.3333,206\" class=\"dg-line dg-dashed\"/><path d=\"M280,46 L280,206\" class=\"dg-line dg-dashed\"/><path d=\"M466.667,46 L466.667,206\" class=\"dg-line dg-dashed\"/><rect x=\"33\" y=\"8\" width=\"120\" height=\"34\" class=\"dg-box\"/><text x=\"93\" y=\"29.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><rect x=\"220\" y=\"8\" width=\"120\" height=\"34\" class=\"dg-box dg-accent\"/><text x=\"280\" y=\"29.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><rect x=\"407\" y=\"8\" width=\"120\" height=\"34\" class=\"dg-box\"/><text x=\"467\" y=\"29.5\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><path d=\"M93.3333,78 L280,78\" class=\"dg-line\" marker-end=\"url(#dg-mq-why-a)\"/><text x=\"186.667\" y=\"72\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">record the work</text><path d=\"M280,112 L93.3333,112\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-mq-why-a)\"/><text x=\"186.667\" y=\"106\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">return at once</text><path d=\"M466.667,146 L280,146\" class=\"dg-line\" marker-end=\"url(#dg-mq-why-a)\"/><text x=\"373.333\" y=\"140\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">take a message</text><path d=\"M466.667,180 L280,180\" class=\"dg-line\" marker-end=\"url(#dg-mq-why-a)\"/><text x=\"373.333\" y=\"174\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">acknowledge</text></svg>"
     },
     "mentalModel": {
-      "outcome": "After this you can picture a message's path through a queue and the ways it can be lost or repeated.",
-      "body": "Think of a ticket rail in a busy kitchen. Orders are clipped on as they come in, cooks take the next one when they are free, and an order is only thrown away when the dish goes out. If a cook walks away mid-order, the ticket goes back on the rail.\n\nA queue works the same way. A consumer takes a message, which starts a lease. When it finishes it acknowledges, and the message is removed. If the lease runs out first, the message is delivered again. That is at-least-once delivery: nothing is lost, but some messages arrive twice. The alternative, at-most-once, deletes the message when it is handed out, so a crash loses it. Exactly-once is not something a queue can promise on its own; you get its effect by making consumers idempotent, so a repeat does no harm.",
+      "outcome": "After this you can describe the path of a message through a queue, and how the queue can lose or repeat it.",
+      "body": "Think of a ticket rail in a busy kitchen. Cooks clip orders on the rail as they come in. A cook takes the next order when free. The cook removes an order only when the dish goes out. If a cook leaves in the middle of an order, the ticket goes back on the rail.\n\nA queue works the same way. A consumer takes a message, and a lease starts. When the consumer finishes, it acknowledges, and the queue removes the message. If the lease runs out first, the queue delivers the message again.\n\nThis is at-least-once delivery. The queue loses nothing, but some messages arrive twice. With at-most-once delivery, the queue deletes the message when it hands it out. A crash then loses the message. A queue cannot promise exactly-once delivery alone. To get that effect, make consumers idempotent, so a repeat does no harm.",
       "diagram": "<svg viewBox=\"0 0 560 300\" role=\"img\" aria-labelledby=\"dg-c-queue-t\" class=\"dg\"><title id=\"dg-c-queue-t\">A message queue: producers add messages and move on; the queue stores them durably; consumers take a message, process it and acknowledge it; a message that is not acknowledged in time is delivered again, so consumers must handle duplicates.</title><defs><marker id=\"dg-c-queue-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"40\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"64\" y=\"65\" class=\"dg-label\" text-anchor=\"middle\">Producer</text><rect x=\"14\" y=\"100\" width=\"100\" height=\"40\" class=\"dg-box\"/><text x=\"64\" y=\"125\" class=\"dg-label\" text-anchor=\"middle\">Producer</text><path d=\"M114,60 L170,96\" class=\"dg-line\" marker-end=\"url(#dg-c-queue-a)\"/><path d=\"M114,120 L170,112\" class=\"dg-line\" marker-end=\"url(#dg-c-queue-a)\"/><rect x=\"174\" y=\"76\" width=\"170\" height=\"56\" class=\"dg-box dg-accent\"/><text x=\"259\" y=\"100.5\" class=\"dg-label\" text-anchor=\"middle\">Queue</text><text x=\"259\" y=\"117.5\" class=\"dg-label\" text-anchor=\"middle\">stored durably</text><text x=\"214\" y=\"152\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">absorbs bursts while</text><text x=\"214\" y=\"166\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\">consumers catch up</text><rect x=\"420\" y=\"40\" width=\"126\" height=\"40\" class=\"dg-box\"/><text x=\"483\" y=\"65\" class=\"dg-label\" text-anchor=\"middle\">Consumer</text><rect x=\"420\" y=\"120\" width=\"126\" height=\"40\" class=\"dg-box\"/><text x=\"483\" y=\"145\" class=\"dg-label\" text-anchor=\"middle\">Consumer</text><path d=\"M344,96 L416,62\" class=\"dg-line\" marker-end=\"url(#dg-c-queue-a)\"/><path d=\"M344,112 L416,138\" class=\"dg-line\" marker-end=\"url(#dg-c-queue-a)\"/><path d=\"M483,160 C483,196 340,196 322,136\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-c-queue-a)\"/><text x=\"440\" y=\"222\" class=\"dg-note\" text-anchor=\"middle\">no ack before the deadline:</text><text x=\"440\" y=\"238\" class=\"dg-note\" text-anchor=\"middle\">delivered again</text><text x=\"280\" y=\"270\" class=\"dg-note\" text-anchor=\"middle\">at-least-once delivery means duplicates happen,</text><text x=\"280\" y=\"286\" class=\"dg-note\" text-anchor=\"middle\">so processing a message twice must be safe</text></svg>"
     },
     "howItWorks": {
@@ -240,54 +240,54 @@
       "steps": [
         {
           "step": "Enqueue durably",
-          "explanation": "The producer writes the message and waits for the queue to confirm it is stored. How many copies must confirm, only the leader's or its followers' too, decides whether a crash right after can lose it."
+          "explanation": "The producer writes the message and waits until the queue confirms the store. The number of copies that must confirm decides if a crash can lose the message. Either the leader alone confirms, or the followers also confirm."
         },
         {
           "step": "Deliver with a lease",
-          "explanation": "A consumer pulls a message, or the queue pushes one, and a lease starts. The message stays in the queue but is hidden from other consumers."
+          "explanation": "A consumer pulls a message, or the queue pushes one, and a lease starts. The message stays in the queue, but other consumers cannot see it."
         },
         {
           "step": "Acknowledge or retry",
-          "explanation": "On success the consumer acknowledges and the message is deleted. On failure it gives the message back (a negative acknowledgement, or nack), ideally with a delay that grows on each attempt."
+          "explanation": "If the work succeeds, the consumer acknowledges and the queue deletes the message. If the work fails, the consumer gives the message back. This is a negative acknowledgement (nack). The delay must grow with each attempt."
         },
         {
           "step": "Redeliver on silence",
-          "explanation": "If the lease runs out without an answer, because the consumer crashed or stalled, the message is delivered again. This is where duplicates come from."
+          "explanation": "If the lease runs out with no answer, the consumer crashed or stalled. The queue then delivers the message again. This is the source of duplicates."
         },
         {
           "step": "Make consumers idempotent",
-          "explanation": "Give each message an ID and record what has been done, or write results so that applying them twice changes nothing, such as setting a value rather than adding to it."
+          "explanation": "Give each message an ID and record the work done. Or write results so that a second write changes nothing. For example, set a value and do not add to it."
         },
         {
           "step": "Set aside the poison",
-          "explanation": "A message that fails every time is moved aside after a set number of attempts, to a dead-letter queue (a separate queue for messages that keep failing), so it does not block or flood everything else."
+          "explanation": "A message that fails every time moves to a dead-letter queue after a set number of attempts. This is a separate queue for messages that keep failing. The bad message then does not block or flood the other messages."
         },
         {
           "step": "Control the drain rate",
-          "explanation": "Consumers, or a relay in front of them, take messages at a rate the systems behind them can handle, so a backlog drains instead of causing a second overload."
+          "explanation": "Consumers, or a relay in front of them, take messages at a rate that the systems behind them can handle. The backlog then drains and does not cause a second overload."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 246\" role=\"img\" aria-labelledby=\"dg-mq-how-t\" class=\"dg\"><title id=\"dg-mq-how-t\">A message through a queue: enqueue durably, deliver with a lease, acknowledge or retry, redeliver on silence, make consumers idempotent, and set aside poison messages.</title><defs><marker id=\"dg-mq-how-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"161\" height=\"48\" class=\"dg-box\"/><text x=\"92.5\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Enqueue durably</text><rect x=\"199\" y=\"36\" width=\"161\" height=\"48\" class=\"dg-box dg-accent\"/><text x=\"279.5\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Deliver with lease</text><rect x=\"386\" y=\"36\" width=\"161\" height=\"48\" class=\"dg-box\"/><text x=\"466.5\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Ack or retry</text><rect x=\"386\" y=\"146\" width=\"161\" height=\"48\" class=\"dg-box\"/><text x=\"466.5\" y=\"174.66666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Set aside poison</text><text x=\"466.5\" y=\"209\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">dead-letter</text><rect x=\"199\" y=\"146\" width=\"161\" height=\"48\" class=\"dg-box\"/><text x=\"279.5\" y=\"174.66666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Idempotent consumer</text><rect x=\"12\" y=\"146\" width=\"161\" height=\"48\" class=\"dg-box\"/><text x=\"92.5\" y=\"166.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Redeliver on</text><text x=\"92.5\" y=\"183.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">silence</text><path d=\"M173,60 L199,60\" class=\"dg-line\" marker-end=\"url(#dg-mq-how-a)\"/><path d=\"M360,60 L386,60\" class=\"dg-line\" marker-end=\"url(#dg-mq-how-a)\"/><path d=\"M466.5,84 L466.5,146\" class=\"dg-line\" marker-end=\"url(#dg-mq-how-a)\"/><path d=\"M386,170 L360,170\" class=\"dg-line\" marker-end=\"url(#dg-mq-how-a)\"/><path d=\"M199,170 L173,170\" class=\"dg-line\" marker-end=\"url(#dg-mq-how-a)\"/><text x=\"280\" y=\"236\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A leased, acknowledged message is retried until done or set aside.</text></svg>",
       "stepper": {
         "frames": [
           {
-            "caption": "A producer holds a message and the queue is empty.",
+            "caption": "A producer holds a message. The queue is empty.",
             "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-mq-st1-t\" class=\"dg\"><title id=\"dg-mq-st1-t\">Step 1 of 6: A producer holds a message and the queue is empty.</title><defs><marker id=\"dg-mq-st1-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"72.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><text x=\"72.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">has m1</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">empty</text><rect x=\"428\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"488.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"488.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">idle</text><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: m1 not yet stored</text></svg>"
           },
           {
-            "caption": "The producer writes the message, and the queue confirms it is stored before the producer moves on.",
+            "caption": "The producer writes the message. The queue confirms the store before the producer continues.",
             "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-mq-st2-t\" class=\"dg\"><title id=\"dg-mq-st2-t\">Step 2 of 6: The producer writes the message, and the queue confirms it is stored before the producer moves on.</title><defs><marker id=\"dg-mq-st2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"72.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><text x=\"72.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">m1 sent</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">m1 stored</text><rect x=\"428\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"488.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"488.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">idle</text><path d=\"M132,100 L220,100\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-mq-st2-a)\"/><text x=\"176.0\" y=\"92\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">enqueue</text><circle cx=\"176.0\" cy=\"100\" r=\"3.5\" class=\"dg-dot dg-dot-accent\"/><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: m1 stored durably</text></svg>"
           },
           {
-            "caption": "A consumer takes the message and a lease starts, so the queue hides it from other consumers.",
+            "caption": "A consumer takes the message and a lease starts. The queue hides the message from other consumers.",
             "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-mq-st3-t\" class=\"dg\"><title id=\"dg-mq-st3-t\">Step 3 of 6: A consumer takes the message and a lease starts, so the queue hides it from other consumers.</title><defs><marker id=\"dg-mq-st3-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"72.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><text x=\"72.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">done</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">m1 hidden</text><rect x=\"428\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"488.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"488.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">working on m1</text><path d=\"M132,100 L220,100\" class=\"dg-line\" marker-end=\"url(#dg-mq-st3-a)\"/><text x=\"176.0\" y=\"92\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">enqueue</text><path d=\"M340,60 L428,60\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-mq-st3-a)\"/><text x=\"384.0\" y=\"52\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">deliver</text><circle cx=\"384.0\" cy=\"60\" r=\"3.5\" class=\"dg-dot dg-dot-accent\"/><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: m1 leased, hidden from others</text></svg>"
           },
           {
-            "caption": "The consumer crashes or stalls and never answers, so the acknowledgement does not arrive.",
+            "caption": "The consumer crashes or stalls and does not answer, so no acknowledgement arrives.",
             "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-mq-st4-t\" class=\"dg\"><title id=\"dg-mq-st4-t\">Step 4 of 6: The consumer crashes or stalls and never answers, so the acknowledgement does not arrive.</title><defs><marker id=\"dg-mq-st4-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"72.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><text x=\"72.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">done</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">m1 hidden</text><rect x=\"428\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"488.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"488.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">stalled</text><path d=\"M132,100 L220,100\" class=\"dg-line\" marker-end=\"url(#dg-mq-st4-a)\"/><text x=\"176.0\" y=\"92\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">enqueue</text><path d=\"M340,60 L428,60\" class=\"dg-line\" marker-end=\"url(#dg-mq-st4-a)\"/><text x=\"384.0\" y=\"52\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">deliver</text><path d=\"M428,84 L340,84\" class=\"dg-line dg-dashed dg-accent\" marker-end=\"url(#dg-mq-st4-a)\"/><text x=\"384.0\" y=\"76\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">no ack</text><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: lease running out, no ack</text></svg>"
           },
           {
-            "caption": "The lease runs out, so the message becomes visible again and is delivered a second time.",
+            "caption": "The lease runs out. The message is visible again and the queue delivers it a second time.",
             "diagram": "<svg viewBox=\"0 0 560 200\" role=\"img\" aria-labelledby=\"dg-mq-st5-t\" class=\"dg\"><title id=\"dg-mq-st5-t\">Step 5 of 6: The lease runs out, so the message becomes visible again and is delivered a second time.</title><defs><marker id=\"dg-mq-st5-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"72.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Producer</text><text x=\"72.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">done</text><rect x=\"220\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box dg-accent\"/><text x=\"280.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><text x=\"280.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">m1 visible</text><rect x=\"428\" y=\"40\" width=\"120\" height=\"120\" class=\"dg-box\"/><text x=\"488.0\" y=\"96.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"488.0\" y=\"113.0\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">working on m1</text><path d=\"M132,100 L220,100\" class=\"dg-line\" marker-end=\"url(#dg-mq-st5-a)\"/><text x=\"176.0\" y=\"92\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">enqueue</text><path d=\"M340,60 L428,60\" class=\"dg-line\" marker-end=\"url(#dg-mq-st5-a)\"/><text x=\"384.0\" y=\"52\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">deliver</text><path d=\"M428,84 L340,84\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-mq-st5-a)\"/><text x=\"384.0\" y=\"76\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">no ack</text><path d=\"M340,108 L428,108\" class=\"dg-line dg-accent\" marker-end=\"url(#dg-mq-st5-a)\"/><text x=\"384.0\" y=\"100\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">redeliver</text><circle cx=\"384.0\" cy=\"108\" r=\"3.5\" class=\"dg-dot dg-dot-accent\"/><text x=\"280\" y=\"184\" class=\"dg-note dg-note-accent\" text-anchor=\"middle\" font-size=\"11\">state: m1 delivered again, duplicates start here</text></svg>"
           },
           {
@@ -302,157 +302,157 @@
       "steps": [
         {
           "step": "A slowdown starts",
-          "explanation": "In an outage about a year before its 2017 post, slow database queries made Slack's jobs run slowly. The job queue handled over 1.4 billion jobs on busy days, peaking at 33,000 per second, so a backlog grew fast."
+          "explanation": "About a year before the 2017 post, slow database queries slowed the jobs at Slack. The queue handled over 1.4 billion jobs on busy days, with a peak of 33,000 per second. The backlog grew fast."
         },
         {
           "step": "Memory runs out",
-          "explanation": "The queue lived in Redis memory. When it filled, new jobs were rejected, and because taking a job out also needed a little free memory, the queue locked up even after the database recovered."
+          "explanation": "The queue lived in Redis memory. When the memory was full, Redis rejected new jobs. A dequeue also needed a little free memory, so the queue stayed locked after the database recovered."
         },
         {
           "step": "Put a durable log in front",
-          "explanation": "Slack added Kafka in front of Redis. Jobs are written to Kafka, kept for 2 days with 3 copies, so a backlog now grows on disk instead of in memory."
+          "explanation": "Slack added Kafka in front of Redis. Kafka keeps the jobs for 2 days, with 3 copies. A backlog now grows on disk and not in memory."
         },
         {
           "step": "Choose the write guarantee",
-          "explanation": "Kafkagate waits only for the partition leader to confirm a job. That is fast, but a job can be lost if a broker dies before copying it: a deliberate trade for most jobs."
+          "explanation": "Kafkagate waits only for the partition leader to confirm a job. This is fast. A job vanishes if a broker dies before it copies the job. Slack chose this for most jobs."
         },
         {
           "step": "Drain at a safe rate",
-          "explanation": "JQRelay moves jobs from Kafka into Redis at a configured rate and only advances its position after each job is stored, so a crash means re-sending, not losing."
+          "explanation": "JQRelay moves jobs from Kafka to Redis at a set rate. It moves its position only after it stores each job. After a crash, JQRelay sends again and does not lose jobs."
         },
         {
           "step": "Expect duplicates",
-          "explanation": "Re-sending after a crash can deliver a job twice, which is the at-least-once trade-off; the job code has to cope with that."
+          "explanation": "A second send after a crash can deliver a job twice. This is the cost of at-least-once delivery. The job code must handle it."
         }
       ],
       "diagram": "<svg viewBox=\"0 0 560 141\" role=\"img\" aria-labelledby=\"dg-mq-ex-t\" class=\"dg\"><title id=\"dg-mq-ex-t\">Absorbing a backlog: a slowdown fills memory, so a durable log goes in front, the write guarantee is chosen, the drain is rate-limited, and duplicates are expected.</title><defs><marker id=\"dg-mq-ex-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"12\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"55\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Slowdown</text><text x=\"55\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">starts</text><rect x=\"124\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"167\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Memory</text><text x=\"167\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">fills</text><rect x=\"236\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box dg-accent\"/><text x=\"279\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Durable</text><text x=\"279\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">log in</text><text x=\"279\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">front</text><rect x=\"348\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"391\" y=\"56.166666666666664\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Choose</text><text x=\"391\" y=\"73.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">write</text><text x=\"391\" y=\"90.16666666666666\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">guarantee</text><rect x=\"460\" y=\"36\" width=\"86\" height=\"65\" class=\"dg-box\"/><text x=\"503\" y=\"64.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">Drain at</text><text x=\"503\" y=\"81.66666666666667\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"14\">safe rate</text><path d=\"M98,68.5 L124,68.5\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex-a)\"/><path d=\"M210,68.5 L236,68.5\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex-a)\"/><path d=\"M322,68.5 L348,68.5\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex-a)\"/><path d=\"M434,68.5 L460,68.5\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex-a)\"/><text x=\"280\" y=\"131\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A durable log holds the backlog; the drain rate protects the origin.</text></svg>"
     },
     "mistakesOutcome": "After this you can avoid three mistakes with queues.",
     "mistakesDiagram": "<svg viewBox=\"0 0 560 274\" role=\"img\" aria-labelledby=\"dg-mq-mist-t\" class=\"dg\"><title id=\"dg-mq-mist-t\">Three message queue mistakes as paths: assuming exactly-once delivery, keeping the backlog in memory, and retrying immediately and forever.</title><defs><marker id=\"dg-mq-mist-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Assume exactly</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">once delivery</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retry or lease</text><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">expires</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Duplicate messages</text><rect x=\"14\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Backlog kept</text><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">in memory</text><rect x=\"208\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">A slowdown fills</text><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">memory</text><rect x=\"402\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue can neither</text><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">accept nor release</text><rect x=\"14\" y=\"206\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Retry a failing</text><text x=\"86\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">message at once</text><rect x=\"208\" y=\"206\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Again and again,</text><text x=\"280\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">forever</text><rect x=\"402\" y=\"206\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"227.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">One bad message</text><text x=\"474\" y=\"243.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">blocks or floods</text><path d=\"M158,39 L208,39\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/><path d=\"M352,39 L402,39\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/><path d=\"M158,135 L208,135\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/><path d=\"M352,135 L402,135\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/><path d=\"M158,231 L208,231\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/><path d=\"M352,231 L402,231\" class=\"dg-line\" marker-end=\"url(#dg-mq-mist-a)\"/></svg>",
-    "checkOutcome": "After this you can tell whether you understood the concept before reading the posts.",
+    "checkOutcome": "After this you can check if you understood the concept before you read the posts.",
     "quiz": [
       {
-        "question": "Why put a queue between a web request and slow work like sending notifications?",
+        "question": "Why put a queue between a web request and slow work, such as notifications?",
         "options": [
-          "So the request can return at once and the work survives slowdowns",
-          "To make the work run faster, because queued tasks are processed in parallel",
-          "To avoid storing the work anywhere, so nothing needs to be cleaned up later"
+          "The request returns at once and the work survives slowdowns",
+          "The work runs faster, because the system processes queued tasks in parallel",
+          "The queue does not store the work, so nothing needs cleanup later"
         ],
         "correct": 0,
-        "why": "The producer records the work and returns; consumers do it later, and a burst becomes a backlog instead of failed requests.",
+        "why": "The producer records the work and returns. Consumers do the work later. A burst becomes a backlog and not failed requests.",
         "wrong": [
           "",
-          "The work takes as long as before; it just no longer blocks the request.",
-          "A queue exists precisely to store the work until it is done."
+          "The work takes as long as before. It no longer blocks the request.",
+          "A queue holds the work until the work is done."
         ],
         "teaches": "why"
       },
       {
-        "question": "A consumer takes a message, then crashes before acknowledging it. With at-least-once delivery, what happens?",
+        "question": "A consumer takes a message and crashes before it acknowledges. The queue uses at-least-once delivery. What happens?",
         "options": [
-          "The message is lost",
-          "The message is delivered again when its lease runs out",
+          "The message vanishes",
+          "The queue delivers the message again when its lease runs out",
           "The queue stops"
         ],
         "correct": 1,
-        "why": "Unacknowledged messages come back after the lease, which is what makes delivery reliable.",
+        "why": "The queue delivers an unacknowledged message again after the lease. This makes delivery reliable.",
         "wrong": [
-          "Losing it is what at-most-once allows, not at-least-once.",
+          "At-most-once delivery allows a lost message. At-least-once delivery does not.",
           "",
-          "The queue carries on; only that message is retried."
+          "The queue continues to work. It retries only that message."
         ],
         "teaches": "model"
       },
       {
-        "question": "Why must consumers be idempotent under at-least-once delivery?",
+        "question": "Why must consumers be idempotent with at-least-once delivery?",
         "options": [
-          "Because messages arrive out of order only, and the same effect must hold in any order",
+          "Messages arrive only out of order, and the effect must be the same in any order",
           "Because the same message can arrive more than once",
-          "Because acks are optional, so consumers never know a message was already handled"
+          "Acks are optional, so consumers never know that they handled a message"
         ],
         "correct": 1,
-        "why": "Retries and expired leases cause duplicates, so processing a message twice must have the same effect as once.",
+        "why": "Retries and expired leases cause duplicates. Two runs of a message must have the same effect as one run.",
         "wrong": [
-          "Ordering is a separate concern; duplicates are the reason here.",
+          "Order is a separate subject. Duplicates are the reason here.",
           "",
-          "Acks are what remove messages; duplicates happen when they are missing or late."
+          "Acks remove messages. Duplicates happen when acks are missing or late."
         ],
         "teaches": "model"
       },
       {
-        "question": "What is the risk of acknowledging a write after only the leader has stored it?",
+        "question": "What is the risk if the queue acknowledges a write after only the leader stores it?",
         "options": [
-          "Every message is delivered twice, because the leader sends a copy to each follower",
-          "Writes become slower, since the leader must wait for the slowest follower first",
-          "A crash before it is copied can lose the message"
+          "The queue delivers every message twice, because the leader sends a copy to each follower",
+          "Writes are slower, because the leader must wait for the slowest follower first",
+          "A crash before the copy can lose the message"
         ],
         "correct": 2,
-        "why": "Waiting for one copy is fast, but that copy can be lost before replication, which Slack accepted for most jobs.",
+        "why": "A wait for one copy is fast. The system can lose that copy before replication. Slack accepted this for most jobs.",
         "wrong": [
-          "Duplicates come from redelivery, not from how many copies confirm a write.",
-          "It is the fastest option; waiting for more copies is what slows writes.",
+          "Duplicates come from redelivery. They do not depend on how many copies confirm a write.",
+          "This is the fastest option. A wait for more copies makes writes slower.",
           ""
         ],
         "teaches": "example"
       },
       {
-        "question": "A message fails every time it is processed. What should the queue do?",
+        "question": "A message fails every time. What must the queue do?",
         "options": [
           "Retry with growing delays, then set it aside after a limit",
-          "Retry immediately forever, so the message is eventually processed by something",
-          "Delete it on the first failure, because a failed message can never succeed later"
+          "Retry at once without end, so that something processes the message in the end",
+          "Delete it on the first failure, because a failed message never succeeds later"
         ],
         "correct": 0,
-        "why": "Backoff avoids flooding, and a dead-letter queue stops one bad message from blocking the rest while keeping it for diagnosis.",
+        "why": "Backoff avoids a flood. A dead-letter queue moves one bad message aside, so the rest can go on. It also keeps the message for diagnosis.",
         "wrong": [
           "",
-          "Endless instant retries waste capacity and can block other messages.",
-          "Deleting on first failure loses work that might succeed on a retry."
+          "Instant retries without end waste capacity and can block other messages.",
+          "A delete on the first failure loses work that a retry can complete."
         ],
         "teaches": "how"
       },
       {
-        "question": "Why did Slack's Redis-based queue lock up during a slowdown?",
+        "question": "Why did the Redis queue at Slack lock up during a slowdown?",
         "options": [
           "Kafka was down",
           "Workers acknowledged too early",
-          "Its backlog lived in memory, and when memory filled it could neither add nor remove jobs"
+          "The backlog was in memory. When the memory was full, it was unable to add or remove jobs"
         ],
         "correct": 2,
-        "why": "In-memory storage made a slowdown into a full outage; a durable log in front turns it into a backlog.",
+        "why": "In-memory storage turned a slowdown into a full outage. A durable log in front turns it into a backlog.",
         "wrong": [
-          "Kafka was what Slack added afterwards to fix this.",
-          "The failure was about memory, not acknowledgements.",
+          "Slack added Kafka afterwards to fix this problem.",
+          "The failure was about memory, not about acknowledgements.",
           ""
         ],
         "teaches": "mistakes"
       }
     ],
     "postsOutcome": "After this you can describe how two companies built queues that survive backlogs and failures.",
-    "differOutcome": "After this you can explain the difference between adding a durable buffer to an existing queue and designing the delivery contract from scratch.",
-    "exercisesOutcome": "After this you can apply queues to a slow request, design a shared queue, and plan for ten times the scale.",
+    "differOutcome": "After this you can explain the difference between a durable buffer added to an existing queue and a new design of the delivery rules.",
+    "exercisesOutcome": "After this you can use queues for a slow request, design a shared queue and plan for ten times the scale.",
     "exercises": [
       {
         "level": "apply",
-        "prompt": "Sending a welcome email inside the sign-up request makes sign-up fail whenever the email provider is slow. What do you change?",
-        "answer": "Enqueue a send-email message and return at once. A consumer sends it, acknowledges on success and retries with backoff on failure. Give the message an ID and record sent emails, so a redelivery does not send a second email.",
-        "tradeoffs": "The email arrives a little later, and you now run a queue and a consumer.",
+        "prompt": "A sign-up request sends a welcome email. Sign-up fails when the email provider is slow. What do you change?",
+        "answer": "Enqueue a send-email message and return at once. A consumer sends the email. It acknowledges on success and retries with backoff on failure. Give each message an ID and record the sent emails. A second delivery then does not send a second email.",
+        "tradeoffs": "The email arrives a little later. You must run a queue and a consumer.",
         "wrongAnswers": [
-          "Retrying the provider inside the request.",
-          "Assuming the message is delivered exactly once.",
-          "Retrying instantly with no limit."
+          "A retry of the provider inside the request.",
+          "An assumption that the queue delivers the message exactly once.",
+          "An instant retry with no limit."
         ],
         "teaches": "how",
         "diagram": "<svg viewBox=\"0 0 560 196\" role=\"img\" aria-labelledby=\"dg-mq-ex0-t\" class=\"dg\"><title id=\"dg-mq-ex0-t\">Enqueue a send-email message and return; the consumer sends, acks on success, retries with backoff on failure, and records the message ID so a redelivery sends no second email.</title><defs><marker id=\"dg-mq-ex0-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Enqueue send-email</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">and return at once</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Queue</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Consumer</text><text x=\"474\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sends the email</text><rect x=\"208\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">On failure: retry</text><text x=\"280\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">with backoff</text><rect x=\"402\" y=\"110\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"131.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">On success: ack,</text><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">record the ID</text><path d=\"M158,39 L208,39\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex0-a)\"/><path d=\"M352,39 L402,39\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex0-a)\"/><path d=\"M444,64 L444,87 L280,87 L280,110\" class=\"dg-line dg-dashed\" marker-end=\"url(#dg-mq-ex0-a)\"/><path d=\"M504,64 L504,110\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex0-a)\"/><text x=\"280\" y=\"184\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">A redelivery finds the ID and sends no second email</text></svg>"
       },
       {
         "level": "design",
-        "prompt": "Design a shared job queue for many teams, where jobs have priorities and some must run hours later.",
-        "answer": "Store each job durably, sharded for scale, with a priority and a not-before time. Consumers pull ready jobs in priority order under a lease, ack to delete and nack to reschedule with backoff, and expired leases cause redelivery. Give each team a rate limit and capacity, and stop sending work to unhealthy shards.",
-        "tradeoffs": "Pulling needs a way for consumers to find work; at-least-once needs idempotent jobs; per-team limits need enforcing everywhere.",
+        "prompt": "Design a shared job queue for many teams. Jobs have priorities, and some jobs must run hours later.",
+        "answer": "Store each job durably and shard the storage. Give each job a priority and a not-before time. Consumers pull ready jobs in priority order under a lease. An ack deletes a job.\n\nA nack reschedules it with backoff. An expired lease causes a redelivery. Give each team a rate limit and capacity. Stop work for unhealthy shards.",
+        "tradeoffs": "Pull needs a way for consumers to find work. At-least-once needs idempotent jobs. The system must enforce the limits for each team everywhere.",
         "wrongAnswers": [
           "Push with no limit on consumers.",
-          "One unsharded store for everyone.",
+          "One store without shards for all teams.",
           "No lease, so crashed consumers lose jobs."
         ],
         "teaches": "posts",
@@ -460,13 +460,13 @@
       },
       {
         "level": "scale",
-        "prompt": "Your queue's traffic grows ten times and backlogs during outages now reach billions of messages. What do you plan for?",
-        "answer": "Keep the backlog on durable storage sized for the worst outage, not the average day, and drain it at a controlled rate after recovery so downstream systems are not overwhelmed. Bound background scans, watch shard health, and test broker and shard failures before they happen.",
-        "tradeoffs": "Durable storage for large backlogs costs disk, and draining slowly means longer recovery.",
+        "prompt": "The traffic of your queue grows ten times. Backlogs during outages now reach billions of messages. What do you plan for?",
+        "answer": "Keep the backlog on durable storage. Size it for the worst outage and not the average day. After recovery, drain the backlog at a controlled rate, so that downstream systems do not overload. Bound the background scans and watch the health of the shards. Test broker and shard failures before they happen.",
+        "tradeoffs": "Durable storage for large backlogs costs disk. A slow drain means a longer recovery.",
         "wrongAnswers": [
-          "Keeping the backlog in memory.",
-          "Draining at full speed the moment the outage ends.",
-          "Testing failure only in production."
+          "A backlog in memory.",
+          "A drain at full speed when the outage ends.",
+          "A failure test only in production."
         ],
         "teaches": "example",
         "diagram": "<svg viewBox=\"0 0 560 212\" role=\"img\" aria-labelledby=\"dg-mq-ex2-t\" class=\"dg\"><title id=\"dg-mq-ex2-t\">Backlog on durable storage sized for the worst outage, drained at a controlled rate, with bounded scans, shard health and failure tests.</title><defs><marker id=\"dg-mq-ex2-a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M1,1 L9,5 L1,9\" class=\"dg-head\"/></marker></defs><rect x=\"14\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box dg-accent\"/><text x=\"86\" y=\"35.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Durable backlog</text><text x=\"86\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">sized for the</text><text x=\"86\" y=\"67.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">worst outage</text><rect x=\"208\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"280\" y=\"51.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">After recovery</text><rect x=\"402\" y=\"14\" width=\"144\" height=\"66\" class=\"dg-box\"/><text x=\"474\" y=\"43.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Drain at a</text><text x=\"474\" y=\"59.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">controlled rate</text><rect x=\"14\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"86\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Bound background</text><text x=\"86\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">scans</text><rect x=\"208\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"280\" y=\"155.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Watch shard health</text><rect x=\"402\" y=\"126\" width=\"144\" height=\"50\" class=\"dg-box\"/><text x=\"474\" y=\"147.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">Test broker and</text><text x=\"474\" y=\"163.55\" class=\"dg-label\" text-anchor=\"middle\" font-size=\"13\">shard failures</text><path d=\"M158,47 L208,47\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex2-a)\"/><path d=\"M352,47 L402,47\" class=\"dg-line\" marker-end=\"url(#dg-mq-ex2-a)\"/><text x=\"280\" y=\"200\" class=\"dg-note\" text-anchor=\"middle\" font-size=\"11\">Draining slowly means longer recovery; large backlogs cost disk</text></svg>"
@@ -474,7 +474,7 @@
     ],
     "next": {
       "outcome": "After this you can pick the next topic that builds on this one.",
-      "body": "Pub-sub builds on this: instead of one consumer taking each message, every subscriber gets a copy. Log-based Streaming goes a step further: the messages stay in an ordered log after they are read, so consumers can replay them and new ones can start from the past. Rate limits came up in both posts, Slack's relay and Meta's per-team limits, and Rate Limiting is a separate topic on the map. A message that is delivered twice is a retry, and Idempotency and Retries covers how to make repeating the work safe."
+      "body": "Pub-sub builds on this topic. Each subscriber gets a copy of a message, and not only one consumer. Log-based Streaming goes one step further. The messages stay in an ordered log after the consumers read them. Consumers can replay them, and new consumers can start from the past.\n\nBoth posts used rate limits: the relay at Slack and the limits for each team at Meta. Rate Limiting is a separate topic on the map. A message that arrives twice is a retry. Idempotency and Retries shows how to make a repeat of the work safe."
     }
   }
 }
