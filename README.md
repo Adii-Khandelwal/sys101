@@ -49,9 +49,11 @@ It is one person's learning project, built in the open.
   <img src="docs/readme/learn-light.png" alt="The Start from zero page for DNS: a list of stages down the left, then the title, a note that it is built only from official sources, and three terms to know before starting." width="100%">
 </picture>
 
+**Read the originals.** The Blogs page at `/posts` lists the engineering posts in one place, and Great reads at `/reads` holds the influential ones.
+
 **Put it together.** Capstones at `/capstones` combine finished topics into one system, a metrics pipeline, a social graph store, a payments ledger, a file sync engine, a chat and messaging system, live video streaming and notifications at scale: decide first, size it with a calculator, click through the diagram, break it, compare with the real design, then a quiz. Each shows which of its topics you have read.
 
-**Practice the round.** Design questions at `/design` are read-only model answers to "Design X", in the order of an interview: for each section what the interviewer asks, what to say and a tip, then the reasoning, failure modes, a strong answer with follow-ups, common mistakes and a short "Worth knowing" close from company posts. A separate page, How an interview goes (`/design/how-it-goes`), sums up in prose what Amazon, Meta, Microsoft, Atlassian and Flipkart say on their own careers pages about their rounds, with every source linked at the end. Explanations are the site's own; a fact about a real system links its source, and a figure appears only from a company post or paper. The build fails a page that breaks the sourcing rules.
+**Say it in 30 seconds.** Every topic has a short spoken answer to practise aloud.
 
 **Terms in place.** The first use of a topic's own terms in each section opens a short definition, with a link to its entry in Words to know.
 
@@ -81,6 +83,8 @@ Every idea comes with a picture, and the pictures are original, drawn for this s
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/chart-dark.png">
   <img src="docs/readme/chart-light.png" alt="A bar chart of average resource slack at Google: Autopilot with a machine-learning recommender 23 percent, Autopilot with a moving window 31 percent, manual with soft limits 46 percent and manual with hard limits 60 percent." width="100%">
 </picture>
+
+**Play with it.** Some topics have an interactive figure, such as a hash ring, a token bucket, a circuit breaker or retries with jitter, where you change the inputs and watch what happens.
 
 **Numbers you can compare.** A chart appears only where a post's figures share one unit, bars are drawn exactly in proportion, and the build rejects any figure in a chart that is not in the post's numbers. Most posts have no chart, on purpose.
 
@@ -154,7 +158,7 @@ Scripts worth knowing:
 
 ## Where things live
 
-- `content/` is the course: `topics/`, `learn/`, `background/`, `reads/`, `news/`, `capstones/`, `design/`, one JSON file each. A design question (`/design/<slug>`, `.claude/rules/design-questions.md`, checked by `designProblems` in `lib/design.ts`) is a read-only model answer in interview order. A capstone (`/capstone/<slug>`, `.claude/rules/capstones.md`) combines finished topics: decide first, size it, break it, compare.
+- `content/` is the course: `topics/`, `learn/`, `background/`, `reads/`, `news/`, `capstones/`, `design/`, one JSON file each. The design questions in `design/` are not published: their routes are parked in `app/_design`. A capstone (`/capstone/<slug>`, `.claude/rules/capstones.md`) combines finished topics: decide first, size it, break it, compare.
 - `app/` and `components/` are the routes and the interface.
 - `lib/` loads and checks the content, lays out the graph, and holds the tests.
 - `scripts/` holds the build-time checks and the by-hand verifiers.
